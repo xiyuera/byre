@@ -9,7 +9,45 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-11-29
+## [0.8.1] - 2026-11-29
+
+Two things a user notices: the release pipeline builds its image an order of magnitude faster, and the
+Chinese pages got a sentence-by-sentence pass.
+
+### Changed
+
+- **The image is no longer compiled twice.** The release job already cross-compiles amd64 and arm64
+  binaries with `GOOS/GOARCH`; the Dockerfile then ran `go build` again inside a `golang` image, and
+  under `buildx --platform amd64,arm64` one of those compiles happens in QEMU. Measured on the
+  `build and push image` step: 596 s at v0.7.0, 901 s at v0.8.0 — 80-90% of a 12-17 minute job whose
+  every other step is under a minute. `Dockerfile.release` copies the binary the previous step already
+  produced; copying needs no emulation, so what remains per platform is pulling alpine and `apk add`.
+  A registry cache keeps those out of the next release too.
+
+- **CI stops running twice on a branch push.** `push.branches: ["**"]` made every PR branch fire both
+  `push` (refs/heads/…) and `pull_request` (refs/pull/…/head). The concurrency group is keyed on the ref,
+  so the two runs never cancelled each other — they competed for the runner's four slots. The symptom:
+  all five `pull_request` jobs green while the `push` side reported `Canceled after 3m23s`, which Gitea
+  folded into `combined state = failure`. A PR that passed everything looked red. Now `[main]`.
+
+### Fixed
+
+- Four headings in the Chinese pages had swallowed the paragraph after them (rewriting `**X.** text` as
+  `### X` without a blank line), rendering as one long bold line. `prose-metrics.py` now checks heading
+  length on h2-h4, measured with code fences stripped first — otherwise a shell comment like
+  `# 256 SHA256:…` reads as a 77-character heading.
+- The Chinese landing page rewritten sentence by sentence. Every change was the same failure: an English
+  sentence's shape kept under Chinese words — `Kubernetes 系 backend` for "-based", `空闲时间结束 lease`
+  where idle time is the agent of a verb, `没有要记的 token，没有要保持打开的 control master` with two
+  layers of 定语 before the noun.
+
+### Notes
+
+- `./Dockerfile` is unchanged; a local `docker build` still compiles from source, because there is no
+  prebuilt binary to copy.
+- The build speedup is not verified on the production pipeline yet: this workflow only runs on a tag, and
+  0.8.1 is its first real test.
+
 
 Closes the gap ADR-0007 recorded and left open: `workloads` instances could not be sized.
 
