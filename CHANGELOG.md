@@ -11,6 +11,14 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ### Added
 
+- **`config.existingConfigMap` lets the chart mount a config it did not generate.** The chart renders
+  `listen`/`lease`/`ha`/`backends`/`identities` from values, but it renders each identity as `fingerprint` +
+  `backend` only. A config that also carries `name` and `aliases` per identity — which is what the running
+  deployment has, one entry per profile — cannot be expressed through values today, so `helm install`
+  against it would regenerate the ConfigMap and silently drop those fields. Setting this key skips the
+  chart's ConfigMap entirely and mounts the named one, which is what makes adopting an existing deployment
+  possible without rewriting its identity list. The ConfigMap must expose a `config.yaml` key.
+
 - **`helm repo add` now works.** The docs had been giving `helm pull oci://…` and a local `./charts/byre`
   path, but anyone who wanted the conventional repository had nowhere to point at: the release attached a
   `.tgz` to the GitHub release and no index existed. `scripts/build-chart-repo.py` now runs during the

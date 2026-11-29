@@ -49,6 +49,17 @@ nameOverride: ""
 fullnameOverride: ""
 
 # -- Address the SSH front end listens on, inside the pod.
+# -- Point the container at a ConfigMap you manage yourself instead of the one this chart renders.
+#
+# The chart's generated config covers listen/lease/ha/backends/identities, but it renders identities as
+# `fingerprint` + `backend` only -- a config that also carries `name` and `aliases` per identity cannot be
+# expressed through values today. Setting this key makes the chart skip its own ConfigMap entirely and mount
+# yours, so adopting an existing deployment does not quietly rewrite the identity list.
+#
+# The ConfigMap must contain a key named `config.yaml`.
+config:
+  existingConfigMap: ""
+
 listen: ":2222"
 
 lease:

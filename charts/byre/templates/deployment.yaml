@@ -94,7 +94,10 @@ spec:
       volumes:
         - name: config
           configMap:
-            name: {{ include "byre.fullname" . }}
+            # existingConfigMap keeps an adopted deployment on the config it has been running: the
+            # chart-generated one renders identities without `name`/`aliases`, so regenerating it would
+            # silently drop fields an operator set by hand.
+            name: {{ .Values.config.existingConfigMap | default (include "byre.fullname" .) }}
         - name: pool-key
           secret:
             secretName: {{ include "byre.poolKeySecret" . }}
