@@ -19,12 +19,42 @@ FROM alpine:3.20
 # TARGETARCH is provided by buildx per platform (amd64, arm64). VERSION is the release tag, and the filename
 # matches what the release job writes: dist/byre-<tag>-linux-<arch>.
 ARG VERSION=dev
-ARG TARGETARCH=amd64
+# TARGETARCH is injected per platform by buildx -- but only at *execution* time, which is why the copy
+# below is a RUN and not a COPY.
+#
+# This file used to read `COPY dist/byre-${VERSION}-linux-${TARGETARCH}`, and that shipped v0.8.1 with an
+# x86-64 binary inside the arm64 image: COPY expands its variables while the Dockerfile is parsed, when
+# TARGETARCH was still the declared default (amd64), so both platforms copied the same file. The image built, the
+# release published, and every arm64 node died with `exec /usr/local/bin/byre: exec format error`. Verified
+# after the fact by pulling the arm64 layer and reading the ELF header: e_machine=0x3e (x86-64) in v0.8.1,
+# 0xb7 (AArch64) in v0.8.0.
+#
+# `--mount=type=bind` keeps dist/ (both binaries, ~85 MB) out of the image layer; the RUN copies the one
+# file this platform needs and nothing else is written. TARGETARCH is declared without a default on
+# purpose: if buildx ever fails to inject it the path is malformed and the assertion below fails loudly,
+# rather than silently copying the amd64 binary for both platforms the way v0.8.1 did.
+ARG TARGETARCH
 
 RUN apk add --no-cache ca-certificates \
  && adduser -D -u 10001 -h /home/byre byre
 
-COPY dist/byre-${VERSION}-linux-${TARGETARCH} /usr/local/bin/byre
+# The assertion is the point of this RUN as much as the copy is. A build that copies the wrong
+# architecture succeeds, publishes, and fails on a node three minutes later with `exec format error` --
+# which is exactly what v0.8.1 did. Reading the ELF header here turns that into a red build.
+#
+# e_machine is bytes 18-19, little-endian: amd64 is 0x3e, arm64 is 0xb7. `od` is in busybox, so nothing
+# extra has to be installed.
+RUN --mount=type=bind,source=dist,target=/dist,ro \
+    set -e; \
+    f="/dist/byre-${VERSION}-linux-${TARGETARCH}"; \
+    test -f "$f" || { echo "FAIL: no binary at $f"; exit 1; }; \
+    machine=$(od -An -tx1 -j18 -N2 "$f" | tr -d ' \n'); \
+    case "${TARGETARCH}:${machine}" in \
+      amd64:3e00|arm64:b700) echo "ok: ${TARGETARCH} binary ($machine)" ;; \
+      *) echo "FAIL: $f has e_machine=$machine, which is not ${TARGETARCH}"; exit 1 ;; \
+    esac; \
+    cp "$f" /usr/local/bin/byre \
+ && chmod 0755 /usr/local/bin/byre
 
 # accept-new host keys are written relative to HOME, which must be writable; the deployment mounts a
 # tmpfs/emptyDir here when the root filesystem is read-only.

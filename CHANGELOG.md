@@ -39,6 +39,21 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ### Fixed
 
+- **v0.8.1 shipped an image whose arm64 layer contained an x86-64 binary.** Every arm64 node failed with
+  `exec /usr/local/bin/byre: exec format error`. `Dockerfile.release` read
+  `COPY dist/byre-${VERSION}-linux-${TARGETARCH}`, and `COPY` expands its variables while the Dockerfile is
+  parsed — before buildx substitutes the per-platform value — so both platforms copied the amd64 file. The
+  build succeeded, the release published, and the failure only appeared when the image ran.
+
+  The copy is now a `RUN` with `--mount=type=bind` (the binaries stay out of the image layer), and it reads
+  the ELF header before installing: `e_machine` is 0x3e for amd64 and 0xb7 for arm64, so a wrong-architecture
+  binary turns into a red build instead of a published image. `TARGETARCH` is declared without a default on
+  purpose — if buildx ever fails to inject it, the path is malformed and the assertion fires.
+
+  Found by trying to deploy the chart into a scratch namespace: the pod sat in `CrashLoopBackOff` with
+  `exec format error`, and pulling the arm64 layer showed `e_machine=0x3e`. The same check on v0.8.0 returned
+  0xb7, which is why the running deployment was never affected.
+
 - **The chart's readiness probe was asking the wrong question.** `readinessProbe` pointed at `/healthz`,
   which answers "the process is alive" and stays 200 even when the gateway cannot provision anything —
   the exact state that must stop receiving traffic, which is why ADR-0011 splits the two endpoints. Pointed
