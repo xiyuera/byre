@@ -55,7 +55,7 @@ CRD（`byreleases.byre.io`，Namespaced，短名 `byl`）随本 chart 的
   因为 CRD 变更可能毁掉数据。如果新版本的 chart 带了更新的 CRD，自己 apply：
 
   ```sh
-  helm pull oci://ghcr.io/xiyuera/byre --untar   # 或者从仓库里取 crds/byreleases.yaml
+  helm pull oci://ghcr.io/xiyuera/charts/byre --untar   # 或者从仓库里取 crds/byreleases.yaml
   kubectl apply -f byre/crds/byreleases.yaml
   ```
 

@@ -135,6 +135,31 @@ jobs:
           echo "packaged chart version: $got"
           [ "$got" = "$chart_ver" ] || { echo "FAIL: chart version is '$got', want '$chart_ver'"; exit 1; }
 
+      - name: push chart to the OCI registry
+        # The docs told readers to run `helm pull oci://ghcr.io/xiyuera/charts/byre` long before anything
+        # pushed there: the release only ever attached a .tgz, which `helm repo add` cannot consume and
+        # which carries no version history. An OCI artifact is the form `helm install oci://…` and
+        # `helm pull oci://…` both understand, with no extra repository setup.
+        #
+        # One push per tag is idempotent: the tag is the version, so re-running a failed release
+        # overwrites the same artifact instead of piling up.
+        run: |
+          forge=github
+          [ "${GITHUB_SERVER_URL}" = "https://github.com" ] || forge=gitea
+          [ "$forge" = "${BUILD_FORGE}" ] || exit 0
+          tag="${GITHUB_REF_NAME}"
+          chart_ver="${tag#v}"
+          # `helm push` takes the registry path WITHOUT the chart name; helm appends `<chart>:<version>`.
+          # ghcr.io/xiyuera/charts + chart "byre" -> oci://ghcr.io/xiyuera/charts/byre:0.8.1, which is
+          # exactly what the docs tell readers to pull.
+          echo "${{ github.token }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "dist/byre-${chart_ver}.tgz" "oci://ghcr.io/xiyuera/charts"
+          echo "pushed oci://ghcr.io/xiyuera/charts/byre:${chart_ver}"
+          # Read it back. A push that returns 0 but left nothing pullable is the failure worth catching
+          # here, not on a user's machine.
+          helm show chart "oci://ghcr.io/xiyuera/charts/byre" --version "${chart_ver}" \
+            | awk -v want="${chart_ver}" '/^version:/{ if ($2 != want) { print "FAIL: registry has version " $2; exit 1 } print "verified in registry: " $2 }'
+
       - name: checksums
         run: |
           forge=github

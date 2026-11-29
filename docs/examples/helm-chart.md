@@ -57,7 +57,7 @@ before you upgrade:
   CRD, apply it yourself:
 
   ```sh
-  helm pull oci://ghcr.io/xiyuera/byre --untar   # or take crds/byreleases.yaml from the repo
+  helm pull oci://ghcr.io/xiyuera/charts/byre --untar   # or take crds/byreleases.yaml from the repo
   kubectl apply -f byre/crds/byreleases.yaml
   ```
 

@@ -9,6 +9,23 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
+### Added
+
+- **The chart is published to an OCI registry.** The docs had been telling readers to run
+  `helm pull oci://ghcr.io/xiyuera/byre` while the release only attached a `.tgz` — a file `helm repo add`
+  cannot consume and which carries no version history. Each release now pushes
+  `oci://ghcr.io/xiyuera/charts/byre:<version>` and reads the chart back out of the registry before the job
+  finishes, so a push that returns 0 but leaves nothing pullable fails here rather than on a user's machine.
+
+### Fixed
+
+- **A lowered `pool_size` now shrinks the pool.** Recorded here because 0.8.1 shipped the change without a
+  changelog line: it arrived inside a commit titled for the image-build work, which is exactly the kind of
+  hidden payload a changelog exists to prevent. `fill` used to only ever create, so `pool_size` could take
+  effect only on a fresh process — a long-lived gateway kept every instance it had ever warmed. Reclaiming
+  now happens before creating, from the front of the warm list (`take` hands out from the end), and a failed
+  release puts the instance back: dropping the record would turn a failed destroy into an untracked pod.
+
 ## [0.8.1] - 2026-11-29
 
 Two things a user notices: the release pipeline builds its image an order of magnitude faster, and the
