@@ -1,5 +1,5 @@
 ---
-description: "在 Kubernetes 上端到端跑 byre 的完整配方：SandboxTemplate、热池、claims backend、RBAC 与 ByreLease CRD 逐项装配，每一步都给出验证命令。sandbox 按需创建、跨重启被接管；跑完能确认真的是这个形状，而不是只有看起来像，页尾还列了常见的装配错误。"
+description: "在 Kubernetes 上端到端跑起来的配方：SandboxTemplate、热池、claims、RBAC 逐项装配，每步带验证命令，页尾列出常见的装配错误。"
 ---
 
 # Kubernetes：按需创建 sandbox
@@ -32,7 +32,7 @@ flowchart TB
 
 ## 第 1 步——安装 sandbox controller
 
-**这一步是最多人跳过的，而跳过它并不会以有用的方式静默**：没有 controller 时应用 `SandboxTemplate` 会报 `no matches for kind "SandboxTemplate"`，但 byre 本身照样起得来、也照样报健康，于是看起来像 byre 的问题。
+这一步是最多人跳过的，而跳过它并不会以有用的方式静默：没有 controller 时应用 `SandboxTemplate` 会报 `no matches for kind "SandboxTemplate"`，但 byre 本身照样起得来、也照样报健康，于是看起来像 byre 的问题。
 
 ```sh
 # 最新版本
@@ -104,8 +104,8 @@ helm install byre ./charts/byre -n byre --create-namespace \
 
 关于这个 chart，有两件事很容易踩：
 
-- **`sandbox.enabled` 默认是 `false`。** chart 里带的是一个不存在的占位镜像（`ghcr.io/example/byre-sandbox`），所以默认把 sandbox 那一半打开会让热池一直 `Pending` 而看不出原因。在第 2 步**之后**再打开它。
-- **chart 不安装 `ByreLease` CRD。** 它在 `deploy/crd/byreleases.yaml`，得用集群级权限单独应用。只有你把 `lease.store=crd` 时才需要它；默认的内存存储不需要。注意 `lease.store` 目前还没有作为 chart value 暴露——见[运维](../handbook/operations.md)。
+- `sandbox.enabled` 默认是 `false`。chart 里带的是一个不存在的占位镜像（`ghcr.io/example/byre-sandbox`），所以默认把 sandbox 那一半打开会让热池一直 `Pending` 而看不出原因。在第 2 步**之后**再打开它。
+- chart 不安装 `ByreLease` CRD。它在 `deploy/crd/byreleases.yaml`，得用集群级权限单独应用。只有你把 `lease.store=crd` 时才需要它；默认的内存存储不需要。注意 `lease.store` 目前还没有作为 chart value 暴露——见[运维](../handbook/operations.md)。
 
 ## 第 4 步——连接
 
@@ -115,7 +115,7 @@ ssh -o StrictHostKeyChecking=no -p 2222 -i ~/.ssh/id_ed25519 sandbox@127.0.0.1 h
 ssh -o StrictHostKeyChecking=no -p 2222 -i ~/.ssh/id_ed25519 sandbox@127.0.0.1 hostname
 ```
 
-**两条命令必须打印同一个 hostname。** 这就是整个产品：两条连接，一个 instance。如果不一样，说明 identity 没匹配上——检查 `identities[]` 里的指纹是**客户端**密钥的，不是池密钥的。
+两条命令必须打印同一个 hostname。 这就是整个产品：两条连接，一个 instance。如果不一样，说明 identity 没匹配上——检查 `identities[]` 里的指纹是**客户端**密钥的，不是池密钥的。
 
 `examples/kubernetes-sandbox/verify.sh` 跑的正好就是这个断言。
 

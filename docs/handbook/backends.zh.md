@@ -1,5 +1,5 @@
 ---
-description: "四种 provision backend 的每个字段、就绪判定规则、失败时各自的行为，以及 `command` backend 必须遵守的契约：只在 stdout 输出一个 JSON 对象、靠 list 让重启后 adopt 生效、timeout 只约束直接子进程，并附一个 20 行的完整示例和一张失败行为表。"
+description: "四种 provision 形态的字段、就绪判定和失败行为，以及 `command` 必须遵守的契约——只在 stdout 输出一个 JSON 对象。"
 ---
 
 # backend

@@ -1,7 +1,8 @@
 .git
 .gitea
 bin
-dist
+dist/*
+!dist/byre-*
 test
 docs
 *.md

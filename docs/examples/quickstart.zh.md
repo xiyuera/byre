@@ -1,5 +1,5 @@
 ---
-description: "五秒钟把 byre 跑起来：执行一条 ./run.sh，gateway 就会生成密钥、渲染配置、构建 sandbox image 并启动两个容器。两条 SSH 连接落到同一个 instance，演示 identity、lease 与 backend 三件事，不需要 Go、集群或 registry 登录。"
+description: "一条 ./run.sh 把 byre 跑起来：生成密钥、渲染配置、构建镜像、启动两个容器。两条 SSH 连接落到同一个 instance。"
 ---
 
 # 五秒上手

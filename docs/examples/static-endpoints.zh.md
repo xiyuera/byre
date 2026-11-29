@@ -1,5 +1,5 @@
 ---
-description: "给一直开机的机器用：实验室的机器、构建 runner、一台很强的主机。gateway 在这里既不创建也不销毁任何东西，它同一时刻只把一个 endpoint 作为一个 identity 的 lease，用完再还回去；静态 endpoint 不可丢弃，所以每个 endpoint 钉一个 identity，清理归主机。"
+description: "给一直开机的机器用：实验室机器、构建 runner、一台很强的主机。gateway 不创建也不销毁任何东西，只决定谁拿哪台。"
 ---
 
 # 示例：静态 endpoints（完全不需要编排器）

@@ -163,13 +163,29 @@ jobs:
           ref="${REGISTRY}/${GITHUB_REPOSITORY,,}:${tag}"
           echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "${REGISTRY_USER:-x}" --password-stdin
           docker buildx create --use --name byre-builder >/dev/null 2>&1 || true
+          # Assert the artifacts Dockerfile.release will COPY. Without this the failure surfaces as a buildx
+          # error about a missing file inside an emulated build, which reads like a Dockerfile bug.
+          for a in amd64 arm64; do
+            f="dist/byre-${tag}-linux-${a}"
+            [ -f "$f" ] || { echo "FAIL: $f is missing; the binaries step did not produce it" >&2; exit 1; }
+            echo "  $f $(wc -c <"$f") bytes"
+          done
+          # Dockerfile.release copies dist/byre-<tag>-linux-<arch>, which the previous step already compiled
+          # natively for both architectures. The compiler is not run again here: under
+          # `--platform amd64,arm64` that second compile happens inside QEMU, and it was 596-901 s of a
+          # 12-17 minute job whose every other step is under a minute. Per-architecture work is now only
+          # pulling alpine and running apk.
+          #
+          # The registry cache is small change next to that, but it keeps the base layer and `apk add` from
+          # being fetched again on every release.
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
             --build-arg VERSION="${tag}" \
-            --build-arg COMMIT="$(git rev-parse --short HEAD)" \
-            --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --cache-from "type=registry,ref=${ref}-buildcache" \
+            --cache-to "type=registry,ref=${ref}-buildcache,mode=max" \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.version=${tag}" \
+            -f Dockerfile.release \
             -t "$ref" --push .
           digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')
           echo "image ${ref}@${digest}"

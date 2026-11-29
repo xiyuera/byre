@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -186,5 +187,86 @@ func TestAdoptReportsListFailureButKeepsGoing(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("adopted %d with a failing driver", n)
+	}
+}
+
+// A lowered pool_size used to mean nothing on a running process: fill only ever created, so the gateway kept
+// every instance it had ever warmed and an operator who reduced the number saw no change until a restart --
+// which is the one thing a warm pool exists to avoid.
+func TestPoolShrinksWhenTargetIsLowered(t *testing.T) {
+	m, fb, _ := newManager(t)
+	m.SetPool("lab", 3, fb)
+	if err := m.Warm(context.Background()); err != nil {
+		t.Fatalf("warm: %v", err)
+	}
+	if got := m.WarmSize("lab"); got != 3 {
+		t.Fatalf("warm size = %d, want 3", got)
+	}
+	before := len(fb.Released())
+
+	// Lower the target in place, the way a config reload does.
+	m.mu.Lock()
+	m.pools["lab"].size = 1
+	m.mu.Unlock()
+	if err := m.Warm(context.Background()); err != nil {
+		t.Fatalf("warm after lowering: %v", err)
+	}
+
+	if got := m.WarmSize("lab"); got != 1 {
+		t.Fatalf("warm size = %d after lowering the target to 1, want 1", got)
+	}
+	if released := len(fb.Released()) - before; released != 2 {
+		t.Fatalf("released %d instances, want 2", released)
+	}
+}
+
+// releaseFailer destroys nothing and says so. The pool must keep the record: an instance that failed to be
+// released still exists, so forgetting it turns a failed destroy into an untracked pod -- the leak the shrink
+// was supposed to fix, one layer down.
+type releaseFailer struct {
+	mu       sync.Mutex
+	creates  int
+	released []string
+	err      error
+}
+
+func (r *releaseFailer) Create(context.Context) (backend.Instance, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.creates++
+	return backend.Instance{ID: "created-" + string(rune('a'+r.creates))}, nil
+}
+
+func (r *releaseFailer) Release(_ context.Context, in backend.Instance) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.released = append(r.released, in.ID)
+	return r.err
+}
+
+func TestPoolKeepsAnInstanceItCouldNotRelease(t *testing.T) {
+	drv := &releaseFailer{err: errors.New("still there")}
+	p := &pool{driver: drv, size: 1}
+	p.warm = []backend.Instance{{ID: "a"}, {ID: "b"}}
+
+	p.shrink(context.Background(), nil)
+
+	drv.mu.Lock()
+	tried := append([]string(nil), drv.released...)
+	drv.mu.Unlock()
+	if len(tried) != 1 {
+		t.Fatalf("tried to release %d instances, want 1: %v", len(tried), tried)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.warm) != 2 {
+		t.Fatalf("warm = %d after a failed release, want 2 (the instance is still running)", len(p.warm))
+	}
+	ids := map[string]bool{}
+	for _, in := range p.warm {
+		ids[in.ID] = true
+	}
+	if !ids["a"] || !ids["b"] {
+		t.Fatalf("the instance whose release failed was dropped: %v", ids)
 	}
 }

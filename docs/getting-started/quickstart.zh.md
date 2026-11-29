@@ -1,5 +1,5 @@
 ---
-description: "把 byre 装成一个二进制或一个容器，指向 localhost:22，然后看一条 lease 在断线重连之后仍然属于你。这是最小可用的网关，五分钟内能跑起来，也是判断它是否适合你的最快方式：不需要集群、不需要 RBAC，一条命令就能看到租约跟着身份走。"
+description: "把 byre 装成一个二进制或一个容器，指向 localhost:22，然后看一条 lease 在断线重连之后仍然属于你。不需要集群，也不需要 RBAC。"
 ---
 
 # 快速开始
@@ -29,14 +29,14 @@ ssh -o StrictHostKeyChecking=no -p 2222 -i ./keys/id_ed25519 sandbox@127.0.0.1 h
 
 最简单的 backend 是 `provision: endpoints`：不创建任何东西，网关只决定谁拿哪台主机。为此你需要一台带 `sshd` 的 Linux 机器——可以就是你正坐着的那台。
 
-**1. 构建。**
+### 1. 构建
 
 ```sh
 go build -o byre ./cmd/byre
 ./byre -version          # dev (none, unknown)
 ```
 
-**2. 写一份配置。**
+### 2. 写一份配置
 
 ```yaml
 listen: ":2222"
@@ -69,13 +69,13 @@ ssh-keygen -lf ~/.ssh/id_ed25519.pub -E sha256
 # 256 SHA256:ihSSTfidE8FBRGaLem2sknNk2tDW5LM67WReyPggABU you@laptop (ED25519)
 ```
 
-**3. 启动之前先校验。** 一份坏配置，值得在它变成一次失败的连接之前就被抓住：
+### 3. 启动之前先校验 一份坏配置，值得在它变成一次失败的连接之前就被抓住：
 
 ```sh
 ./byre -check-config -config ./config.yaml
 ```
 
-**4. 跑起来，然后连两次。**
+### 4. 跑起来，然后连两次
 
 ```sh
 ./byre -config ./config.yaml &

@@ -1,8 +1,13 @@
 name: ci
 
 on:
+  # main only. With `**`, pushing a PR branch fired this workflow twice -- once for `push`
+  # (refs/heads/<branch>) and once for `pull_request` (refs/pull/<n>/head) -- and the concurrency
+  # group is keyed on the ref, so the two runs never cancelled each other. On a 4-slot runner that
+  # showed up as "Canceled after 3m23s" on the push side while every pull_request job went green,
+  # which made `combined state = failure` for PRs that had actually passed everything.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 concurrency:
@@ -178,6 +183,12 @@ jobs:
         # Pages, so `--strict` would otherwise never run on a pull request: a broken link could merge
         # green and only surface as a failed *deploy*, after the mirror pushed to GitHub.
         run: mkdocs build --strict --clean
+      - name: prose metrics (Chinese pages)
+        # The ratchet from docs/.prose-baseline.json. A gate that is not in CI is a suggestion: the
+        # properties that made these pages read like a machine (bold standing in for headings, meta
+        # descriptions padded by listing the page's own sections) come back one convenient commit at
+        # a time. `--check` compares against the committed baseline and fails on any regression.
+        run: make prose
 
   i18n:
     runs-on: ubuntu-latest

@@ -1,5 +1,5 @@
 ---
-description: "byre 的逃生通道：用 provision: workloads 指定任意会说 SSH 的 image，byre 创建一个裸 pod、等它接受 SSH，lease 结束时删掉。没有 CRD、没有模板、没有 orchestrator 专属接线；image 里只要有 sshd 和 pool 公钥即可。"
+description: "byre 的逃生通道：用 provision: workloads 指定任意会说 SSH 的 image，byre 创建一个裸 pod 并在 lease 结束时删掉。只要 sshd 和池公钥。"
 ---
 
 # 示例：任何会说 SSH 的 image（`provision: workloads`）

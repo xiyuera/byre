@@ -1,5 +1,5 @@
 ---
-description: "把 README 的五分钟落成一份文件：用 provision: endpoints 在一台已经存在的机器上跑起 byre，生成 gateway 密钥与客户端密钥，改两个值、跑四条命令，然后连两次，看两条连接因为 lease 挂在客户端公钥上而落到同一个 instance；也写了这份配置刻意没有什么。"
+description: "README 那五分钟的完整文件版：用 provision: endpoints 在一台已有机器上跑起来，读两份配置、跑四条命令，看两条连接落到同一个 instance。"
 ---
 
 # 示例：在一台机器上跑通（不需要集群）
@@ -14,7 +14,7 @@ ssh-keygen -t ed25519 -N '' -f ~/.ssh/byre_client   # 客户端用来认证的�
 ssh-keygen -lf ~/.ssh/byre_client.pub -E sha256     # 这个 SHA256: 值填进 `identities`
 ```
 
-改掉 `config.yaml` 里两处——`<your-user>` 与那个指纹——然后：
+改掉 `config.yaml` 里两处（`<your-user>` 与那个指纹），然后：
 
 ```sh
 go build -o byre ./cmd/byre
@@ -26,7 +26,7 @@ ssh -p 2222 -i ~/.ssh/byre_client -o IdentitiesOnly=yes anything@127.0.0.1 'host
 连两次：gateway 日志里两条连接都指向同一个 instance，因为 lease 挂在客户端公钥上。不在 `identities` 里的
 密钥在认证阶段就被拒（`Permission denied (publickey)`），这就是全部的访问控制模型。
 
-这份文件**没有**的部分：没有 `ssh.port`（端口写在 `endpoints` 里——没有任何 driver 读 `ssh.port`）、
+这份文件**没有**的部分：没有 `ssh.port`（端口写在 `endpoints` 里，没有任何 driver 读 `ssh.port`）、
 没有 `pool_size`（`endpoints` backend 不创建任何东西，没有可预热的）、没有 `namespace`（那是给
 Kubernetes 两种形态的，见 `examples/kubernetes-sandbox/` 与 `examples/pod-image/`）。
 

@@ -26,6 +26,7 @@ var (
 	handshakeFail counter
 	fillErrors    counter
 	releaseErrors counter
+	poolShrunk    counter
 
 	// homeClaimsOrphan is a gauge, not a counter: reclaiming a claim is a deliberate operator action
 	// and the number has to be able to go down.
@@ -92,6 +93,15 @@ func IncReleaseError() { releaseErrors.Add(1) }
 
 // ReleaseErrorsTotal reports failed release attempts.
 func ReleaseErrorsTotal() int64 { return releaseErrors.Value() }
+
+// IncPoolShrunk records idle instances destroyed because the pool's target size was lowered.
+//
+// Separate from fillErrors on purpose: a shrink that fails leaves an instance running, which is the opposite
+// kind of problem from a creation that failed, and the two call for different actions.
+func IncPoolShrunk(n int64) { poolShrunk.Add(n) }
+
+// PoolShrunkTotal reports instances destroyed by a pool shrink.
+func PoolShrunkTotal() int64 { return poolShrunk.Value() }
 
 // ObserveFill records how long one pool fill took, including the failed creations inside it.
 func ObserveFill(d time.Duration) {

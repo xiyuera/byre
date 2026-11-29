@@ -17,6 +17,12 @@ import (
 // backend that does not implement Pooler simply gets no pool — acquire stays on demand.
 type Pooler interface {
 	Create(ctx context.Context) (backend.Instance, error)
+
+	// Release destroys an instance the pool created and never handed to a client -- only called when the target
+	// size was lowered. Without it a pool can grow but never shrink, so `pool_size` could only take effect on a
+	// fresh process: a long-lived gateway kept every instance it had ever warmed, and an operator who lowered
+	// the number saw nothing change.
+	Release(ctx context.Context, in backend.Instance) error
 }
 
 // pool is the warm capacity for one backend.
@@ -122,12 +128,63 @@ func (p *pool) take() (backend.Instance, bool) {
 	return in, true
 }
 
-// fill creates instances until warm+inflight reaches the target size.
+// shrink releases idle instances beyond the target size. Idle means "in `warm`": an instance a client holds is
+// not in this list, so nothing here can destroy capacity that is in use.
+func (p *pool) shrink(ctx context.Context, log *slog.Logger) {
+	p.mu.Lock()
+	excess := len(p.warm) - p.size
+	if excess <= 0 {
+		p.mu.Unlock()
+		return
+	}
+	doomed := make([]backend.Instance, excess)
+	copy(doomed, p.warm[:excess])
+	p.warm = append([]backend.Instance(nil), p.warm[excess:]...)
+	p.mu.Unlock()
+
+	var released int64
+	for _, in := range doomed {
+		if err := p.driver.Release(ctx, in); err != nil {
+			p.mu.Lock()
+			p.warm = append(p.warm, in)
+			p.mu.Unlock()
+			metrics.IncReleaseError()
+			if log != nil {
+				log.Warn("could not release surplus pool capacity; it stays tracked",
+					"instance", in.ID, "error", err)
+			}
+			continue
+		}
+		released++
+	}
+	if released > 0 {
+		metrics.IncPoolShrunk(released)
+		if log != nil {
+			p.mu.Lock()
+			warm := len(p.warm)
+			p.mu.Unlock()
+			log.Info("pool shrunk to its target", "released", released, "warm", warm, "size", p.size)
+		}
+	}
+}
+
+// fill reconciles the warm list with the target size: it destroys the surplus first, then creates what is
+// missing.
+//
+// Shrinking before filling is what makes a lowered `pool_size` mean anything on a running process. `take`
+// hands out from the end of the list, so the front holds the instances least likely to be used next; reclaiming
+// from there costs one cold start for the clients who would have got them, and reclaiming from the end would
+// throw away the freshest capacity.
+//
+// A failed release is put back: the instance still exists, so dropping the record would turn a failed destroy
+// into an untracked pod.
 func (p *pool) fill(ctx context.Context, log *slog.Logger) error {
+	p.shrink(ctx, log)
+
 	p.mu.Lock()
 	need := p.size - len(p.warm) - p.inflight
 	if need <= 0 {
-		// Nothing to do — and never subtract: a negative need would permanently shrink the counter.
+		// Nothing to do — and never subtract: a negative need would permanently shrink the inflight counter.
 		p.mu.Unlock()
 		return nil
 	}

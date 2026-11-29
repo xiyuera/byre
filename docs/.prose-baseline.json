@@ -1,0 +1,164 @@
+{
+  "docs/documentation-index.zh.md": {
+    "han": 158,
+    "bold": 0.0,
+    "dash": 6.33,
+    "avg_sentence": 17.6,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 4
+  },
+  "docs/examples/docker-sandbox.zh.md": {
+    "han": 292,
+    "bold": 3.42,
+    "dash": 13.7,
+    "avg_sentence": 16.1,
+    "long_sentences": 0,
+    "description": 63,
+    "long_heading": 14
+  },
+  "docs/examples/helm-chart.zh.md": {
+    "han": 653,
+    "bold": 4.59,
+    "dash": 9.19,
+    "avg_sentence": 13.3,
+    "long_sentences": 0,
+    "description": 74,
+    "long_heading": 16
+  },
+  "docs/examples/index.zh.md": {
+    "han": 176,
+    "bold": 0.0,
+    "dash": 11.36,
+    "avg_sentence": 17.6,
+    "long_sentences": 0,
+    "description": 64,
+    "long_heading": 0
+  },
+  "docs/examples/kubernetes-sandbox.zh.md": {
+    "han": 512,
+    "bold": 7.81,
+    "dash": 7.81,
+    "avg_sentence": 12.6,
+    "long_sentences": 0,
+    "description": 74,
+    "long_heading": 15
+  },
+  "docs/examples/local-quickstart.zh.md": {
+    "han": 287,
+    "bold": 3.48,
+    "dash": 6.97,
+    "avg_sentence": 19.1,
+    "long_sentences": 0,
+    "description": 85,
+    "long_heading": 0
+  },
+  "docs/examples/pod-image.zh.md": {
+    "han": 157,
+    "bold": 6.37,
+    "dash": 0.0,
+    "avg_sentence": 14.3,
+    "long_sentences": 0,
+    "description": 96,
+    "long_heading": 10
+  },
+  "docs/examples/quickstart.zh.md": {
+    "han": 506,
+    "bold": 5.93,
+    "dash": 5.93,
+    "avg_sentence": 13.9,
+    "long_sentences": 0,
+    "description": 69,
+    "long_heading": 5
+  },
+  "docs/examples/static-endpoints.zh.md": {
+    "han": 239,
+    "bold": 4.18,
+    "dash": 8.37,
+    "avg_sentence": 18.4,
+    "long_sentences": 0,
+    "description": 62,
+    "long_heading": 6
+  },
+  "docs/getting-started/kubernetes.zh.md": {
+    "han": 343,
+    "bold": 5.83,
+    "dash": 2.92,
+    "avg_sentence": 18.1,
+    "long_sentences": 0,
+    "description": 80,
+    "long_heading": 28
+  },
+  "docs/getting-started/quickstart.zh.md": {
+    "han": 354,
+    "bold": 2.82,
+    "dash": 11.3,
+    "avg_sentence": 19.4,
+    "long_sentences": 0,
+    "description": 77,
+    "long_heading": 37
+  },
+  "docs/handbook/architecture.zh.md": {
+    "han": 953,
+    "bold": 1.05,
+    "dash": 8.39,
+    "avg_sentence": 24.4,
+    "long_sentences": 0,
+    "description": 76,
+    "long_heading": 30
+  },
+  "docs/handbook/backends.zh.md": {
+    "han": 1449,
+    "bold": 7.59,
+    "dash": 8.28,
+    "avg_sentence": 13.1,
+    "long_sentences": 0,
+    "description": 74,
+    "long_heading": 16
+  },
+  "docs/handbook/operations.zh.md": {
+    "han": 4294,
+    "bold": 5.59,
+    "dash": 11.64,
+    "avg_sentence": 14.5,
+    "long_sentences": 0,
+    "description": 55,
+    "long_heading": 19
+  },
+  "docs/handbook/troubleshooting.zh.md": {
+    "han": 730,
+    "bold": 0.0,
+    "dash": 8.22,
+    "avg_sentence": 13.5,
+    "long_sentences": 0,
+    "description": 49,
+    "long_heading": 31
+  },
+  "docs/index.zh.md": {
+    "han": 346,
+    "bold": 2.89,
+    "dash": 5.78,
+    "avg_sentence": 19.9,
+    "long_sentences": 0,
+    "description": 80,
+    "long_heading": 12
+  },
+  "docs/limits.zh.md": {
+    "han": 721,
+    "bold": 0.0,
+    "dash": 4.16,
+    "avg_sentence": 24.0,
+    "long_sentences": 0,
+    "description": 61,
+    "long_heading": 31
+  },
+  "docs/why-not-a-jump-host.zh.md": {
+    "han": 619,
+    "bold": 3.23,
+    "dash": 6.46,
+    "avg_sentence": 25.8,
+    "long_sentences": 0,
+    "description": 85,
+    "long_heading": 22
+  }
+}

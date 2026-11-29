@@ -1,5 +1,5 @@
 ---
-description: "最小的完整 byre 部署：一个 gateway 进程加普通 docker 容器，不用 Kubernetes。每把 SSH 密钥拿到自己的容器，持有到 lease TTL 后释放；两个人同时连就是两台不同的主机，同一个人在 TTL 内重连则回到原来那台。三个脚本就是全部 backend 契约，换掉即可。"
+description: "用普通 docker 容器跑 byre，不用 Kubernetes。三个脚本就是全部 backend 契约，换成你自己的即可。"
 ---
 
 # Docker 起步套件

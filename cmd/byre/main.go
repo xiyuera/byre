@@ -490,6 +490,9 @@ byre_instances_reclaimed %d
 	fmt.Fprintf(w, "byre_pool_fill_seconds_sum %g\nbyre_pool_fill_seconds_count %d\n", fill.Sum, fill.Count)
 
 	fmt.Fprintf(w, "# HELP byre_pool_fill_errors_total Instance creations that failed during a fill.\n# TYPE byre_pool_fill_errors_total counter\nbyre_pool_fill_errors_total %d\n", metrics.PoolFillErrorsTotal())
+	// Separate from the fill errors: a shrink that destroys nothing leaves instances running, which is the
+	// opposite problem from a creation that failed, and the two are fixed differently.
+	fmt.Fprintf(w, "# HELP byre_pool_shrunk_total Idle instances destroyed because the pool target was lowered.\n# TYPE byre_pool_shrunk_total counter\nbyre_pool_shrunk_total %d\n", metrics.PoolShrunkTotal())
 	fmt.Fprintf(w, "# HELP byre_handshake_fail_total Readiness probes where the port answered but SSH did not.\n# TYPE byre_handshake_fail_total counter\nbyre_handshake_fail_total %d\n", metrics.HandshakeFailTotal())
 	fmt.Fprintf(w, "# HELP byre_release_errors_total Release attempts that failed (one release may count several times).\n# TYPE byre_release_errors_total counter\nbyre_release_errors_total %d\n", metrics.ReleaseErrorsTotal())
 

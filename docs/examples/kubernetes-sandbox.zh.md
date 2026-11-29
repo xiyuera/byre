@@ -1,5 +1,5 @@
 ---
-description: "byre 的完整 Kubernetes 配方：SandboxTemplate、热池、claims backend、RBAC、Deployment，以及证明它确实能跑的验证步骤。sandbox 按需创建、跨重启接管；controller 形状全在配置里，换成同形状的另一个不用重新编译就能用，只动 provider。"
+description: "Kubernetes 上的完整配方：SandboxTemplate、热池、claims、RBAC、Deployment，外加证明它真能跑的验证步骤。"
 ---
 
 # Kubernetes 起步套件
@@ -22,7 +22,7 @@ flowchart TB
 
 ## 前置条件
 
-1. **lease 表的 CRD。** `40-byre-config.yaml` 设了 `lease.store: crd`，所以 `ByreLease` 这个 kind 必须在
+1. lease 表的 CRD。`40-byre-config.yaml` 设了 `lease.store: crd`，所以 `ByreLease` 这个 kind 必须在
    gateway 启动前就存在：
 
    ```sh
@@ -31,7 +31,7 @@ flowchart TB
 
    它是集群级的（说的是 CRD 对象，不是 lease 本身），所以这需要创建它的权限。
    改用 Helm chart 来 apply 效果一样 —— chart 把它放在 `crds/` 里。
-2. **controller 装好。** 它的 CRD 必须在 `extensions.agents.x-k8s.io/v1beta1` 里提供
+2. controller 装好。它的 CRD 必须在 `extensions.agents.x-k8s.io/v1beta1` 里提供
    `SandboxTemplate`、`SandboxWarmPool` 和 `SandboxClaim`。一个文件装 controller 和它们全部：
 
    ```sh
@@ -43,7 +43,7 @@ flowchart TB
    Service 和 Deployment —— 12 个对象。同一个 release 里的 `sandbox.yaml` 是更小的、不带 extensions
    的变体，**不**包含 `extensions.agents.x-k8s.io` 这个 group，所以不是这里要的文件。不想让 `latest`
    在你脚下移动就钉一个版本（`.../download/v1.0.12/...`）。
-3. **一个能跑 sshd 的 sandbox image。** 最快的路是 docker 套件里那个：
+3. 一个能跑 sshd 的 sandbox image。最快的路是 docker 套件里那个：
 
    ```sh
    docker build -f ../docker-sandbox/Dockerfile.sandbox \
@@ -53,7 +53,7 @@ flowchart TB
 
    然后改 `10-sandbox-template.yaml` 里的 `image:`。任何在 22 端口上有 sshd、`authorized_keys`
    里有 pool 密钥的 image 都行。
-4. **一对 pool 密钥。** `../docker-sandbox/scripts/keys.sh` 生成一对；gateway 留私钥那一半，
+4. 一对 pool 密钥。`../docker-sandbox/scripts/keys.sh` 生成一对；gateway 留私钥那一半，
    image 烤进公钥那一半。
 
 ## 应用

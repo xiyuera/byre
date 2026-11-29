@@ -111,6 +111,12 @@ render:
 		echo "error: neither kustomize nor kubectl is installed; deploy/ was NOT verified"; exit 1; \
 	fi
 
+# 中文文档的可读性指标。ratchet 而非理想值：基线由当前树生成，之后每一版只许变好；放宽要改基线文件，
+# 让「降低标准」出现在 diff 里。`make prose` 同时印表和比对。
+prose:
+	@python3 scripts/prose-metrics.py
+	@python3 scripts/prose-metrics.py --check
+
 HELM ?= helm
 
 # Renders the chart in the shapes the README tells people to use.

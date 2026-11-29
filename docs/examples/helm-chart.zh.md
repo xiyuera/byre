@@ -1,5 +1,5 @@
 ---
-description: "用 Helm 安装 byre：chart 会带上 ByreLease CRD，可选地还会带上一个 SandboxTemplate 与热池。必须自己设置的两个 values 是 pool 密钥与谁可以连接，另外还要选 lease 存储（crd 或 memory）、TTL、grace 和 pool 大小。"
+description: "用 Helm 安装：chart 带上 ByreLease CRD，可选带上 SandboxTemplate 与热池。必须自己设的只有池密钥和谁能连。"
 ---
 
 # byre Helm chart
