@@ -1,0 +1,25 @@
+# Two replicas, and a host key a second pod can actually mount.
+#
+# Volumes are a list merged by `name`, and kustomize's merge does not honour `$patch: replace` on a list item
+# (verified: `kustomize build overlays/ha` rendered the item unchanged, so the pod kept the ReadWriteOnce
+# claim and the second replica would have stayed Pending). What the merge does honour is `null`, which removes
+# a field: dropping `persistentVolumeClaim` and adding `secret` converts the same item into a Secret mount
+# without depending on its position in the list.
+#
+# This is the kind of mistake that renders as valid YAML either way, so the check is on the output, not on the
+# exit code: `kustomize build overlays/ha | grep -A3 'name: host-key'` must show `secret:`, never
+# `persistentVolumeClaim:`. overlays/ha/README.md says the same thing where an operator will see it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: byre
+spec:
+  replicas: 2
+  template:
+    spec:
+      volumes:
+        - name: host-key
+          persistentVolumeClaim: null
+          secret:
+            secretName: byre-host-key
+            defaultMode: 0400

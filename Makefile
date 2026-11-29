@@ -95,11 +95,18 @@ IMAGE_REGISTRY ?= localhost:5000
 # which meant a runner without kustomize reported this check as passed while having checked nothing --
 # and a broken kustomization would reach a cluster unchallenged. `kubectl kustomize` is the same
 # engine, so having either is enough.
+# Renders the base and the HA overlay. The overlay is what a two-replica deployment actually applies, and a
+# strategic-merge mistake in it (a patched volume that merges instead of replacing) renders fine as YAML and
+# only fails once the API server sees it -- so it is rendered here rather than trusted.
 render:
 	@if command -v kustomize >/dev/null 2>&1; then \
 		kustomize build deploy/ >/dev/null && echo "deploy/ renders (kustomize)"; \
+		kustomize build overlays/ha >/dev/null && echo "overlays/ha renders (kustomize)"; \
+		./scripts/check-ha-overlay.sh kustomize; \
 	elif command -v kubectl >/dev/null 2>&1; then \
 		kubectl kustomize deploy/ >/dev/null && echo "deploy/ renders (kubectl)"; \
+		kubectl kustomize overlays/ha >/dev/null && echo "overlays/ha renders (kubectl)"; \
+		./scripts/check-ha-overlay.sh kubectl; \
 	else \
 		echo "error: neither kustomize nor kubectl is installed; deploy/ was NOT verified"; exit 1; \
 	fi
@@ -118,6 +125,15 @@ chart:
 	@$(HELM) template byre charts/byre -n byre --set lease.store=memory >/dev/null && echo "chart renders (lease.store=memory)"
 	@$(HELM) template byre charts/byre -n byre --skip-crds --set lease.store=memory >/dev/null && echo "chart renders (--skip-crds --set lease.store=memory)"
 	@$(HELM) template byre charts/byre -n byre --set lease.namespace=leases-shared >/dev/null && echo "chart renders (lease.namespace override)"
+	@$(HELM) template byre charts/byre -n byre --set ha.enabled=true --set hostKey.existingSecret=byre-host-key --set replicaCount=2 \
+		> /tmp/byre-chart-ha.yaml && echo "chart renders (ha.enabled, shared host key)"
+	@# Rendering is not the same as meaning it: hostKey.existingSecret was declared in values.yaml for a while
+	@# without the template reading it, so an install that set it still got an emptyDir and two replicas with
+	@# two different host keys. Assert the mount, not the exit code.
+	@grep -A6 'name: hostkey' /tmp/byre-chart-ha.yaml | grep -q 'secretName:' \
+		|| { echo "error: hostKey.existingSecret did not produce a Secret mount"; exit 1; }
+	@grep -A6 'name: hostkey' /tmp/byre-chart-ha.yaml | grep -q 'emptyDir' \
+		&& { echo "error: hostkey still an emptyDir with hostKey.existingSecret set"; exit 1; } || true
 	@test -s charts/byre/crds/byreleases.yaml && echo "chart ships the ByreLease CRD" 
 
 image:

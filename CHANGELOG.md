@@ -9,6 +9,48 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-11-29
+
+Everything here is about the difference between "the manifests render" and "the manifests mean what the
+documentation says". Each item was a case where those two disagreed.
+
+### Added
+
+- **`overlays/ha/`** — two replicas as one overlay: `replicas: 2`, the host key mounted from a Secret, a config
+  with `ha.enabled: true`, and the disruption budget. Shipping these as four separate steps was the actual
+  defect: scaling to two replicas without the Secret gives the second pod a different host key (clients with
+  strict `known_hosts` fail half their connections), and scaling without `ha.enabled` gives two writers. Both
+  start cleanly.
+- **`scripts/check-ha-overlay.sh`** — asserts what the overlay renders, not that it renders. Four properties,
+  each of which has already been silently wrong once: replicas 2, host-key from a Secret, `ha.enabled: true`
+  in the generated ConfigMap, and a PDB.
+
+### Fixed
+
+- **`hostKey.existingSecret` was declared in `values.yaml` and never read by the template.** A chart install
+  that set it still got an `emptyDir`, so two replicas generated two host keys. `hostKey.secretKey` is now
+  mapped through `items` to `id_ed25519`, the filename the generated `host_key` points at.
+- **`$patch: replace` on a volume list item is not honoured by kustomize's merge.** The HA patch rendered
+  successfully while keeping the ReadWriteOnce claim, so the second replica would have sat `Pending`. Replaced
+  with the merge's `null` deletion.
+- **The base ConfigMap kept `ha.enabled: false` in the overlay.** `configMapGenerator` with `behavior: merge`
+  replaces it; without that the overlay was `replicas: 2` plus two writers, and nothing anywhere reported a
+  problem.
+- **`deploy/deployment.yaml` pointed at `deploy/ha/`, which did not exist.** The comment now names
+  `overlays/ha/` and the one command that applies it.
+- **`deploy/pdb.yaml` moved to `overlays/ha/pdb.yaml`.** It is only meaningful with two replicas, and leaving it
+  in the base invited `kubectl apply -f deploy/` to install a budget that blocks every drain of a one-replica
+  installation.
+- **Makefile `render` now renders the overlay and asserts its meaning**; `make chart` renders the chart with
+  `ha.enabled` and a shared host key and asserts the mount is a Secret rather than an `emptyDir`.
+
+### Documentation
+
+- `docs/handbook/operations.md` (and the Chinese page) replace "scale to 2 and apply the PDB" with the overlay,
+  and say why a bare scale is the wrong instruction.
+- `docs/examples/helm-chart.md` (and the Chinese page) replace "why the host key is an emptyDir" with how to
+  supply one and why `replicaCount > 1` requires it.
+
 ## [0.7.1] - 2026-11-29
 
 Fixes a defect in v0.7.0 that made the feature unusable in the configuration it exists for: with

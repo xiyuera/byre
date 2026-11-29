@@ -5,10 +5,15 @@ metadata:
   labels:
     app.kubernetes.io/name: byre
 spec:
-  # One replica by default. Two are supported when `ha.enabled` is set (ADR-0010): the holder of the
-  # election Lease allocates, the other forwards. That mode also needs RBAC for coordination.k8s.io/leases
-  # (rbac.yaml has it) and a host key every replica can read -- a ReadWriteOnce PVC is not one, so use
-  # deploy/hostkey-secret.example.yaml and the mount in deploy/ha/.
+  # One replica by default. Two are supported when `ha.enabled` is set (ADR-0016): the holder of the
+  # election Lease allocates, the other forwards its connections. Everything that mode needs is in
+  # overlays/ha/ -- replicas 2, the shared host key read from a Secret instead of the ReadWriteOnce PVC
+  # below, and a config whose `ha.enabled` is true. All three belong together: two replicas with
+  # `ha.enabled: false` is two writers, and two replicas on that PVC leaves the second pod Pending.
+  #
+  #   kustomize build deploy/ha | kubectl apply -f -
+  #
+  # The RBAC for coordination.k8s.io/leases is in rbac.yaml and applies in both modes.
   replicas: 1
   # Shutdown is quick now (the front end drops live sessions on SIGTERM) and this grace period is the
   # ceiling, not the expected duration. The default 30s was the time the process spent *not* shutting

@@ -126,8 +126,27 @@ already created, so the install half-succeeds. Apply the controller manifest fir
 
 Every value in `values.yaml` is documented inline; nothing is hard-coded in the templates.
 
-## Why the host key is an emptyDir
+## The host key
 
-Restarting regenerates it, which breaks any client that pinned the fingerprint. That is the
-right default for a chart (no surprise storage class), not the right answer for production:
-supply a PVC through `extraVolumes` and point `host_key` at it in the ConfigMap.
+By default it lives in an `emptyDir`, so a restart regenerates it and breaks any client that pinned the
+fingerprint. That is the right default for a chart (no surprise storage class) and the wrong answer for
+anything longer lived.
+
+Supply one instead:
+
+```sh
+kubectl -n byre-system create secret generic byre-host-key \
+  --from-file=id_ed25519=/path/to/ssh_host_ed25519_key
+helm upgrade byre charts/byre -n byre-system \
+  --set hostKey.existingSecret=byre-host-key \
+  --set replicaCount=2 --set ha.enabled=true
+```
+
+**`replicaCount` > 1 requires this.** Two replicas that generate their own keys make a client with strict
+`known_hosts` fail on roughly half its connections, and the failure looks like a flaky network. A
+`ReadWriteOnce` PVC does not solve it either — the second pod stays Pending — which is why the chart mounts a
+Secret and `deploy/hostkey-pvc.yaml` is documented as single-replica only.
+
+`hostKey.secretKey` names the entry inside the Secret; the chart maps it to `id_ed25519`, the filename the
+generated `host_key` points at. Creating the Secret with that name already (as above) means the mapping is a
+no-op.

@@ -100,10 +100,28 @@ spec:
               - key: {{ .Values.poolKey.secretKey }}
                 path: id_key
         # The host key must survive a restart or every client pinning the fingerprint fails.
-        # An emptyDir means "regenerate on restart"; supply a PVC through extraVolumes when
-        # that matters to you.
+        #
+        # With more than one replica it also has to be the *same* key everywhere: two replicas generating their
+        # own means a client with strict known_hosts fails on roughly half its connections, and the failure
+        # looks like a flaky network rather than a mismatched fingerprint. A ReadWriteOnce PVC cannot be
+        # mounted twice, so `hostKey.existingSecret` is the only mechanism that works for replicaCount > 1.
+        #
+        # `items` maps the key inside the Secret to `id_ed25519`, which is the filename the generated config's
+        # `host_key: /var/lib/byre/hostkey/id_ed25519` points at. Mounting the Secret without the mapping works
+        # only when the operator happened to name the key exactly that.
         - name: hostkey
+          {{ if .Values.hostKey.existingSecret }}
+          secret:
+            secretName: {{ .Values.hostKey.existingSecret }}
+            defaultMode: 0400
+            items:
+              - key: {{ .Values.hostKey.secretKey }}
+                path: id_ed25519
+          {{ else }}
+          # An emptyDir means "regenerate on restart": acceptable for one replica and local trials, wrong the
+          # moment a client pins the fingerprint. Set hostKey.existingSecret for anything longer lived.
           emptyDir: {}
+          {{ end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

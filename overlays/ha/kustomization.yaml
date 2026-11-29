@@ -1,0 +1,28 @@
+# Two replicas with leader election (ADR-0016).
+#
+# This overlay is the whole difference between the modes: replicas 2, the shared host key mounted from a
+# Secret, and a config file whose `ha.enabled` is set. All three belong together -- two replicas with
+# `ha.enabled: false` is two writers, and two replicas reading a ReadWriteOnce PVC leaves the second pod
+# Pending. The README states the order for that reason.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../deploy
+  # minAvailable: 1 only makes sense with two replicas. The PDB lives in this directory rather than the base
+  # for that reason: with one replica it blocks every drain forever. It is a file here, not a reference into
+  # ../../deploy, because kustomize's load restrictor refuses file references that escape the overlay root.
+  - pdb.yaml
+
+patches:
+  - path: deployment-patch.yaml
+
+# The base generates byre-config from config.example.yaml, which ships `ha.enabled: false`. Merging a file with
+# the same generator name replaces that content -- this is the piece that cannot be omitted: an overlay with
+# replicas 2 and ha disabled is exactly the two-writer configuration ADR-0016 exists to prevent, and it renders
+# and starts without a single error. `make render` checks that the built ConfigMap says `enabled: true`.
+configMapGenerator:
+  - name: byre-config
+    behavior: merge
+    files:
+      - config.yaml=config.yaml

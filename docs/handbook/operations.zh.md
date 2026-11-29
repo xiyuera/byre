@@ -460,12 +460,16 @@ identity 以指纹的前 16 个字符出现——够用来关联，不够用来�
    大约一半的连接失败。`ReadWriteOnce` 的 PVC 挂不到两个 pod 上：把 key 放进 Secret
    （`deploy/hostkey-secret.example.yaml`），挂到 `host_key` 指向的位置。
 
-然后把副本数加上去，并加上中断预算：
+`overlays/ha/` 就是这套配置的完整形态——两个副本、Secret 挂载、打开 `ha.enabled` 的配置、以及阻止
+一次 drain 带走两个副本的中断预算：
 
 ```sh
-kubectl -n byre-system scale deploy/byre --replicas=2
-kubectl apply -f deploy/pdb.yaml     # minAvailable: 1，一次 drain 带不走两个
+kustomize build overlays/ha | kubectl apply -f -
 ```
+
+它故意不是一句 `--replicas=2`：只扩副本不给 Secret，第二个 pod 会拿到另一把 host key；只扩副本不开
+`ha.enabled`，就是两个 writer。这两种都能正常启动，然后在后面安静地出错，所以给的是 overlay 而不是
+一句「你去 scale 一下」。
 
 看哪个副本是 leader、其余副本把连接发往哪里：
 

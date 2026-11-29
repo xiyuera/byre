@@ -470,12 +470,16 @@ Three preconditions, each of which fails loudly instead of degrading:
    `known_hosts` checking about half the time. A `ReadWriteOnce` PVC cannot be mounted twice: put the key in
    a Secret (`deploy/hostkey-secret.example.yaml`) and mount it where `host_key` points.
 
-Then raise the replica count and add the disruption budget:
+`overlays/ha/` is that entire configuration as one overlay — two replicas, the Secret mount, a config with
+`ha.enabled`, and the disruption budget that stops a drain taking both:
 
 ```sh
-kubectl -n byre-system scale deploy/byre --replicas=2
-kubectl apply -f deploy/pdb.yaml     # minAvailable: 1, so a drain cannot take both
+kustomize build overlays/ha | kubectl apply -f -
 ```
+
+It is deliberately not a bare `--replicas=2`: scaling without the Secret gives the second pod a different host
+key, and scaling without `ha.enabled` gives two writers. Each of those starts cleanly and fails quietly later,
+which is why the overlay exists instead of a sentence telling you to scale.
 
 Which replica leads, and where the others send connections:
 

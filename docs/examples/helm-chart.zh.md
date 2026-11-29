@@ -121,8 +121,24 @@ SandboxTemplate` 失败——这是诚实的失败，但它发生在 gateway Dep
 
 `values.yaml` 里的每个 value 都有内联文档；模板里没有任何硬编码。
 
-## 为什么 host key 用的是 emptyDir
+## host key
 
-重启会重新生成它，这会让任何钉住指纹的客户端失效。对 chart 来说这是正确的默认（不引入意外的
-storage class），但不是生产环境的正确答案：通过 `extraVolumes` 提供一个 PVC，并在 ConfigMap 里让
-`host_key` 指向它。
+默认它放在 `emptyDir` 里，所以重启会重新生成，任何钉住指纹的客户端都会失效。对 chart 来说这是正确的
+默认（不引入意外的 storage class），但任何要长期存在的部署都不该这样。
+
+改成自己提供：
+
+```sh
+kubectl -n byre-system create secret generic byre-host-key \
+  --from-file=id_ed25519=/path/to/ssh_host_ed25519_key
+helm upgrade byre charts/byre -n byre-system \
+  --set hostKey.existingSecret=byre-host-key \
+  --set replicaCount=2 --set ha.enabled=true
+```
+
+**`replicaCount` 大于 1 时必须这样做。** 两个副本各自生成 key，会让开启严格 `known_hosts` 的客户端大约
+一半的连接失败，而症状看起来像网络抖动。`ReadWriteOnce` 的 PVC 也解决不了——第二个 pod 会一直
+Pending——所以 chart 挂的是 Secret，而 `deploy/hostkey-pvc.yaml` 明确写成只服务单副本。
+
+`hostKey.secretKey` 指 Secret 里的条目名，chart 会把它映射成 `id_ed25519`，也就是生成的 `host_key`
+指向的文件名。按上面的命令用这个名字建 Secret，映射就是空操作。
