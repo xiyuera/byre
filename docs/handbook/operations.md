@@ -454,6 +454,51 @@ reconstruct a key.
 | instance exists in the cluster but nothing references it | an `Acquire` returned an unusable instance, or adoption found a duplicate identity annotation | check `byre_instances_discarded`; the driver should have released it — file a bug if it did not |
 | claim (or pod) is READY, but every reconnect dies with `Broken pipe` and no instance is ever replaced | the object behind the claim was deleted and rebuilt under a new name, so the lease's cached address no longer resolves; `Alive` sees only the claim | upgrade to a build with the address refresh (ADR-0015). Check with `kubectl get sandboxclaim <name> -o jsonpath='{.status.sandbox.serviceFQDN}'` against the address in the gateway's `session open` line; they differ when this is happening, and `lease address refreshed` marks the recovery |
 
+## Running more than one replica
+
+One replica is the default and needs nothing extra. A second is supported, but only with leader election
+(ADR-0016): without it both replicas adopt the same object for the same identity and hand it to two clients,
+and every process's own log looks correct while that happens.
+
+Three preconditions, each of which fails loudly instead of degrading:
+
+1. **`ha.enabled: true`** in the config. The holder of the Lease allocates; every other replica forwards the
+   connection to it before the SSH handshake.
+2. **RBAC for `coordination.k8s.io/leases`** — `get`, `create`, `update`. `deploy/rbac.yaml` has it. Without
+   it no replica ever takes the lease, so every connection is refused.
+3. **A host key every replica can read.** Two replicas with different keys make clients fail strict
+   `known_hosts` checking about half the time. A `ReadWriteOnce` PVC cannot be mounted twice: put the key in
+   a Secret (`deploy/hostkey-secret.example.yaml`) and mount it where `host_key` points.
+
+Then raise the replica count and add the disruption budget:
+
+```sh
+kubectl -n byre-system scale deploy/byre --replicas=2
+kubectl apply -f deploy/pdb.yaml     # minAvailable: 1, so a drain cannot take both
+```
+
+Which replica leads, and where the others send connections:
+
+```sh
+kubectl -n byre-system get lease byre-leader -o jsonpath='{.spec.holderIdentity}'
+# byre-5849d4dfb8-vmgqr|10.42.2.146:2222     <- pod name | the address followers dial
+curl -s http://<pod-ip>:8099/metrics | grep byre_leader_
+```
+
+`byre_leader_elected_total` climbing on **both** pods is the signature of a flapping lease — the thing this
+design most needs to make visible. One stable leader and one follower with zero elections is the healthy
+shape.
+
+Two behaviours worth knowing:
+
+- **An open SSH session stays on the pod that started it.** The election coordinates *allocation*, not the
+  routing of sessions already open: a client that connected to the follower has its whole session on the
+  leader, so restarting the leader ends that session. Clients reconnect and re-attach to the same instance,
+  because the lease survives in the store.
+- **During a leader change, connections can be refused** for up to one `lease_duration` (15s by default)
+  while the old holder's readiness is re-evaluated and the new one publishes itself. The window is bounded,
+  and a client retries through it.
+
 ## Restarting or upgrading safely
 
 1. The new process adopts live leases first and destroys unannotated (stale pool) objects second, then

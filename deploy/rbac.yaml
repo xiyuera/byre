@@ -31,6 +31,12 @@ rules:
   # replica read the same truth instead of each process keeping its own copy. Missing verbs here
   # surface as a named startup error ("not allowed to list byreleases"), not as a silent
   # degradation -- see internal/lease/crd.Store.Ready.
+  # Leader election (ADR-0016). With two replicas the holder is the only process allowed to allocate;
+  # without these verbs no replica ever takes the lease, so every one stays a follower and refuses every
+  # connection instead of quietly becoming a second writer.
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "create", "update"]
   - apiGroups: ["byre.io"]
     resources: ["byreleases"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

@@ -1,0 +1,20 @@
+# Keep one gateway replica available while the other is rolled, evicted or drained.
+#
+# Why minAvailable and not maxUnavailable: a rolling update replaces a pod anyway (the Deployment controls
+# that), and the case this protects against is a voluntary disruption — a node drain, a cluster upgrade —
+# that would otherwise take both replicas down and leave every profile with no terminal at all.
+#
+# With two replicas, minAvailable: 1 caps a drain at one pod and the other keeps serving. With a single
+# replica this file would block every drain forever, so it is not part of the default kustomization: apply
+# it only when the deployment runs more than one replica.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: byre
+  labels:
+    app.kubernetes.io/name: byre
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: byre

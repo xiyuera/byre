@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -50,7 +51,20 @@ type Config struct {
 	Leases      *lease.Manager
 	Logger      *slog.Logger
 	DialTarget  DialFunc
+
+	// Route, when set, is consulted before the SSH handshake. It is how a replica that does not hold the
+	// lease stays out of the allocation path entirely: it forwards the raw stream instead of terminating
+	// SSH, so it never resolves an identity to an instance (ADR-0002's invariant is enforced by the
+	// leader alone). Nil means "always serve here", which is the single-replica deployment.
+	Route RouteFunc
 }
+
+// RouteFunc decides where a connection that has not been authenticated yet should go.
+//
+//	("", false)   serve it here
+//	(addr, true)  forward the raw TCP stream to addr
+//	("", true)    nowhere to go yet; refuse the connection
+type RouteFunc func() (addr string, forward bool)
 
 // DialFunc opens a client connection to a leased instance.
 type DialFunc func(ctx context.Context, in backend.Instance) (*ssh.Client, error)
@@ -61,6 +75,13 @@ type Server struct {
 	hostKey ssh.Signer
 	log     *slog.Logger
 	dial    DialFunc
+
+	// forwarded, forwardFailed and refused describe the follower role: a replica that holds no lease
+	// forwards every connection to the leader. They are separate from `unreachable` because a failed
+	// forward says nothing about any instance.
+	forwarded     atomic.Int64
+	forwardFailed atomic.Int64
+	refused       atomic.Int64
 
 	// unreachable counts dial failures against instances that still exist. It is kept apart from the
 	// manager's dead-instance counter because the remedy differs: one is a stale binding, the other is an
@@ -235,8 +256,52 @@ func (s *Server) serverConfig() *ssh.ServerConfig {
 	return cfg
 }
 
+// forwardToLeader hands the connection to the replica that holds the lease, before a single SSH byte is
+// exchanged. The client's handshake therefore terminates on the leader, which is the only process allowed
+// to allocate an instance.
+//
+// Forwarding at the byte level rather than at the SSH layer is what lets a follower be killed at any
+// moment: it holds no lease, keeps no per-connection state beyond this copy, and has nothing to recover.
+func (s *Server) forwardToLeader(ctx context.Context, raw net.Conn, addr string) {
+	if addr == "" {
+		// No replica has published an address yet: either the first election is still running, or every
+		// replica predates this feature. Serving the connection here would make this process a second
+		// writer, which is the failure ADR-0010 exists to prevent.
+		s.refused.Add(1)
+		s.log.Warn("refusing connection: no leader address published yet",
+			"remote", raw.RemoteAddr().String(),
+			"action", "a client retries; the first election completes in a few seconds",
+		)
+		return
+	}
+	d := net.Dialer{Timeout: 5 * time.Second}
+	up, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		s.forwardFailed.Add(1)
+		s.log.Warn("forward to leader failed",
+			"leader", addr, "remote", raw.RemoteAddr().String(), "error", err)
+		return
+	}
+	defer up.Close()
+
+	s.forwarded.Add(1)
+	s.log.Debug("forwarded to leader", "leader", addr, "remote", raw.RemoteAddr().String())
+
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(up, raw); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(raw, up); done <- struct{}{} }()
+	<-done
+}
+
 func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 	defer raw.Close()
+
+	if s.cfg.Route != nil {
+		if addr, forward := s.cfg.Route(); forward {
+			s.forwardToLeader(ctx, raw, addr)
+			return
+		}
+	}
 
 	conn, chans, reqs, err := ssh.NewServerConn(raw, s.serverConfig())
 	if err != nil {

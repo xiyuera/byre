@@ -1,0 +1,16 @@
+{{- if and .Values.ha.enabled (gt (int .Values.replicaCount) 1) }}
+# Keep one replica serving while the other is drained or evicted. Guarded on replicaCount > 1 because with a
+# single replica minAvailable: 1 would block every drain forever.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "byre.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "byre.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "byre.selectorLabels" . | nindent 6 }}
+{{- end }}

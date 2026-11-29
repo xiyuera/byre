@@ -9,6 +9,53 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+More than one replica is safe now. Until this release the second replica was a documented trap: both
+processes adopted the same object for the same identity, both believed they held it, and both handed the
+same instance to a client — with every process's own log looking correct. ADR-0010 had recorded the gate
+("leader election or CAS, and here is why") since 2026-11-17; this satisfies it with the election half.
+
+### Added
+
+- **Leader election over a `coordination.k8s.io` Lease (ADR-0016).** `ha.enabled: true` makes the holder of
+  the Lease the only process that creates, binds or releases an instance. Timings are the control plane's
+  own (15s lease / 10s renew / 2s retry), and are deliberately not tighter: a false failover costs two
+  leaders for one renewal window, which is the failure ADR-0010 exists to prevent. Off by default, so a
+  single replica behaves exactly as before.
+- **A follower forwards the raw connection before the SSH handshake.** It parses no SSH, resolves no
+  identity, and touches no lease, which is what makes it disposable: there is no per-connection state to
+  lose when it is replaced. The leader's address travels in the Lease's `holderIdentity`
+  (`"<pod>|<ip>:<port>"`), so no headless Service is needed. With no leader published yet, a follower
+  refuses the connection rather than serving it — serving would make it a second writer.
+- **`byre_leader_is_leader`, `byre_leader_elected_total`, `byre_leader_lost_total` and
+  `byre_leader_address_info`.** An `elected_total` that climbs on both pods is a flapping lease, which is
+  now visible instead of being inferred.
+- **`/readyz` knows about the election.** A follower is ready when it knows where the leader is, and not
+  ready when it does not; a `Ready` pod that would refuse every connection only moves the failure outward.
+- **Chart support**: `ha.*`, `hostKey.existingSecret`, a `PodDisruptionBudget` guarded on `replicaCount > 1`,
+  and RBAC for `leases`.
+- **`deploy/hostkey-secret.example.yaml`** and **`deploy/pdb.yaml`**, because two replicas need one shared
+  host key (a `ReadWriteOnce` PVC cannot be mounted twice) and a drain must not take both.
+
+### Changed
+
+- **ADR-0010 is superseded by ADR-0016.** The gate it recorded is met; it remains worth reading for why the
+  failure it describes is silent.
+- **Losing the lease does not stop the process.** It stops leading: open sessions keep working on the
+  instances it still holds, and new connections are forwarded. Exiting would drop clients for a role change
+  they cannot see, and a transient renewal blip is the common case.
+- `deploy/deployment.yaml` and the chart now set `POD_NAME` and `POD_IP` from the downward API. They are
+  only read when `ha.enabled` is set.
+
+### Known limits
+
+- Election coordinates allocation, not routing: an open SSH session stays on the pod that started it, so
+  restarting the leader ends that session. The client reconnects and re-attaches to the same instance.
+- During a leader change, connections are refused for up to one `lease_duration`.
+- `Store.Watch` still has no caller (ADR-0015): deleting a `ByreLease` out of band releases the lease on the
+  next sweep, not immediately.
+
 ## [0.6.0] - 2026-11-28
 
 An instance that is replaced behind a stable claim no longer leaves the gateway dialling an address that

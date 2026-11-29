@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,6 +22,7 @@ import (
 
 	"byre/internal/backend"
 	"byre/internal/config"
+	"byre/internal/leader"
 	"byre/internal/lease"
 	"byre/internal/lease/crd"
 	"byre/internal/metrics"
@@ -184,12 +186,53 @@ func main() {
 		logger.Info("warm pool disabled by configuration", "pool_size", 0)
 	}
 
+	// Leader election, when enabled, decides whether this replica allocates or forwards. It is built before
+	// the front end because the front end asks it, per connection, before the SSH handshake.
+	var (
+		elector *leader.Elector
+		route   sshfront.RouteFunc
+	)
+	if cfg.HA.Enabled {
+		e, err := leader.New(leader.Config{
+			Kubeconfig:    cfg.HA.Kubeconfig,
+			Namespace:     cfg.HA.Namespace,
+			LeaseName:     cfg.HA.LeaseName,
+			Identity:      haIdentity(cfg.HA.Identity),
+			Address:       haAddress(cfg.HA.Address, cfg.Listen),
+			LeaseDuration: cfg.HA.LeaseDuration.Std(),
+			RenewDeadline: cfg.HA.RenewDeadline.Std(),
+			RetryPeriod:   cfg.HA.RetryPeriod.Std(),
+			Logger:        logger,
+		})
+		if err != nil {
+			logger.Error("leader election configuration rejected", "error", err)
+			os.Exit(1)
+		}
+		elector = e
+		route = e.Route
+		go func() {
+			if err := e.Run(ctx); err != nil {
+				logger.Error("leader election stopped", "error", err)
+				stop()
+			}
+		}()
+		logger.Info("leader election enabled",
+			"lease", cfg.HA.LeaseName,
+			"namespace", cfg.HA.Namespace,
+			"identity", haIdentity(cfg.HA.Identity),
+			"address", haAddress(cfg.HA.Address, cfg.Listen),
+		)
+	} else {
+		logger.Info("leader election disabled: this replica assumes it is the only one")
+	}
+
 	front, err := sshfront.New(sshfront.Config{
 		Listen:      cfg.Listen,
 		HostKeyPath: cfg.HostKey,
 		Identities:  identities,
 		Leases:      mgr,
 		Logger:      logger,
+		Route:       route,
 	})
 	if err != nil {
 		logger.Error("ssh front end", "error", err)
@@ -238,7 +281,7 @@ func main() {
 		}
 		fmt.Fprintf(w, "ready: pool target %v, warm %v\n", fs.Targets, fs.Warm)
 	})
-	mux.Handle("/metrics", metricsHandler(mgr, backends, front))
+	mux.Handle("/metrics", metricsHandler(mgr, backends, front, elector))
 	health := &http.Server{Addr: ":8099", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		logger.Info("health endpoint listening", "addr", health.Addr)
@@ -287,10 +330,36 @@ func shutdownSequence(delay time.Duration, notReady, stopHealth, closeSessions f
 
 // metricsHandler serves the exposition. It is a named handler so that a test can read /metrics through an
 // HTTP response, exactly as an operator does, instead of trusting that the text inside main() is right.
-func metricsHandler(mgr *lease.Manager, backends map[string]backend.Backend, front unreachableCounter) http.Handler {
+// haIdentity is the election name. $POD_NAME is the only value that is unique per replica and identical
+// across a restart of that replica; a random one would let a restarted pod fight its own stale lease.
+func haIdentity(configured string) string {
+	if configured != "" {
+		return configured
+	}
+	return os.Getenv("POD_NAME")
+}
+
+// haAddress is what a follower dials to reach the leader. $POD_IP is the pod's own address, and the port is
+// the same listen port this replica serves on, so one value describes both roles.
+func haAddress(configured, listen string) string {
+	if configured != "" {
+		return configured
+	}
+	ip := os.Getenv("POD_IP")
+	if ip == "" {
+		return ""
+	}
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil || port == "" {
+		port = "2222"
+	}
+	return net.JoinHostPort(ip, port)
+}
+
+func metricsHandler(mgr *lease.Manager, backends map[string]backend.Backend, front unreachableCounter, elector *leader.Elector) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		writeMetrics(w, mgr, backends, front)
+		writeMetrics(w, mgr, backends, front, elector)
 	})
 }
 
@@ -308,7 +377,23 @@ type unreachableCounter interface {
 // The last three series are the ones that make a disappeared instance visible. Before them, a lease that
 // pointed at a deleted pod produced no number anywhere: the gateway kept forwarding, the client saw a closed
 // connection, and the only trace was a log line nobody was tailing.
-func writeMetrics(w io.Writer, mgr *lease.Manager, backends map[string]backend.Backend, front unreachableCounter) {
+func writeMetrics(w io.Writer, mgr *lease.Manager, backends map[string]backend.Backend, front unreachableCounter, elector *leader.Elector) {
+	if elector != nil {
+		// A climbing elected_total on both pods is the signature of a lease that keeps being lost; a
+		// stable one on one pod and zero on the other is a healthy pair.
+		st := elector.Stats()
+		leading := 0
+		if st.Leading {
+			leading = 1
+		}
+		fmt.Fprintf(w, "byre_leader_is_leader %d\n", leading)
+		fmt.Fprintf(w, "byre_leader_elected_total %d\n", st.Elected)
+		fmt.Fprintf(w, "byre_leader_lost_total %d\n", st.LostRenewal)
+		if st.LeaderAddr != "" {
+			fmt.Fprintf(w, "byre_leader_address_info{address=%q} 1\n", st.LeaderAddr)
+		}
+	}
+
 	active, idle := mgr.Stats()
 	fs := mgr.FillState()
 	names := make([]string, 0, len(backends))

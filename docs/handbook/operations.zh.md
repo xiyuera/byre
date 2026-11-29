@@ -446,6 +446,46 @@ identity 以指纹的前 16 个字符出现——够用来关联，不够用来�
 | instance 在集群里存在但没人引用它 | 一次 `Acquire` 返回了不可用的 instance，或 adoption 发现重复的 identity annotation | 查 `byre_instances_discarded`；driver 本应已释放它——如果没有，提一个 bug |
 | claim（或 pod）是 READY 的，但每次重连都以 `Broken pipe` 死掉，且没有任何 instance 被替换 | claim 背后的对象被删掉、以新名字重建了，于是 lease 缓存的地址不再能解析；`Alive` 只看得到 claim | 升级到带地址刷新的版本（ADR-0015）。用 `kubectl get sandboxclaim <name> -o jsonpath='{.status.sandbox.serviceFQDN}'` 拿到的地址，与网关 `session open` 那行里的地址比一比；正在发生这件事时两者不同，而 `lease address refreshed` 标记了恢复 |
 
+## 运行多个副本
+
+一个副本是默认值，不需要任何额外配置。第二个副本是支持的，但必须配合选主（ADR-0016）：不加选主时，
+两个副本会为同一个 identity 接管同一个对象、把它交给两个客户端，而每个进程自己的日志看起来都正常。
+
+三条前提，缺任何一条都会直接失败，而不是悄悄降级：
+
+1. **配置里 `ha.enabled: true`。** 持有 Lease 的副本负责分配，其余副本在 SSH 握手之前把连接转发给它。
+2. **`coordination.k8s.io/leases` 的 RBAC** —— `get`、`create`、`update`。`deploy/rbac.yaml` 里已经有。
+   缺了它就没有副本能拿到 Lease，于是每条连接都被拒绝。
+3. **每个副本都能读到的 host key。** 两个副本用不同的 key，会让开启严格 `known_hosts` 检查的客户端
+   大约一半的连接失败。`ReadWriteOnce` 的 PVC 挂不到两个 pod 上：把 key 放进 Secret
+   （`deploy/hostkey-secret.example.yaml`），挂到 `host_key` 指向的位置。
+
+然后把副本数加上去，并加上中断预算：
+
+```sh
+kubectl -n byre-system scale deploy/byre --replicas=2
+kubectl apply -f deploy/pdb.yaml     # minAvailable: 1，一次 drain 带不走两个
+```
+
+看哪个副本是 leader、其余副本把连接发往哪里：
+
+```sh
+kubectl -n byre-system get lease byre-leader -o jsonpath='{.spec.holderIdentity}'
+# byre-5849d4dfb8-vmgqr|10.42.2.146:2222     <- pod 名 | follower 拨的地址
+curl -s http://<pod-ip>:8099/metrics | grep byre_leader_
+```
+
+`byre_leader_elected_total` 在**两个** pod 上都在涨，是 lease 反复丢失的特征——也正需要这件事被看见。
+一个稳定的 leader、一个 elections 恒为 0 的 follower，才是健康形态。
+
+两个行为值得知道：
+
+- **已建立的 SSH 会话留在它开始的那个 pod 上。** 选主协调的是*分配*，不是已开会话的路由：连到
+  follower 的客户端，整个会话都在 leader 上，所以重启 leader 会结束那个会话。客户端会重连，并因为
+  lease 存在 store 里而重新挂回同一个 instance。
+- **换 leader 期间连接会被拒绝**，最长一个 `lease_duration`（默认 15s），等旧持有者的 readiness 被重新
+  评估、新持有者把自己发布出来。这个窗口有上界，客户端重试就能过去。
+
 ## 安全重启或升级
 
 1. 新进程先 adopt 存活的 lease，其次销毁无 annotation（陈旧 pool）的对象，然后

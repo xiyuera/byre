@@ -21,6 +21,20 @@ data:
       namespace: {{ include "byre.leaseNamespace" . }}
       {{- end }}
 
+    {{- if .Values.ha.enabled }}
+    ha:
+      enabled: true
+      {{- with .Values.ha.leaseName }}
+      lease_name: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.ha.namespace }}
+      namespace: {{ . | quote }}
+      {{- end }}
+      lease_duration: {{ .Values.ha.leaseDuration }}
+      renew_deadline: {{ .Values.ha.renewDeadline }}
+      retry_period: {{ .Values.ha.retryPeriod }}
+    {{- end }}
+
     backends:
       - name: {{ .Values.backend.name }}
         provision: {{ .Values.backend.provision }}

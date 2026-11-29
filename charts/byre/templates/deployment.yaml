@@ -54,10 +54,25 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- with .Values.extraEnv }}
           env:
+            # accept-new host keys are appended under $HOME; the root filesystem is read-only, so HOME
+            # points at an emptyDir mounted below.
+            - name: HOME
+              value: /home/byre
+            # Leader election identity and address (ADR-0016): the pod name is unique per replica and
+            # stable across a restart of that replica, and the pod IP is what a follower dials — which is
+            # why no headless Service is needed.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
-          {{- end }}
+            {{- end }}
           volumeMounts:
             - name: config
               mountPath: /etc/byre

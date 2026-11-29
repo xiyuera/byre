@@ -42,6 +42,27 @@ lease:
   # Create (endpoints and command warm nothing).
   pool_size: 2
 
+# Leader election (ADR-0010). Enable only when more than one replica runs: the holder allocates, the others
+# forward connections to it. Two replicas *without* this hand the same instance to two clients, and every
+# process's own log looks correct while it happens -- which is why the gate is written down rather than
+# discovered.
+#
+# Turning it on requires two things besides this block:
+#   1. RBAC for coordination.k8s.io/leases (deploy/rbac.yaml has it).
+#   2. A host key every replica can read. A ReadWriteOnce PVC cannot be mounted by two pods; put the key in
+#      a Secret (deploy/hostkey-secret.example.yaml) and mount it at host_key. Two replicas with different
+#      host keys would make every client fail strict known_hosts checking half the time.
+ha:
+  enabled: false
+  # lease_name: byre-leader       # the Lease object
+  # namespace: ""                 # empty = lease.namespace
+  # identity: ""                  # empty = $POD_NAME
+  # address: ""                   # empty = "$POD_IP:<listen port>"
+  # kubeconfig: ""                # empty = in-cluster credentials
+  # lease_duration: 15s
+  # renew_deadline: 10s
+  # retry_period: 2s
+
 backends:
   # ---------------------------------------------------------------- 1. hosts that already exist
   # No provisioning, no adoption: these are shared or long-lived machines, and the lease only decides

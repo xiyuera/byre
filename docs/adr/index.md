@@ -20,3 +20,5 @@ are changing that piece.
 | [0012-lock-granularity-and-phases.md](0012-lock-granularity-and-phases.md) | ADR-0012 — The lease table is locked briefly, and a row says which phase it is in |
 | [0013-lease-state-in-a-crd.md](0013-lease-state-in-a-crd.md) | ADR-0013 — Lease state belongs in a CRD; memory holds only what is derived |
 | [0014-listing-must-not-hide-objects.md](0014-listing-must-not-hide-objects.md) | ADR-0014 — `list` reports every object it selected, including the ones it cannot dial |
+| [0015-a-claim-is-a-stable-handle.md](0015-a-claim-is-a-stable-handle.md) | ADR-0015 — A claim is a stable handle; the lease follows the address behind it |
+| [0016-leader-election-and-follower-forwarding.md](0016-leader-election-and-follower-forwarding.md) | ADR-0016 — A Lease elects one writer; followers forward the connection |

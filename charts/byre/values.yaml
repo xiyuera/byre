@@ -12,11 +12,38 @@ image:
 imagePullSecrets: []
 
 # -- Hold SSH sessions open per process; instances are shared through the lease store, sessions are
-# not. With `lease.store: memory` more than one replica hands out independent instances for the same
-# identity; with `lease.store: crd` the leases agree but a client's *open session* still lives in one
-# pod, so a Service that load-balances SSH across replicas needs sticky routing. One replica is the
-# honest default.
+# not. A client's *open session* lives in one pod for its whole life, so with the default Service the
+# client must reconnect to the same pod or re-attach; what `ha.enabled` fixes is the *allocation* side
+# (only one replica may create or bind an instance — ADR-0016).
+#
+# More than one replica requires `ha.enabled: true` and a host key every replica can read (a Secret, not
+# a ReadWriteOnce PVC — see `hostKey.existingSecret`). Two replicas without it hand the same instance to
+# two clients and every process's log looks correct while it happens.
 replicaCount: 1
+
+# -- Leader election (ADR-0016). The holder of the Lease allocates; every other replica forwards the
+# connection to it before the SSH handshake. Off by default: one replica has nothing to coordinate with.
+ha:
+  enabled: false
+  # -- Lease object name. Empty = "<release>-leader".
+  leaseName: ""
+  # -- Namespace for the Lease. Empty = the lease namespace.
+  namespace: ""
+  # -- How long the holder believes it leads. Loosening these trades a slower failover for a smaller
+  # chance of two leaders for one renewal window; the defaults are the control plane's own.
+  leaseDuration: 15s
+  renewDeadline: 10s
+  retryPeriod: 2s
+
+# -- The SSH host key. Two replicas MUST present the same key, or clients with strict known_hosts fail on
+# roughly half their connections. A ReadWriteOnce PVC cannot be mounted twice, so multi-replica installs
+# supply an existing Secret here.
+hostKey:
+  # -- Name of an existing Secret holding the key. Empty = generate/hold it in an emptyDir (single replica
+  # only; the fingerprint changes on every restart).
+  existingSecret: ""
+  # -- Key inside that Secret.
+  secretKey: id_ed25519
 
 nameOverride: ""
 fullnameOverride: ""

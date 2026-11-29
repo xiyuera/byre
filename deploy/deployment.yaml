@@ -5,7 +5,11 @@ metadata:
   labels:
     app.kubernetes.io/name: byre
 spec:
-  replicas: 1 # single replica by design (docs/roadmap.md: multi-replica is v0.3)
+  # One replica by default. Two are supported when `ha.enabled` is set (ADR-0010): the holder of the
+  # election Lease allocates, the other forwards. That mode also needs RBAC for coordination.k8s.io/leases
+  # (rbac.yaml has it) and a host key every replica can read -- a ReadWriteOnce PVC is not one, so use
+  # deploy/hostkey-secret.example.yaml and the mount in deploy/ha/.
+  replicas: 1
   # Shutdown is quick now (the front end drops live sessions on SIGTERM) and this grace period is the
   # ceiling, not the expected duration. The default 30s was the time the process spent *not* shutting
   # down, so every rolling update waited it out.
@@ -48,6 +52,16 @@ spec:
             # HOME points at an emptyDir mounted below.
             - name: HOME
               value: /home/byre
+            # Leader election identity and address. The pod name is unique per replica and identical
+            # across a restart of that replica (a random identity would let a restarted pod fight its own
+            # stale lease); the pod IP is what a follower dials, which is why no headless Service is
+            # needed. Both are only read when ha.enabled is set.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+            - name: POD_IP
+              valueFrom:
+                fieldRef: { fieldPath: status.podIP }
           ports:
             - name: ssh
               containerPort: 2222

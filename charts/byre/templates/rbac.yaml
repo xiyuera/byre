@@ -43,7 +43,7 @@ grant different things. Without this, `lease.store: crd` starts and then degrade
 check cannot list `byreleases`, so it falls back to reading identity off the instance annotation and
 looks healthy while holding no leases at all.
 */}}
-{{- if and .Values.rbac.create (eq .Values.lease.store "crd") }}
+{{- if and .Values.rbac.create (or (eq .Values.lease.store "crd") .Values.ha.enabled) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -53,6 +53,11 @@ metadata:
   labels:
     {{- include "byre.labels" . | nindent 4 }}
 rules:
+  # Leader election (ADR-0016). Independent of where the binding table lives, so this rule is why the
+  # condition above also fires when ha.enabled is set.
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "create", "update"]
   - apiGroups: ["byre.io"]
     resources: ["byreleases"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

@@ -41,7 +41,7 @@ func TestMetricsReportADeadInstance(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	metricsHandler(m, map[string]backend.Backend{"lab": drv}, stubUnreachable{n: 1}).
+	metricsHandler(m, map[string]backend.Backend{"lab": drv}, stubUnreachable{n: 1}, nil).
 		ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
 
 	if rec.Code != 200 {

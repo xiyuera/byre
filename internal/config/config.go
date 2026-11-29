@@ -123,6 +123,7 @@ type Config struct {
 	// is why Validate rejects an empty value unless AllowEphemeralHostKey was set on the command line.
 	HostKey    string     `yaml:"host_key"`
 	Lease      Lease      `yaml:"lease"`
+	HA         HA         `yaml:"ha"`
 	Backends   []Backend  `yaml:"backends"`
 	Identities []Identity `yaml:"identities"`
 
@@ -160,6 +161,48 @@ type Lease struct {
 	// is present, since its client is reused.
 	Kubeconfig string `yaml:"kubeconfig"`
 }
+
+// HA coordinates replicas. With more than one, the process that holds the election lease is the only one
+// that may create, bind or release an instance; the others forward connections to it (ADR-0010). Without
+// it, two replicas adopt the same object for the same identity and hand it to two clients, a failure that
+// looks correct in every process's own log.
+//
+// Off by default: a single replica has nothing to coordinate with, and enabling it requires RBAC for
+// coordination.k8s.io/leases plus a host key that every replica shares (a ReadWriteOnce PVC is not one).
+type HA struct {
+	Enabled bool `yaml:"enabled"`
+
+	// LeaseName is the Lease object holding the election. Empty means DefaultHALeaseName.
+	LeaseName string `yaml:"lease_name"`
+
+	// Namespace is where the Lease lives. Empty means lease.namespace, so one Role covers both.
+	Namespace string `yaml:"namespace"`
+
+	// Identity is this replica's name in the election. Empty means $POD_NAME, which is the only value that
+	// is unique per replica and stable across a restart of that replica.
+	Identity string `yaml:"identity"`
+
+	// Address is what a follower dials, "<ip>:<port>". Empty means "$POD_IP:<listen port>". It is
+	// published in the Lease only while this replica leads.
+	Address string `yaml:"address"`
+
+	// Kubeconfig is where to find the cluster. Empty means in-cluster credentials.
+	Kubeconfig string `yaml:"kubeconfig"`
+
+	LeaseDuration Duration `yaml:"lease_duration"`
+	RenewDeadline Duration `yaml:"renew_deadline"`
+	RetryPeriod   Duration `yaml:"retry_period"`
+}
+
+// Defaults for the election. They match what Kubernetes' own control-plane components use: tightening them
+// risks two leaders for one renewal window, which ADR-0010 says is far more expensive than a few seconds of
+// refusals while a client retries.
+const (
+	DefaultHALeaseName     = "byre-leader"
+	DefaultHALeaseDuration = 15 * time.Second
+	DefaultHARenewDeadline = 10 * time.Second
+	DefaultHARetryPeriod   = 2 * time.Second
+)
 
 // PoolSizeValue returns the pool size after defaults: explicit 0 stays 0.
 func (l Lease) PoolSizeValue() int {
@@ -342,6 +385,25 @@ func (c *Config) ApplyDefaults() {
 	if !c.Lease.Grace.IsSet() {
 		c.Lease.Grace = NewDuration(DefaultGrace)
 	}
+	if c.HA.Enabled {
+		if c.HA.LeaseName == "" {
+			c.HA.LeaseName = DefaultHALeaseName
+		}
+		if c.HA.Namespace == "" {
+			// The election object and the binding table describe the same deployment; one Role granting both
+			// is easier to review than two. Falling back keeps a single namespace in one place.
+			c.HA.Namespace = c.Lease.Namespace
+		}
+		if !c.HA.LeaseDuration.IsSet() {
+			c.HA.LeaseDuration = NewDuration(DefaultHALeaseDuration)
+		}
+		if !c.HA.RenewDeadline.IsSet() {
+			c.HA.RenewDeadline = NewDuration(DefaultHARenewDeadline)
+		}
+		if !c.HA.RetryPeriod.IsSet() {
+			c.HA.RetryPeriod = NewDuration(DefaultHARetryPeriod)
+		}
+	}
 	if c.Lease.PoolSize == nil {
 		def := DefaultPoolSize
 		c.Lease.PoolSize = &def
@@ -365,6 +427,22 @@ func (c *Config) ApplyDefaults() {
 
 // Validate checks every invariant and returns all violations at once.
 func (c *Config) Validate() error {
+	if c.HA.Enabled {
+		if c.HA.Namespace == "" {
+			return fmt.Errorf("ha.enabled requires ha.namespace or lease.namespace: the election Lease needs a namespace")
+		}
+		d, r, p := c.HA.LeaseDuration.Std(), c.HA.RenewDeadline.Std(), c.HA.RetryPeriod.Std()
+		if d <= 0 || r <= 0 || p <= 0 {
+			return fmt.Errorf("ha: lease_duration, renew_deadline and retry_period must all be positive")
+		}
+		if r >= d {
+			return fmt.Errorf("ha.renew_deadline (%s) must be shorter than ha.lease_duration (%s)", r, d)
+		}
+		if p >= r {
+			return fmt.Errorf("ha.retry_period (%s) must be shorter than ha.renew_deadline (%s)", p, r)
+		}
+	}
+
 	var errs []error
 	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
 
