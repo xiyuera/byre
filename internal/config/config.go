@@ -272,6 +272,18 @@ type Provider struct {
 	// user with no capabilities and the default seccomp profile.
 	RunAsRoot bool `yaml:"run_as_root"`
 
+	// Resources is what an instance pod asks for. Only `provision: workloads` reads it -- with `claims` the
+	// pod description belongs to a controller and these fields are its business.
+	//
+	// Empty means the driver's conservative defaults (10m/32Mi requests, 500m/512Mi limits), which is what an
+	// SSH daemon needs and nothing more. Setting it is for images that do real work per session: a default that
+	// fits every image would either starve the heavy ones or reserve a node for the light ones.
+	//
+	// The schema stays strings and this package stays free of Kubernetes types (ADR-0007): the driver parses
+	// them at startup and refuses to run on a value it cannot parse, so a typo is a startup error rather than a
+	// pod that fails to schedule at the first connection.
+	Resources *InstanceResources `yaml:"resources"`
+
 	// Volumes, when set, attaches a persistent claim named after the identity to every instance.
 	//
 	// It requires provision: workloads — the claims path instantiates a CR whose volume fields are
@@ -279,6 +291,31 @@ type Provider struct {
 	// backend out of the warm pool, because a pooled pod exists before anyone knows which identity
 	// will claim it.
 	Volumes *Volumes `yaml:"volumes"`
+}
+
+// InstanceResources is the compute an instance pod requests and is limited to. Strings, not Kubernetes
+// quantities: this package must not import the API machinery (ADR-0007), and the only consumer is the
+// workloads driver, which parses them once at startup.
+//
+// Both halves are independent. Requests affect scheduling (a request that no node can satisfy leaves the pod
+// Pending with an event that names the resource); limits affect what the pod may use (a limit below what sshd
+// needs shows up as an OOM kill on connect, not as a configuration error). Leaving one out keeps the driver's
+// default for it.
+type InstanceResources struct {
+	Requests *ResourceSize `yaml:"requests"`
+	Limits   *ResourceSize `yaml:"limits"`
+}
+
+// ResourceSize is one side of InstanceResources. An empty field means "keep the default for this resource",
+// so `limits: {memory: 1Gi}` raises memory without silently lowering cpu.
+type ResourceSize struct {
+	CPU    string `yaml:"cpu"`
+	Memory string `yaml:"memory"`
+}
+
+// IsZero reports whether nothing was configured, which is how the driver decides to keep its defaults.
+func (r *ResourceSize) IsZero() bool {
+	return r == nil || (r.CPU == "" && r.Memory == "")
 }
 
 // SSH is how the gateway reaches an instance.
@@ -755,6 +792,39 @@ func validateVolumes(where string, b Backend, fail func(string, ...any)) {
 	}
 }
 
+// validateInstanceResources checks the shape, not the values. Whether "500m" parses is the driver's question
+// -- it holds the quantity parser and this package deliberately does not import it (ADR-0007). Asking in both
+// places would produce two different messages for one typo.
+//
+// What is checked here is the mistake that would be a mistake in any unit: a `resources:` block that
+// configures nothing. Left alone it reads as "I set resources" while the driver keeps its defaults.
+func validateInstanceResources(where string, b Backend, fail func(string, ...any)) {
+	r := b.Provider.Resources
+	if r == nil {
+		return
+	}
+	if r.Requests.IsZero() && r.Limits.IsZero() {
+		fail("%s (%s): provider.resources is set but has no cpu or memory; remove the block to keep the "+
+			"defaults, or give values", where, b.Name)
+	}
+	for _, side := range []struct {
+		name string
+		size *ResourceSize
+	}{{"requests", r.Requests}, {"limits", r.Limits}} {
+		if side.size == nil {
+			continue
+		}
+		for _, f := range []struct{ field, value string }{
+			{"cpu", side.size.CPU}, {"memory", side.size.Memory},
+		} {
+			if f.value != "" && strings.TrimSpace(f.value) != f.value {
+				fail("%s (%s): provider.resources.%s.%s %q has surrounding whitespace",
+					where, b.Name, side.name, f.field, f.value)
+			}
+		}
+	}
+}
+
 // sortedKeys keeps validation messages in a stable order; map iteration would make the same broken
 // config produce a different message on every run.
 func sortedKeys(m map[string]string) []string {
@@ -798,6 +868,7 @@ func validateProvision(where string, b Backend, fail func(string, ...any)) {
 		if strings.TrimSpace(b.Provider.Image) == "" {
 			fail("%s (%s): provider.image is required for provision %s", where, b.Name, b.Provision)
 		}
+		validateInstanceResources(where, b, fail)
 	case ProvisionEndpoints:
 		if len(b.Endpoints) == 0 {
 			fail("%s (%s): endpoints are required for provision %s", where, b.Name, b.Provision)

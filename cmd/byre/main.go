@@ -525,6 +525,25 @@ func residentMemory() (int64, bool) {
 	return resident * int64(os.Getpagesize()), true
 }
 
+// instanceResources adapts the configuration's string schema to the driver's. It lives here rather than in
+// either package on purpose: config must not know the driver's types (ADR-0007 keeps the file format free of
+// Kubernetes machinery) and the driver must not know the file format.
+//
+// A nil result means "the driver's defaults", which is a real choice, not an omission: an SSH daemon needs
+// almost nothing, and a default sized for a heavy image would reserve a node per instance.
+func instanceResources(r *config.InstanceResources) *backend.InstanceResources {
+	if r == nil {
+		return nil
+	}
+	conv := func(s *config.ResourceSize) *backend.ResourceSpec {
+		if s == nil {
+			return nil
+		}
+		return &backend.ResourceSpec{CPU: s.CPU, Memory: s.Memory}
+	}
+	return &backend.InstanceResources{Requests: conv(r.Requests), Limits: conv(r.Limits)}
+}
+
 // persistentHome converts the config block into the driver's own type. Nil stays nil, which is what
 // keeps a backend without volumes on the warm path.
 func persistentHome(v *config.Volumes) *backend.PersistentHome {
@@ -696,6 +715,7 @@ func buildBackends(cfg *config.Config, logger *slog.Logger, dryRun bool) (map[st
 					ObjectKind:    b.Provider.ObjectKind,
 					EndpointField: b.Provider.EndpointField,
 					AllowRoot:     b.Provider.RunAsRoot,
+					Resources:     instanceResources(b.Provider.Resources),
 					Home:          persistentHome(b.Provider.Volumes),
 				},
 				IdentityName:   identityNamer(cfg, b.Name),

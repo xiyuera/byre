@@ -9,6 +9,29 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-29
+
+Closes the gap ADR-0007 recorded and left open: `workloads` instances could not be sized.
+
+### Added
+
+- **`provider.resources` for `provision: workloads`.** `requests` and `limits`, each with `cpu` and `memory`,
+  overlaid one field at a time — `limits: {memory: 1Gi}` raises memory and leaves cpu alone, which is the
+  difference between an override and a reset. Omitted fields keep the driver's defaults (10m/32Mi requests,
+  500m/512Mi limits), which are sized for an sshd and nothing else.
+- A quantity that does not parse refuses startup, naming the backend and the field. Deferring it to pod
+  creation would report a config typo as "the first connection could not be provisioned" and send the operator
+  to the cluster instead of the file.
+- An empty `resources:` block is rejected: it reads as "sized" while the driver keeps its own numbers.
+
+### Notes
+
+- `claims` backends ignore `provider.resources` rather than rejecting it. The pod description belongs to the
+  controller there, and a config file carrying both kinds is a normal shape.
+- ADR-0013's capability table now says out loud what was already true: the instance-object watch
+  (`backend.WatchDeletions`) is what closes its failure mode, and `crd.Store.Watch` — which watches
+  `ByreLease` — has no consumer. The code comment says the same at the method.
+
 ## [0.7.2] - 2026-11-29
 
 Everything here is about the difference between "the manifests render" and "the manifests mean what the

@@ -54,6 +54,21 @@ const (
 	LabelIdentityRef = "byre.io/identity-ref"
 )
 
+// ResourceSpec is one side of an instance's resource configuration, as written in the config file. An empty
+// field keeps the driver's default for that resource rather than zeroing it: `limits: {memory: 1Gi}` raises
+// memory and leaves cpu at its default.
+type ResourceSpec struct {
+	CPU    string
+	Memory string
+}
+
+// InstanceResources is what a workloads instance pod asks for and is limited to. Nil means the driver's
+// defaults, which are sized for an SSH daemon.
+type InstanceResources struct {
+	Requests *ResourceSpec
+	Limits   *ResourceSpec
+}
+
 // ProviderSpec is the declarative description of "what an instance is and how it is started".
 //
 // Nothing here is vendor-specific: which Kubernetes object to create is configuration, not code.
@@ -69,6 +84,12 @@ type ProviderSpec struct {
 	// capabilities, because an SSH image that "needs root" usually means its entrypoint was never
 	// written for an unprivileged container. Set it for images that genuinely cannot run otherwise.
 	AllowRoot bool
+
+	// Resources is what a workloads instance pod asks for. Nil keeps the driver's defaults
+	// (10m/32Mi requests, 500m/512Mi limits) -- what an SSH daemon needs and nothing else. Set it for images
+	// that do real work per session: a single default that fitted every image would either starve the heavy
+	// ones or reserve a whole node for the light ones.
+	Resources *InstanceResources
 
 	// claims: the API coordinates. Required for that kind, because guessing a group or a resource
 	// name would tie the binary to one installation. There is no default: no API is built in.
@@ -144,6 +165,11 @@ type Kubernetes struct {
 	client kubernetes.Interface
 	dyn    dynamic.Interface
 	log    *slog.Logger
+
+	// resources is parsed once, here, so a malformed quantity fails startup. Parsing it while building a pod
+	// would turn a configuration typo into "the first connection could not be provisioned", which is the
+	// opposite of this project's fail-fast rule.
+	resources corev1.ResourceRequirements
 }
 
 // Namespace reports the namespace this backend creates objects in.
@@ -205,12 +231,17 @@ func NewKubernetes(cfg KubernetesConfig) (*Kubernetes, error) {
 		}
 	}
 
+	resources, err := parseInstanceResources(cfg.Name, cfg.Provider.Resources)
+	if err != nil {
+		return nil, err
+	}
+
 	log := cfg.Logger
 	if log == nil {
 		log = slog.Default()
 	}
 
-	k := &Kubernetes{cfg: cfg, client: cfg.Client, dyn: cfg.Dynamic, log: log}
+	k := &Kubernetes{cfg: cfg, client: cfg.Client, dyn: cfg.Dynamic, log: log, resources: resources}
 	if cfg.DryRun {
 		return k, nil
 	}
@@ -645,16 +676,7 @@ func (k *Kubernetes) createPod(ctx context.Context, claim string) (Instance, err
 				Command:         k.cfg.Provider.StartCommand,
 				Ports:           []corev1.ContainerPort{{ContainerPort: 22, Protocol: corev1.ProtocolTCP}},
 				SecurityContext: k.containerSecurityContext(),
-				Resources: corev1.ResourceRequirements{
-					Requests: corev1.ResourceList{
-						corev1.ResourceCPU:    resource.MustParse("10m"),
-						corev1.ResourceMemory: resource.MustParse("32Mi"),
-					},
-					Limits: corev1.ResourceList{
-						corev1.ResourceCPU:    resource.MustParse("500m"),
-						corev1.ResourceMemory: resource.MustParse("512Mi"),
-					},
-				},
+				Resources:       k.resources,
 			}},
 		},
 	}
@@ -820,6 +842,66 @@ func (k *Kubernetes) containerSecurityContext() *corev1.SecurityContext {
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+// defaultInstanceResources is what an instance pod asks for when the configuration says nothing: an sshd and
+// nothing else. Requests sit far below the limits so a node can hold several instances, while the limits are
+// what stops one image from taking the node.
+func defaultInstanceResources() corev1.ResourceRequirements {
+	return corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("10m"),
+			corev1.ResourceMemory: resource.MustParse("32Mi"),
+		},
+		Limits: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("500m"),
+			corev1.ResourceMemory: resource.MustParse("512Mi"),
+		},
+	}
+}
+
+// parseInstanceResources layers the configured values over the defaults one field at a time, so
+// `limits: {memory: 1Gi}` raises memory without silently lowering cpu to the request.
+//
+// A quantity that does not parse is returned as an error and refuses startup. The alternative -- deferring it
+// to pod creation -- reports a configuration typo as a provisioning failure on the first connection, which
+// sends the operator looking at the cluster instead of the config file.
+func parseInstanceResources(name string, r *InstanceResources) (corev1.ResourceRequirements, error) {
+	out := defaultInstanceResources()
+	if r == nil {
+		return out, nil
+	}
+	apply := func(side string, spec *ResourceSpec, dst corev1.ResourceList) error {
+		if spec == nil {
+			return nil
+		}
+		for _, f := range []struct {
+			field string
+			value string
+			kind  corev1.ResourceName
+		}{
+			{"cpu", spec.CPU, corev1.ResourceCPU},
+			{"memory", spec.Memory, corev1.ResourceMemory},
+		} {
+			v := strings.TrimSpace(f.value)
+			if v == "" {
+				continue
+			}
+			q, err := resource.ParseQuantity(v)
+			if err != nil {
+				return fmt.Errorf("kubernetes backend %q: provider.resources.%s.%s %q: %w", name, side, f.field, v, err)
+			}
+			dst[f.kind] = q
+		}
+		return nil
+	}
+	if err := apply("requests", r.Requests, out.Requests); err != nil {
+		return out, err
+	}
+	if err := apply("limits", r.Limits, out.Limits); err != nil {
+		return out, err
+	}
+	return out, nil
+}
 
 func (k *Kubernetes) waitForPod(ctx context.Context, name string) (string, error) {
 	var addr string

@@ -87,6 +87,17 @@ backends:
   #     # Instances run as non-root with all capabilities dropped and RuntimeDefault seccomp unless this
   #     # is true. Set it only for an image whose entrypoint genuinely cannot run unprivileged.
   #     run_as_root: false
+  #     # What the instance pod asks for. Omitted = 10m/32Mi requests and 500m/512Mi limits, which is an
+  #     # sshd and nothing else: small enough that a node holds several instances. Raise it for images that
+  #     # do real work per session. Each field is independent, so `limits: {memory: 1Gi}` raises memory
+  #     # without touching cpu. A value that does not parse refuses startup rather than failing a pod later.
+  #     resources:
+  #       requests:
+  #         cpu: 10m
+  #         memory: 32Mi
+  #       limits:
+  #         cpu: 500m
+  #         memory: 512Mi
   #   ssh:
   #     user: "<remote-user>"
   #     private_key: /etc/byre/keys/id_key

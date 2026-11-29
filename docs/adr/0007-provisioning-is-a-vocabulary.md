@@ -52,8 +52,14 @@ provisioner, an Incus wrapper, or a CMDB query can satisfy in a shell script.
   with "was replaced by backend.provision".
 - `command` without `list` cannot adopt after a restart. Orphans from that backend are the operator's
   to clean up, and the documentation says so at configuration time instead of at the first restart.
-- `workloads` pods are created with no resources and no security context — the configuration does not yet
-  express them. Tracked with the hardening card; it is a real gap, not a stylistic one.
+- **`workloads` instances are hardened and sized by default, and the size is configurable** (`provider.resources`).
+  This record originally listed the absence of both as a real gap, and it was closed in two steps: first the
+  driver stopped creating unconstrained pods (non-root, no capabilities, `RuntimeDefault` seccomp, 10m/32Mi
+  requests against 500m/512Mi limits), then the configuration gained the ability to raise those numbers per
+  backend. The default stays small on purpose — an SSH daemon needs nothing, and sizing the default for a heavy
+  image would reserve a node per instance. A quantity that does not parse fails startup rather than a pod.
+  The config package still holds only strings, so this record's rule about the file format not knowing
+  Kubernetes types survives the addition.
 - The provisioning interface stays a Go interface with four in-tree implementations. No plugin system:
   with four shapes and one consumer, a plugin boundary would be speculative infrastructure, and the
   `command` provision already covers "anything else".
