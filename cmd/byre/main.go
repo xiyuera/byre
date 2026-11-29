@@ -152,38 +152,46 @@ func main() {
 		logger.Info("lease store", "kind", "crd", "namespace", st.Namespace(), "identity_names", len(names))
 	}
 
-	// Recovery must happen before warming: an unannotated instance found at startup is stale pool
-	// capacity for drivers that can tell (see ADR-0009), while warming would immediately create more.
-	// The outcome is always logged, including "nothing adopted": a restart that quietly found nothing
-	// and a restart that quietly destroyed something used to look the same.
+	// allocate is everything that writes: recovering the binding table, watching for deletions, reaping
+	// expired leases and warming the pool. It belongs to whoever holds the lease (ADR-0016). A follower
+	// running any of it would be the second writer ADR-0010 describes — and the symptom is not an error
+	// but two replicas each creating and reclaiming instances on their own schedule, which is why this is
+	// one function with one owner rather than four goroutines started unconditionally.
 	//
-	// Recover rather than Adopt: with a store configured the durable table is read first, so a restart
-	// hands back the instance each identity was using instead of cold-starting all of them. Without one,
-	// or when the store cannot be read, Recover delegates to Adopt and behaviour is exactly as before.
-	if n, err := mgr.Recover(ctx); err != nil {
-		logger.Warn("recovery incomplete", "adopted", n, "error", err)
-	} else {
-		logger.Info("adoption finished", "adopted", n)
-	}
+	// Recovery must happen before warming: an unannotated instance found at startup is stale pool capacity
+	// for drivers that can tell (see ADR-0009), while warming would immediately create more. The outcome is
+	// always logged, including "nothing adopted": a restart that quietly found nothing and a restart that
+	// quietly destroyed something used to look the same.
+	//
+	// Recover rather than Adopt: with a store configured the durable table is read first, so a restart hands
+	// back the instance each identity was using instead of cold-starting all of them. Without one, or when
+	// the store cannot be read, Recover delegates to Adopt and behaviour is exactly as before.
+	allocate := func(actx context.Context) {
+		if n, err := mgr.Recover(actx); err != nil {
+			logger.Warn("recovery incomplete", "adopted", n, "error", err)
+		} else {
+			logger.Info("adoption finished", "adopted", n)
+		}
 
-	// Subscribe to instance deletions before serving, so a deleted object stops being handed out
-	// immediately rather than at the next idle expiry (ADR-0013, part 4). Best-effort on purpose: a
-	// driver that cannot watch is skipped and Alive() remains the backstop, so a failure here is a
-	// logged warning, never a refused startup. The watch ends when ctx does.
-	mgr.WatchDeletions(ctx)
+		// Subscribe to instance deletions before serving, so a deleted object stops being handed out
+		// immediately rather than at the next idle expiry (ADR-0013, part 4). Best-effort on purpose: a
+		// driver that cannot watch is skipped and Alive() remains the backstop, so a failure here is a
+		// logged warning, never a refused startup. The watch ends when actx does.
+		mgr.WatchDeletions(actx)
 
-	go mgr.RunReaper(ctx, 30*time.Second)
-	go reportOrphanHomes(ctx, cfg, backends, logger, 5*time.Minute)
-	if poolSize > 0 {
-		go mgr.RunWarmer(ctx, 15*time.Second)
-		// Warming is best effort: a cold cluster must not stop the gateway from accepting sessions.
-		go func() {
-			if err := mgr.Warm(ctx); err != nil {
-				logger.Warn("initial pool warm failed", "error", err)
-			}
-		}()
-	} else {
-		logger.Info("warm pool disabled by configuration", "pool_size", 0)
+		go mgr.RunReaper(actx, 30*time.Second)
+		go reportOrphanHomes(actx, cfg, backends, logger, 5*time.Minute)
+		if poolSize > 0 {
+			go mgr.RunWarmer(actx, 15*time.Second)
+			// Warming is best effort: a cold cluster must not stop the gateway from accepting sessions.
+			go func() {
+				if err := mgr.Warm(actx); err != nil {
+					logger.Warn("initial pool warm failed", "error", err)
+				}
+			}()
+		} else {
+			logger.Info("warm pool disabled by configuration", "pool_size", 0)
+		}
 	}
 
 	// Leader election, when enabled, decides whether this replica allocates or forwards. It is built before
@@ -202,7 +210,11 @@ func main() {
 			LeaseDuration: cfg.HA.LeaseDuration.Std(),
 			RenewDeadline: cfg.HA.RenewDeadline.Std(),
 			RetryPeriod:   cfg.HA.RetryPeriod.Std(),
-			Logger:        logger,
+			// The lease is the right to allocate, so the work starts with the term and stops when the
+			// context is cancelled. Nothing here needs to be undone by hand: every one of these loops
+			// exits on its context.
+			OnStartedLeading: allocate,
+			Logger:           logger,
 		})
 		if err != nil {
 			logger.Error("leader election configuration rejected", "error", err)
@@ -224,6 +236,7 @@ func main() {
 		)
 	} else {
 		logger.Info("leader election disabled: this replica assumes it is the only one")
+		allocate(ctx)
 	}
 
 	front, err := sshfront.New(sshfront.Config{
@@ -272,6 +285,22 @@ func main() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			fmt.Fprint(w, "not ready: shutting down\n")
 			return
+		}
+		if elector != nil {
+			st := elector.Stats()
+			switch {
+			case st.Leading:
+				// This replica allocates; fall through to the pool check below.
+			case st.LeaderAddr != "":
+				fmt.Fprintf(w, "ready: follower of %s\n", st.LeaderAddr)
+				return
+			default:
+				// No leader has published an address. Serving traffic here would make a second writer, and
+				// staying Ready while refusing every connection would only move the failure one hop out.
+				w.WriteHeader(http.StatusServiceUnavailable)
+				fmt.Fprint(w, "not ready: no leader elected yet\n")
+				return
+			}
 		}
 		fs := mgr.FillState()
 		if !fs.CanProvision() {

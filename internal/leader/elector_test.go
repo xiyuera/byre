@@ -192,6 +192,12 @@ func TestTwoElectorsYieldExactlyOneLeader(t *testing.T) {
 	}
 
 	// The follower must know where the leader is: that is what makes it useful instead of a refusal.
+	//
+	// Poll rather than check once. The address arrives through OnNewLeader, which needs an informer cycle
+	// after the leader writes the Lease, so a single read can legitimately see "forward, to nowhere" for a
+	// moment — including under -race, where everything is slower. That window is real in production too
+	// (documented as "connections are refused for up to one lease_duration after a leader change"), so the
+	// assertion is "it converges", not "it was already there".
 	var follower *Elector
 	for _, e := range electors {
 		if !e.IsLeader() {
@@ -201,11 +207,91 @@ func TestTwoElectorsYieldExactlyOneLeader(t *testing.T) {
 	if follower == nil {
 		t.Fatal("no follower among two electors")
 	}
-	addr, forward := follower.Route()
+	var addr string
+	var forward bool
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		addr, forward = follower.Route()
+		if forward && addr != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	if !forward || addr == "" {
-		t.Fatalf("follower Route = (%q, %v); want the leader's address", addr, forward)
+		t.Fatalf("follower Route = (%q, %v) after 5s; want the leader's address", addr, forward)
 	}
 
+	cancel()
+	wg.Wait()
+}
+
+// The defect this closes: the allocation work (recovering the table, reaping, warming) used to start
+// unconditionally, so a follower created and reclaimed instances on its own schedule while the leader did
+// the same — the exact double-writer ADR-0010 describes, and the reason `replicas: 2` had never shipped.
+// OnStartedLeading is the only place that work may be started from.
+func TestOnlyTheLeaderStartsAllocating(t *testing.T) {
+	cs := fake.NewSimpleClientset()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var started []string
+	var mu sync.Mutex
+
+	mk := func(identity, address string) *Elector {
+		cfg := testConfig() // 1s lease / 600ms renew / 200ms retry: a term that actually renews
+		cfg.Identity = identity
+		cfg.Address = address
+		cfg.OnStartedLeading = func(context.Context) {
+			mu.Lock()
+			started = append(started, identity)
+			mu.Unlock()
+		}
+		e, err := New(cfg)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		e.restConfigFn = func() (*rest.Config, error) { return &rest.Config{}, nil }
+		e.newCoordination = func(*rest.Config) (coordv1.CoordinationV1Interface, error) {
+			return cs.CoordinationV1(), nil
+		}
+		return e
+	}
+
+	electors := []*Elector{
+		mk("byre-aaa", "10.42.2.10:2222"),
+		mk("byre-bbb", "10.42.2.11:2222"),
+	}
+	var wg sync.WaitGroup
+	for _, e := range electors {
+		wg.Add(1)
+		go func(e *Elector) { defer wg.Done(); _ = e.Run(ctx) }(e)
+	}
+
+	// Wait for exactly one leader, then let any stray callback fire before counting.
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		n := 0
+		for _, e := range electors {
+			if e.IsLeader() {
+				n++
+			}
+		}
+		if n == 1 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	time.Sleep(500 * time.Millisecond)
+
+	mu.Lock()
+	got := append([]string(nil), started...)
+	mu.Unlock()
+	if len(got) != 1 {
+		t.Fatalf("allocation started %d times (%v); only the leader may start it", len(got), got)
+	}
+	if got[0] != "byre-aaa" && got[0] != "byre-bbb" {
+		t.Fatalf("unexpected starter %q", got[0])
+	}
 	cancel()
 	wg.Wait()
 }

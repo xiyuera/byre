@@ -9,6 +9,28 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-29
+
+Fixes a defect in v0.7.0 that made the feature unusable in the configuration it exists for: with
+`replicas: 2` both pods recovered the binding table, reaped expired leases and warmed the pool, so they
+created and reclaimed instances on independent schedules. That is precisely the double-writer ADR-0010
+describes, and it was visible in one scrape — the follower reported `byre_pool_warm 2` while holding no
+lease.
+
+### Fixed
+
+- **Allocation belongs to the leader term, not the process.** Recovery, the deletion watch, the reaper,
+  pool warming and the orphan-home reporter now start from `OnStartedLeading` and stop when that term's
+  context is cancelled. A follower runs none of them, which is what makes it disposable rather than a
+  second writer. Without leader election the same work still starts unconditionally, so a single replica
+  behaves exactly as before.
+- **`/readyz` reports the follower role.** A follower answers `ready: follower of <address>`, and answers
+  not-ready when no leader has published one. Before this it reported the pool's state, which told an
+  operator nothing about whether the pod could serve a connection.
+- **A test asserts it.** `TestOnlyTheLeaderStartsAllocating` runs two electors against one fake API server
+  and fails if the allocation callback fires more than once. Two electors are given the callback on
+  purpose: the only thing that can keep it to one invocation is the election.
+
 ## [0.7.0] - 2026-11-29
 
 More than one replica is safe now. Until this release the second replica was a documented trap: both

@@ -63,6 +63,15 @@ type Config struct {
 	RenewDeadline time.Duration
 	RetryPeriod   time.Duration
 
+	// OnStartedLeading runs once per leadership term, in its own goroutine. It is where the allocation
+	// work belongs: recovering the table, watching for deletions, reaping and warming are all writes, and
+	// a follower that did them would be the second writer ADR-0010 warns about. The context is cancelled
+	// when this term ends, so the work stops without coordinating with OnStoppedLeading.
+	OnStartedLeading func(context.Context)
+	// OnStoppedLeading runs when this replica stops leading. Use it only for things the cancelled context
+	// does not cover.
+	OnStoppedLeading func()
+
 	Logger *slog.Logger
 }
 
@@ -209,8 +218,16 @@ func (e *Elector) Run(ctx context.Context) error {
 						"lease", e.cfg.LeaseName,
 						"address", self,
 					)
+					if e.cfg.OnStartedLeading != nil {
+						// Its own goroutine: this callback runs on the election loop, and allocation work
+						// (recovery, warming) must not delay a renewal.
+						go e.cfg.OnStartedLeading(ctx)
+					}
 				},
 				OnStoppedLeading: func() {
+					if e.cfg.OnStoppedLeading != nil {
+						e.cfg.OnStoppedLeading()
+					}
 					wasLeading := e.leading.Swap(false)
 					// Keep the last known address: it is what this replica forwards to until the next
 					// holder publishes itself, and refusing traffic is worse than forwarding to a replica
