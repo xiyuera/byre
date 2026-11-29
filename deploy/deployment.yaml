@@ -51,7 +51,13 @@ spec:
           # node keeps running the old layers while the Deployment reports the new tag.
           image: <registry>/byre@sha256:<digest>
           imagePullPolicy: IfNotPresent
-          args: ["-config", "/etc/byre/config.yaml"]
+          args:
+            - -config
+            - /etc/byre/config.yaml
+            # Wait after SIGTERM before dropping sessions. Readiness flips to 503 the moment the signal
+            # arrives, so this is the window in which the Service stops routing new connections here;
+            # 25s against the 30s terminationGracePeriod leaves the process room to close and exit.
+            - -shutdown-delay=25s
           env:
             # accept-new host keys are appended under $HOME; the root filesystem is read-only here, so
             # HOME points at an emptyDir mounted below.

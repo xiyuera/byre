@@ -38,7 +38,13 @@ spec:
         - name: byre
           image: {{ include "byre.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["-config", "/etc/byre/config.yaml"]
+          args:
+            - -config
+            - /etc/byre/config.yaml
+            # The delay lives in a flag rather than a preStop hook: the image is `FROM scratch` and has no
+            # shell to run `sleep` with. Readiness goes red the moment SIGTERM arrives, so this is the
+            # window in which the Service stops choosing this pod for new connections.
+            - -shutdown-delay={{ .Values.shutdownDelay }}
           ports:
             - name: ssh
               containerPort: {{ .Values.service.sshPort }}

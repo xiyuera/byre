@@ -193,8 +193,12 @@ livenessProbe:
   failureThreshold: 12
 
 readinessProbe:
+  # /readyz, not /healthz: /healthz answers "the process is alive" and stays 200 even when the gateway
+  # cannot provision anything, which is exactly the state that must stop receiving traffic. With this
+  # pointing at /healthz, a shutting-down pod keeps its Ready condition and the Service keeps routing new
+  # connections to it for the whole shutdown delay -- the delay then buys nothing.
   httpGet:
-    path: /healthz
+    path: /readyz
     port: health
   periodSeconds: 5
   timeoutSeconds: 5
@@ -211,5 +215,12 @@ extraVolumes: []
 extraVolumeMounts: []
 
 podDisruptionBudget:
-  enabled: false
+  # Only rendered when replicaCount > 1: with a single replica, `minAvailable: 1` blocks every drain
+  # forever, which turns a node upgrade into an outage that nobody can clear.
+  enabled: true
   minAvailable: 1
+
+# -- Wait after SIGTERM before closing sessions, so the Service stops routing new connections here first.
+# Must stay below terminationGracePeriodSeconds, or the pod is SIGKILLed mid-drain and the delay does
+# nothing. 25s against a 30s grace leaves room for the process to close listeners and exit.
+shutdownDelay: 25s

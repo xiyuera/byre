@@ -31,6 +31,27 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ### Fixed
 
+- **The chart's readiness probe was asking the wrong question.** `readinessProbe` pointed at `/healthz`,
+  which answers "the process is alive" and stays 200 even when the gateway cannot provision anything —
+  the exact state that must stop receiving traffic, which is why ADR-0011 splits the two endpoints. Pointed
+  at `/healthz`, a shutting-down pod kept its Ready condition, the Service kept routing new connections to
+  it for the whole shutdown delay, and the delay bought nothing. It now probes `/readyz`.
+
+- **`-shutdown-delay` is now a value, and 25 s rather than 2 s.** A rolling update closes every session on
+  the pod being replaced; at 2 seconds a client had no window to finish what it was doing. 25 s fits inside
+  the 30 s `terminationGracePeriodSeconds`, leaving the process room to close listeners and exit rather
+  than being SIGKILLed mid-drain. The flag is a flag and not a `preStop` hook because the image is
+  `FROM scratch` and has no shell to `sleep` with.
+
+- **`podDisruptionBudget.enabled` was dead configuration.** `pdb.yaml` gated on `ha.enabled` instead, so
+  turning the values key off did nothing and turning HA on silently added a PDB. It is now the knob the
+  name promises, still guarded on `replicaCount > 1` — with one replica `minAvailable: 1` blocks every
+  drain forever.
+
+- **`Chart.yaml` said 0.2.0 / v0.5.0** while the release was 0.8.1. The release job overrides both from the
+  tag, so the published chart was never wrong, but every local `helm template` reported a version the
+  project had not shipped in six releases.
+
 - **A lowered `pool_size` now shrinks the pool.** Recorded here because 0.8.1 shipped the change without a
   changelog line: it arrived inside a commit titled for the image-build work, which is exactly the kind of
   hidden payload a changelog exists to prevent. `fill` used to only ever create, so `pool_size` could take

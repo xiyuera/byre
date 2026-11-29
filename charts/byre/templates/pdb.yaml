@@ -1,4 +1,4 @@
-{{- if and .Values.ha.enabled (gt (int .Values.replicaCount) 1) }}
+{{- if and .Values.podDisruptionBudget.enabled (gt (int .Values.replicaCount) 1) }}
 # Keep one replica serving while the other is drained or evicted. Guarded on replicaCount > 1 because with a
 # single replica minAvailable: 1 would block every drain forever.
 apiVersion: policy/v1
