@@ -95,6 +95,13 @@ type Server struct {
 	connWG sync.WaitGroup
 }
 
+// ForwardStats reports the follower role for the metrics endpoint. They are separate from the unreachable
+// counter because a failed forward says nothing about any instance: a refusal means no leader has published
+// an address yet, and a dial failure means the leader it points at cannot be reached. The remedies differ.
+func (s *Server) ForwardStats() (forwarded, failed, refused int64) {
+	return s.forwarded.Load(), s.forwardFailed.Load(), s.refused.Load()
+}
+
 // New validates the configuration and prepares host key material.
 func New(cfg Config) (*Server, error) {
 	if len(cfg.Identities) == 0 {

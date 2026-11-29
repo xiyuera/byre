@@ -399,6 +399,9 @@ func metricsHandler(mgr *lease.Manager, backends map[string]backend.Backend, fro
 // until someone greps it.
 type unreachableCounter interface {
 	UnreachableTotal() int64
+	// ForwardStats is the follower half. A replica that holds no lease forwards every connection, so these
+	// are the only numbers that describe what it is doing.
+	ForwardStats() (forwarded, failed, refused int64)
 }
 
 // writeMetrics renders the Prometheus text exposition.
@@ -421,6 +424,14 @@ func writeMetrics(w io.Writer, mgr *lease.Manager, backends map[string]backend.B
 		if st.LeaderAddr != "" {
 			fmt.Fprintf(w, "byre_leader_address_info{address=%q} 1\n", st.LeaderAddr)
 		}
+	}
+
+	if forwarded, failed, refused := front.ForwardStats(); forwarded+failed+refused > 0 {
+		// Only rendered once this replica has forwarded something: a leader never will, and a follower that
+		// has served nothing should not look like it is doing work.
+		fmt.Fprintf(w, "# HELP byre_forwarded_total Connections handed to the leader by a replica that holds no lease.\n# TYPE byre_forwarded_total counter\nbyre_forwarded_total %d\n", forwarded)
+		fmt.Fprintf(w, "# HELP byre_forward_failed_total Forwards whose dial to the leader failed.\n# TYPE byre_forward_failed_total counter\nbyre_forward_failed_total %d\n", failed)
+		fmt.Fprintf(w, "# HELP byre_refused_total Connections refused because no leader had published an address yet.\n# TYPE byre_refused_total counter\nbyre_refused_total %d\n", refused)
 	}
 
 	active, idle := mgr.Stats()
