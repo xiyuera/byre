@@ -9,6 +9,8 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-11-29
+
 ### Added
 
 - **`config.existingConfigMap` lets the chart mount a config it did not generate.** The chart renders
