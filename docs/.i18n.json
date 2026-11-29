@@ -2,7 +2,7 @@
   "./README.zh-CN.md": {"source": "./README.md", "digest": "3dce03f1db5afed46332fa05120d6e21db55750c47a680ed892aa95cc3fff7b0"},
   "./docs/documentation-index.zh.md": {"source": "./docs/documentation-index.md", "digest": "4d19f672d1616c98ff28cb264083ef02d0c752b265bb4f1e80e72cb3fbd051ad"},
   "./docs/examples/docker-sandbox.zh.md": {"source": "./docs/examples/docker-sandbox.md", "digest": "d2f5fea87e9e76b552f730f73175184dfc48b9625ffa6b6e0f922547b26ac0ff"},
-  "./docs/examples/helm-chart.zh.md": {"source": "./docs/examples/helm-chart.md", "digest": "000cae1d16d83e73b6b24b38e325e75557d08a5fbe38136979fa192bd1294cc9"},
+  "./docs/examples/helm-chart.zh.md": {"source": "./docs/examples/helm-chart.md", "digest": "05ecdfb1c7420295d60733c0d1f8a5f3b88975e3ac42dd102af4aedf90b65b7a"},
   "./docs/examples/index.zh.md": {"source": "./docs/examples/index.md", "digest": "a78e7ad477f804fced860a997cc2e10b9e3aa7b3ff214fea62fdb58c3f826405"},
   "./docs/examples/kubernetes-sandbox.zh.md": {"source": "./docs/examples/kubernetes-sandbox.md", "digest": "02c6ae9afba8543709e0dc539e0745538b9c83c1fc9843919734718fc7f9e2cd"},
   "./docs/examples/local-quickstart.zh.md": {"source": "./docs/examples/local-quickstart.md", "digest": "6b78ab360cab97d41742dfd926ae7a1f3461f49369645cc08185aba2fa21bd79"},

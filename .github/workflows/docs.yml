@@ -55,6 +55,18 @@ jobs:
           NO_MKDOCS_2_WARNING: "1"
         run: mkdocs build --strict --clean
 
+      - name: build the chart repository index
+        # The docs tell readers to run `helm repo add byre https://xiyuera.github.io/byre/charts`. Before
+        # this step nothing produced that path. Generating it here, in the one job that runs on GitHub and
+        # already serves the URL, means the index can never be older than the site -- and publishing a
+        # chart needs no PR against a protected branch, which is the only other place the index could live.
+        #
+        # Runs after `mkdocs build --clean` (which empties site/) and before the artifact upload, so the
+        # .tgz files ride along in the same deployment as the pages that mention them.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/build-chart-repo.py --site site
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

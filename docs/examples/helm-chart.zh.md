@@ -6,9 +6,23 @@ description: "用 Helm 安装：chart 带上 ByreLease CRD，可选带上 Sandbo
 
 gateway，外加（可选的）它从中取 lease 的 sandbox 模板与热池。
 
+三种取 chart 的方式，装出来是同一个东西，按你要的版本在哪来选。
+
 ```sh
+# 已发布的版本，`helm search repo --versions` 能看到全部
+helm repo add byre https://xiyuera.github.io/byre/charts
+helm repo update
+helm install byre byre/byre -n byre --create-namespace
+
+# 单个版本，不用加仓库
+helm pull oci://ghcr.io/xiyuera/charts/byre --untar
+
+# 工作副本，用于尚未发布的改动
 helm install byre ./charts/byre -n byre --create-namespace
 ```
+
+仓库索引在每次文档部署时从各 release 挂的 chart 重建，所以它列全每一个已发布版本，也不会落后于
+提供它的站点。
 
 这样就能装好并启动。但它还不会*做*任何事，因为有两个 values 没有安全的默认值：哪些密钥可以申请
 lease，以及 gateway 用哪把密钥登录 instance。两者都是刻意的——一个默认成"任何人"或者自带一对密钥的

@@ -11,6 +11,18 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ### Added
 
+- **`helm repo add` now works.** The docs had been giving `helm pull oci://…` and a local `./charts/byre`
+  path, but anyone who wanted the conventional repository had nowhere to point at: the release attached a
+  `.tgz` to the GitHub release and no index existed. `scripts/build-chart-repo.py` now runs during the
+  documentation build, collects the chart from every release, writes `site/charts/index.yaml`, and ships the
+  tarballs in the same Pages deployment — so
+  `helm repo add byre https://xiyuera.github.io/byre/charts` lists every published version.
+
+  Why the index is generated at deploy time rather than committed: `mirror.yml` publishes Gitea's `main` to
+  github.com one way only, so writing to the GitHub side either gets overwritten by the next mirror run or
+  forks the two histories; and the Gitea side is a protected branch that needs a reviewed PR. Generating it
+  in the Pages job is the one place that runs on GitHub, already has the repository, and is the thing
+  serving the URL.
 - **The chart is published to an OCI registry.** The docs had been telling readers to run
   `helm pull oci://ghcr.io/xiyuera/byre` while the release only attached a `.tgz` — a file `helm repo add`
   cannot consume and which carries no version history. Each release now pushes

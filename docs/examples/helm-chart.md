@@ -6,9 +6,23 @@ description: "Install byre with Helm: the chart ships the ByreLease CRD, a Sandb
 
 The gateway plus, optionally, the sandbox template and warm pool it leases from.
 
+Three ways to get the chart. They install the same thing; pick by where the version you want lives.
+
 ```sh
+# published versions, listed by `helm search repo --versions`
+helm repo add byre https://xiyuera.github.io/byre/charts
+helm repo update
+helm install byre byre/byre -n byre --create-namespace
+
+# a single version, without adding a repository
+helm pull oci://ghcr.io/xiyuera/charts/byre --untar
+
+# a checkout, for changes not published yet
 helm install byre ./charts/byre -n byre --create-namespace
 ```
+
+The repository index is rebuilt on every documentation deployment from the chart attached to each
+release, so it lists every published version and cannot lag behind the site that serves it.
 
 That installs and starts. It will not *do* anything yet, because two values have no safe
 default: which keys may ask for a lease, and which key the gateway uses to log in to
