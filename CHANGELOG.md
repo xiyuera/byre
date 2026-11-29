@@ -9,6 +9,18 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A chart installed without warm capacity declared a warm target anyway.** `values.yaml` had
+  `lease.poolSize: null`, which renders as "key absent", and the binary's default for an absent key is 2
+  (`config.DefaultPoolSize`). The gateway then declared a target of two instances, `sandbox.enabled=false`
+  meant nothing could create them, `CanProvision()` stayed false, and `/readyz` answered 503 forever: the
+  chart installed cleanly and never became ready, with the reason buried in a pool counter nobody reads.
+  The default is now the explicit `0`, which the binary documents as "create on demand".
+
+  Found by installing the chart into a scratch namespace and watching the pod restart. Everything else in
+  the chart was fine; this was the difference between "works" and "looks like it worked".
+
 ## [0.8.2] - 2026-11-29
 
 ### Added

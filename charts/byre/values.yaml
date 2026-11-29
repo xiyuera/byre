@@ -68,7 +68,11 @@ lease:
   # -- Extra wait after a disconnect before reclaiming.
   grace: 30s
   # -- Warm instances to keep ready. `null` leaves the gateway default; `0` means "none".
-  poolSize: null
+  # Explicit 0, not null. `null` renders as "key absent", and the binary's default for an absent key is
+  # 2 (config.DefaultPoolSize), so a chart installed without warm capacity still declares a target of two
+  # and /readyz turns red when nothing can create them -- "installed fine, never became ready, no
+  # explanation". 0 is the documented "create on demand" value and means no target at all.
+  poolSize: 0
 
   # -- Where the lease table lives.
   #
