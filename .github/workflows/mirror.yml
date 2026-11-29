@@ -59,5 +59,25 @@ jobs:
             # object and the commit it points at. Deleting a tag is deliberately not mirrored -- this
             # publishes, it does not synchronise removals, and retracting a release should be a decision
             # someone makes on the public side rather than a side effect of a local `git tag -d`.
-            git push --quiet github "refs/heads/main:refs/heads/main" "refs/tags/*:refs/tags/*"
+            # main first, on its own. One push carrying both refs is atomic: a single rejected tag fails the
+            # whole command and main silently stops being published. That is what happened on the run after #85
+            # was merged -- `! [rejected] v0.8.1 -> v0.8.1 (already exists)` took main down with it, and github
+            # sat one commit behind until someone looked.
+            git push --quiet github "refs/heads/main:refs/heads/main"
+            # Tags individually, and never forced. A tag that already exists on github is not an error: an earlier
+            # run published it. Rewriting one would silently repoint a release people may have downloaded, so a
+            # differing tag is reported and left alone rather than overwritten.
+            for t in $(git for-each-ref --format='%(refname:short)' refs/tags); do
+              if git push --quiet github "refs/tags/$t:refs/tags/$t" 2>/dev/null; then
+                echo "  tag $t -> github"
+                continue
+              fi
+              remote=$(git ls-remote github "refs/tags/$t" 2>/dev/null | cut -f1)
+              local=$(git rev-parse "refs/tags/$t")
+              if [ "$remote" = "$local" ]; then
+                echo "  tag $t already published (same object), skipped"
+              else
+                echo "  WARN: tag $t differs on github (local=$local remote=$remote); left the published one alone"
+              fi
+            done
           echo "mirrored ${sha} -> github main"
