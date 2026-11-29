@@ -25,6 +25,12 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ### Added
 
+- **`image.digest` pins the image by content, not by name.** `image.tag` renders a mutable name: it can be
+  re-pushed, and with `IfNotPresent` the node keeps running the old layers while the Deployment reports the
+  new tag. `deploy/deployment.yaml` already pins digests for exactly this reason; the chart now can too, and
+  the default `appVersion` moved to v0.8.2 so an install with no image overrides does not resolve to the
+  arm64-broken v0.8.1 image.
+
 - **`config.existingConfigMap` lets the chart mount a config it did not generate.** The chart renders
   `listen`/`lease`/`ha`/`backends`/`identities` from values, but it renders each identity as `fingerprint` +
   `backend` only. A config that also carries `name` and `aliases` per identity — which is what the running

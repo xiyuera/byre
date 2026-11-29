@@ -6,6 +6,10 @@
 # together unless you deliberately pin them apart.
 image:
   repository: ghcr.io/xiyuera/byre
+  # -- Pin by digest instead of tag. A tag can be re-pushed under the same name, and with IfNotPresent the
+  # node keeps running the old layers while the Deployment reports the new tag. When set, `tag` and
+  # `appVersion` are ignored for the image reference.
+  digest: ""
   tag: ""
   pullPolicy: IfNotPresent
 

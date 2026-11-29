@@ -63,7 +63,12 @@ namespace than the sandboxes it describes (one shared lease table, per-team sand
 {{- end -}}
 
 {{- define "byre.image" -}}
+{{- if .Values.image.digest -}}
+{{- /* A digest names bytes, not a name that can be repointed later. */ -}}
+{{- printf "%s@%s" .Values.image.repository .Values.image.digest -}}
+{{- else -}}
 {{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
+{{- end -}}
 {{- end -}}
 
 {{/* Name of the secret holding the pool key: existing one, or the one this chart renders. */}}
