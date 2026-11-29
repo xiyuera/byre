@@ -169,6 +169,14 @@ jobs:
               https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py
             python3 /tmp/get-pip.py --break-system-packages -q
           fi
+          # pypi.org from this runner measured 145 KB/s and worse on a bad day, and the three
+          # packages are tens of MB of wheels; with --retries 5 --timeout 60 the step could sit
+          # for six minutes, and on PR #79 it was cancelled at 5m47s. The internal mirror serves
+          # the same files at 20 MB/s. GitHub keeps the public index: it has no route to the mirror.
+          if [ "${GITHUB_SERVER_URL}" != "https://github.com" ]; then
+            export PIP_INDEX_URL="https://mirror.xiyuera.site:8443/pypi/simple/"
+            echo "pip index: ${PIP_INDEX_URL}"
+          fi
           python3 -m pip install --break-system-packages --quiet --retries 5 --timeout 60 \
             "mkdocs==1.6.1" "mkdocs-material==9.8.2" "mkdocs-static-i18n==1.3.1"
           python3 -c "import yaml, mkdocs; print('docs toolchain ready:', mkdocs.__version__)"
