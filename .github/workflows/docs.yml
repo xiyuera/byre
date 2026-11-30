@@ -18,6 +18,12 @@ on:
       - "mkdocs.yml"
       - "hooks/mermaid.py"
       - ".github/workflows/docs.yml"
+  # A release publishes a new byre-<version>.tgz, and the chart repository index is generated during
+  # this build by walking the releases. Without this trigger a release leaves `helm repo add` on the
+  # previous chart until someone happens to touch docs/ -- which is how v0.8.2 shipped while 0.8.1 was
+  # still being installed.
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
