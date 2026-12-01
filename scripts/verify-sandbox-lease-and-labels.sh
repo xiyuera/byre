@@ -177,7 +177,7 @@ fi
 echo
 echo "-- 3. every claim is Ready and its pod says which identity holds it"
 # The identity reaches the pod two ways, and both are checked against the claim:
-#   label      sandbox.users.io/hermes.profile   <- selectors, `kubectl get -o custom-columns`
+#   label      sandbox.users.io/profile   <- selectors, `kubectl get -o custom-columns`
 #   annotation hermes.profile                    <- the unqualified key runbooks already grep
 # A bare hermes.profile LABEL is rejected by the controller (no domain prefix, and then the domain
 # allowlist) together with the whole claim: the identity gets no pod at all. That failure mode is why
