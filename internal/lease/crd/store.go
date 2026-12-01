@@ -54,6 +54,14 @@ type Binding struct {
 	InstanceUID string
 	Phase       string
 
+	// LastSeen is the last time a connection for this identity was observed, as persisted in
+	// status.lastSeen. It is the idle clock's durable half: without it a restart makes every lease
+	// look freshly used, and a gateway that restarts more often than the ttl never reaps anything.
+	//
+	// Zero means "the object predates this field" (or no connection has been recorded yet); a
+	// recovery treats that as unknown rather than as "just now", see Manager.adopt.
+	LastSeen time.Time
+
 	// RV is the resourceVersion this Binding was read at. Update and SetPhase send it back, which is
 	// what makes them compare-and-swap rather than last-writer-wins.
 	RV string
@@ -180,6 +188,45 @@ func (s *Store) Update(ctx context.Context, b Binding) (Binding, error) {
 	return fromObject(updated), nil
 }
 
+// Touch records the idle clock in status.lastSeen, leaving phase and message untouched.
+//
+// This is the one write that is not tied to a binding change, and it exists for a specific defect:
+// the idle clock lived only in memory, so every restart reset it to "now" and a lease whose client
+// had been gone for days was never reaped. The manager throttles calls to this to at most one per
+// identity per few minutes, so it is not "an API write per keystroke".
+//
+// Compare-and-swap is deliberately not required: two writers racing on the same timestamp is
+// harmless (both are observations of the same connection), and a conflict from the status subresource
+// is retried by the caller. NotFound means the lease disappeared while we were touching it, which
+// the caller treats as "stop".
+func (s *Store) Touch(ctx context.Context, identity string, at time.Time) error {
+	obj, err := s.dyn.Resource(s.gvr).Namespace(s.ns).Get(ctx, ObjectName(identity), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("lease: get %s: %w", ObjectName(identity), err)
+	}
+	status, _, _ := unstructured.NestedMap(obj.Object, "status")
+	if status == nil {
+		status = map[string]any{}
+	}
+	status["lastSeen"] = at.UTC().Format(time.RFC3339)
+	if err := unstructured.SetNestedMap(obj.Object, status, "status"); err != nil {
+		return fmt.Errorf("lease: touch %s: %w", ObjectName(identity), err)
+	}
+	_, err = s.dyn.Resource(s.gvr).Namespace(s.ns).UpdateStatus(ctx, obj, metav1.UpdateOptions{})
+	switch {
+	case apierrors.IsConflict(err):
+		return ErrConflict
+	case apierrors.IsNotFound(err):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("lease: touch %s: %w", ObjectName(identity), err)
+	}
+	return nil
+}
+
 // SetPhase writes status.phase (and an optional human-readable message) through the status
 // subresource, so a Draining transition cannot clobber a concurrent spec change.
 func (s *Store) SetPhase(ctx context.Context, identity, phase, message string) error {
@@ -188,18 +235,27 @@ func (s *Store) SetPhase(ctx context.Context, identity, phase, message string) e
 	default:
 		return fmt.Errorf("lease: unknown phase %q", phase)
 	}
-	cur, err := s.Get(ctx, identity)
-	if err != nil {
-		return err
+	obj, err := s.dyn.Resource(s.gvr).Namespace(s.ns).Get(ctx, ObjectName(identity), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return ErrNotFound
 	}
-	obj := toObject(cur, s.ns)
-	status := map[string]any{"phase": phase}
+	if err != nil {
+		return fmt.Errorf("lease: get %s: %w", ObjectName(identity), err)
+	}
+	// Merge into the existing status rather than replacing the map: lastSeen is written by Touch and
+	// a phase change must not silently erase it, or the next restart would lose the idle clock again.
+	status, _, _ := unstructured.NestedMap(obj.Object, "status")
+	if status == nil {
+		status = map[string]any{}
+	}
+	status["phase"] = phase
 	if message != "" {
 		status["message"] = message
 	}
 	status["lastTransitionTime"] = time.Now().UTC().Format(time.RFC3339)
-	obj.Object["status"] = status
-	obj.SetResourceVersion(cur.RV)
+	if err := unstructured.SetNestedMap(obj.Object, status, "status"); err != nil {
+		return fmt.Errorf("lease: set phase %s: %w", ObjectName(identity), err)
+	}
 	_, err = s.dyn.Resource(s.gvr).Namespace(s.ns).UpdateStatus(ctx, obj, metav1.UpdateOptions{})
 	if apierrors.IsConflict(err) {
 		return ErrConflict
@@ -328,6 +384,11 @@ func fromObject(obj *unstructured.Unstructured) Binding {
 		InstanceUID: get("spec", "instanceUID"),
 		Phase:       get("status", "phase"),
 		RV:          obj.GetResourceVersion(),
+	}
+	if raw := get("status", "lastSeen"); raw != "" {
+		if ts, err := time.Parse(time.RFC3339, raw); err == nil {
+			b.LastSeen = ts.UTC()
+		}
 	}
 	if ts := obj.GetCreationTimestamp(); !ts.IsZero() {
 		b.Created = ts.Time

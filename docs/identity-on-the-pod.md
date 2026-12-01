@@ -6,7 +6,9 @@ put `hermes.profile: default` on every pod regardless of who held it, so `kubect
 pool of identical sandboxes and the reasonable-but-wrong conclusion was "the default profile is running
 twice".
 
-Two changes make it visible, one in byre and one in the template.
+Three changes make it visible: the claim carries the label (byre), the template stops claiming to know
+it (a constant is worse than nothing), and the controller's label-domain allowlist admits the key.
+See "Getting it onto the pod" for the last one.
 
 ## What byre writes now
 
@@ -44,53 +46,63 @@ kubectl -n hermes get sandboxclaims -l hermes.profile=eng
 ## Getting it onto the pod
 
 With `provision: claims`, byre creates a claim and the sandbox controller builds the pod from the
-SandboxTemplate. byre cannot write the pod's labels: it does not own that object. The pod's labels come
-from `spec.podTemplate.metadata` plus whatever the template *propagates* from the claim.
+SandboxTemplate. byre does not own the pod, so it cannot label it directly. The supported route is
+the claim's `spec.additionalPodMetadata.labels`, which byre fills from `identities[].labels` at claim
+creation and the controller merges into the pod. The template must not carry a constant identity
+label: a merge with a different value is rejected outright, and the same value for every pod is the
+defect this exists to remove.
 
-**Check what is installed before choosing:**
+Three things have to agree, and each one is a separate owner's decision:
+
+1. **byre**: `identities[].labels` contains the key, for example `hermes.profile: eng`.
+2. **The template**: no constant for that key. Keep only identity-free labels
+   (`app.kubernetes.io/part-of: hermes-sandbox`).
+3. **The controller**: its label-domain allowlist contains the key's domain. The default is
+   `sandbox.users.io`, and `hermes.profile`'s domain is `hermes`, so without this the claim is
+   rejected with `label domain "hermes" is not in the allowlist`.
 
 ```sh
-# 1. does the template declare propagation at all?
-kubectl -n hermes get sandboxtemplate sandbox -o yaml | grep -n 'propagat' || echo "none declared"
-# 2. does the controller honour it? bind an identity, then look at its pod.
-kubectl -n hermes get sandboxclaims -l hermes.profile=eng -o jsonpath='{.items[0].status.sandbox.name}{"\n"}'
-kubectl -n hermes get pods -l hermes.profile=eng
+# 3. the allowlist lives in a ConfigMap the controller mounts (optional, so it may not exist yet)
+kubectl -n agent-sandbox-system get cm agent-sandbox-config -o yaml || echo "absent: default allowlist"
 ```
 
-### Variant 1 — the controller propagates labels from the claim
+To allow the operator's key, add the domain and restart the controller:
 
-Add the keys to the template's annotations and remove the constant from `podTemplate.metadata.labels`:
-
-```yaml
-metadata:
-  annotations:
-    # copy these label keys from the SandboxClaim/Sandbox onto the pod
-    agents.x-k8s.io/propagated-labels: hermes.profile,byre.io/identity-ref
-spec:
-  podTemplate:
-    metadata:
-      labels:
-        app: sbx-eng
-        app.kubernetes.io/part-of: hermes-sandbox
-        # hermes.profile: default   <- delete: it is a constant, which reads as an answer
+```sh
+kubectl -n agent-sandbox-system create configmap agent-sandbox-config \
+  --from-literal=allowed-label-domains='sandbox.users.io,hermes'
+kubectl -n agent-sandbox-system rollout restart deploy/agent-sandbox-controller
 ```
 
-If the `kubectl get pods -l hermes.profile=eng` above returns the pod, this is the variant to use and
-attribution is one label away from the pod. If it returns nothing, the annotation is being ignored —
-this cluster's CRD schema (`extensions.agents.x-k8s.io/v1beta1`) has no field for it, so whether it
-works is a property of the installed controller version, not of the configuration.
+The allowlist is read once at startup, so the restart is required, not cosmetic. If changing cluster
+policy is not acceptable, use a key whose domain is already allowed (`sandbox.users.io/profile`) and
+filter on that instead — but then the label on the claim and the label on the pod are different
+names, which is a worse thing to explain at 3am.
 
-### Variant 2 — it does not, or the version is unknown
+Verify with the pod, not the claim:
 
-Delete the constant anyway; a label that is identical for every identity is worse than no label. Then
-attribute in two hops, which is one query and never lies:
+```sh
+kubectl -n hermes get sandboxclaims \
+  -o custom-columns='CLAIM:.metadata.name,SANDBOX:.status.sandbox.name,IDENT:.metadata.annotations.byre\.io/identity'
+kubectl -n hermes get pods -l 'app.kubernetes.io/part-of=hermes-sandbox' \
+  -o custom-columns='POD:.metadata.name,PROFILE:.metadata.labels.hermes\.profile'
+```
+
+Every pod should show its own identity, or nothing (a warm pod that no identity holds yet). A pod
+that says `default`, `sbx-eng`, or any other constant has not been migrated.
+
+### If the controller predates `additionalPodMetadata`
+
+`kubectl explain sandboxclaim.spec.additionalPodMetadata` answers this without guessing: an empty
+result means the field is not in the installed CRD, and byre's claim will be rejected if it sends it.
+Delete the constant from the template anyway, and attribute in two hops:
 
 ```sh
 # claim → sandbox
 kubectl -n hermes get sandboxclaim -l hermes.profile=eng \
   -o custom-columns='CLAIM:.metadata.name,SANDBOX:.status.sandbox.name,IDENT:.metadata.annotations.byre\.io/identity'
 # sandbox → pod
-kubectl -n hermes get pods -l agents.x-k8s.io/sandbox=<sandbox-name>   # or: kubectl get sandbox <name> -o yaml
+kubectl -n hermes get pods -l agents.x-k8s.io/sandbox=<sandbox-name>
 ```
 
 Also worth keeping: distinct pool pods are *expected*. `lease.pool_size` warm instances exist before any

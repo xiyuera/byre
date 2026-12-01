@@ -10,6 +10,13 @@ metadata:
   namespace: byre
 spec:
   podTemplate:
+    metadata:
+      labels:
+        # A constant identity label is worse than none: a pool of pods that all say
+        # `hermes.profile: default` reads as an answer and is wrong for every identity but one.
+        # The per-identity value travels on the claim's additionalPodMetadata, written by the
+        # gateway from `identities[].labels`.
+        app.kubernetes.io/part-of: byre-sandbox
     spec:
       automountServiceAccountToken: false
       securityContext:

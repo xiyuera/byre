@@ -86,6 +86,16 @@ data:
     identities:
     {{- range .Values.identities }}
       - fingerprint: {{ .fingerprint | quote }}
+        {{- with .name }}
+        name: {{ . | quote }}
+        {{- end }}
+        {{- with .aliases }}
+        aliases: [{{ range $i, $a := . }}{{ if $i }}, {{ end }}{{ $a | quote }}{{ end }}]
+        {{- end }}
+        {{- with .labels }}
+        labels:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
         backend: {{ .backend }}
     {{- end }}
     {{- else }}

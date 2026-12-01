@@ -277,7 +277,7 @@ func (k *Kubernetes) Create(ctx context.Context) (Instance, error) {
 	case KindWorkloads:
 		return k.createPod(ctx, "")
 	case KindClaims:
-		return k.createClaim(ctx)
+		return k.createClaim(ctx, "")
 	default:
 		return Instance{}, fmt.Errorf("unsupported provider kind %q", k.cfg.Provider.Kind)
 	}
@@ -295,7 +295,16 @@ func (k *Kubernetes) Acquire(ctx context.Context, identity string) (Instance, er
 	if k.cfg.Provider.Home != nil {
 		return k.acquireWithHome(ctx, identity)
 	}
-	in, err := k.Create(ctx)
+	// A claim is created for one identity, so the pod metadata can be written before the controller
+	// builds the pod. That is the only window: additionalPodMetadata is consulted at claim time, and
+	// the pod's labels are fixed once it exists.
+	var in Instance
+	var err error
+	if k.cfg.Provider.Kind == KindClaims {
+		in, err = k.createClaim(ctx, identity)
+	} else {
+		in, err = k.Create(ctx)
+	}
 	if err != nil {
 		return Instance{}, err
 	}
@@ -349,6 +358,36 @@ func (k *Kubernetes) bindingLabels(identity string) map[string]string {
 		}
 	}
 	return labels
+}
+
+// podMetadataLabels returns the operator-declared labels that should be propagated onto the pod.
+//
+// Only the operator's own keys are included. byre's byre.io/identity-ref is already on the claim, and
+// the sandbox controller validates additional pod metadata against a label-domain allowlist (default
+// sandbox.users.io), so sending a byre.io key would make the whole claim fail validation. An operator
+// whose key is not in that allowlist has to add the domain to the controller's config; that is a
+// cluster policy, not something this process can decide.
+func (k *Kubernetes) podMetadataLabels(identity string) map[string]string {
+	if k.cfg.IdentityLabels == nil || identity == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for key, value := range k.cfg.IdentityLabels(identity) {
+		if value == "" || strings.HasPrefix(key, "byre.io/") {
+			continue
+		}
+		out[key] = labelValue(value)
+	}
+	return out
+}
+
+// toStringMap widens a label map for the unstructured claim object.
+func toStringMap(in map[string]string) map[string]any {
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 
 // labelValue transliterates an arbitrary string into something Kubernetes accepts as a label value:
@@ -960,27 +999,9 @@ func (k *Kubernetes) gvr() schema.GroupVersionResource {
 	}
 }
 
-func (k *Kubernetes) createClaim(ctx context.Context) (Instance, error) {
+func (k *Kubernetes) createClaim(ctx context.Context, identity string) (Instance, error) {
 	name := "byre-" + randomSuffix()
-	// Only the selectors that were configured are sent: CRD schemas reject unknown or mutually
-	// exclusive fields, so inventing one would make the backend unusable for that cluster.
-	spec := map[string]any{}
-	if k.cfg.Provider.WarmPool != "" {
-		spec["warmPoolRef"] = map[string]any{"name": k.cfg.Provider.WarmPool}
-	}
-	if k.cfg.Provider.Template != "" {
-		spec["templateRef"] = map[string]any{"name": k.cfg.Provider.Template}
-	}
-	obj := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": k.cfg.Provider.APIGroup + "/" + k.cfg.Provider.APIVersion,
-		"kind":       k.claimKind(),
-		"metadata": map[string]any{
-			"name":      name,
-			"namespace": k.cfg.Namespace,
-			"labels":    map[string]any{LabelManaged: "byre"},
-		},
-		"spec": spec,
-	}}
+	obj := k.claimObject(name, identity)
 
 	created, err := k.dyn.Resource(k.gvr()).Namespace(k.cfg.Namespace).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {
@@ -993,6 +1014,36 @@ func (k *Kubernetes) createClaim(ctx context.Context) (Instance, error) {
 		return Instance{}, err
 	}
 	return k.instance(addr, created.GetName(), string(created.GetUID()), created.GetAnnotations()), nil
+}
+
+// claimObject builds one SandboxClaim for an identity (empty means warm capacity).
+//
+// Only the selectors that were configured are sent: CRD schemas reject unknown or mutually exclusive
+// fields, so inventing one would make the backend unusable for that cluster.
+func (k *Kubernetes) claimObject(name, identity string) *unstructured.Unstructured {
+	spec := map[string]any{}
+	if k.cfg.Provider.WarmPool != "" {
+		spec["warmPoolRef"] = map[string]any{"name": k.cfg.Provider.WarmPool}
+	}
+	if k.cfg.Provider.Template != "" {
+		spec["templateRef"] = map[string]any{"name": k.cfg.Provider.Template}
+	}
+	// The pod is built by the sandbox controller, not by us, so this is the only way an operator's
+	// label (hermes.profile=eng) reaches it. It is written at claim creation because the controller
+	// merges it once; a claim that already exists cannot be relabelled.
+	if labels := k.podMetadataLabels(identity); len(labels) > 0 {
+		spec["additionalPodMetadata"] = map[string]any{"labels": toStringMap(labels)}
+	}
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": k.cfg.Provider.APIGroup + "/" + k.cfg.Provider.APIVersion,
+		"kind":       k.claimKind(),
+		"metadata": map[string]any{
+			"name":      name,
+			"namespace": k.cfg.Namespace,
+			"labels":    map[string]any{LabelManaged: "byre"},
+		},
+		"spec": spec,
+	}}
 }
 
 // probeAddr is how readiness is judged: the port answers *and* the peer speaks SSH.

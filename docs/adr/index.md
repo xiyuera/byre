@@ -22,3 +22,4 @@ are changing that piece.
 | [0014-listing-must-not-hide-objects.md](0014-listing-must-not-hide-objects.md) | ADR-0014 — `list` reports every object it selected, including the ones it cannot dial |
 | [0015-a-claim-is-a-stable-handle.md](0015-a-claim-is-a-stable-handle.md) | ADR-0015 — A claim is a stable handle; the lease follows the address behind it |
 | [0016-leader-election-and-follower-forwarding.md](0016-leader-election-and-follower-forwarding.md) | ADR-0016 — A Lease elects one writer; followers forward the connection |
+| [0017-the-idle-clock-is-durable.md](0017-the-idle-clock-is-durable.md) | ADR-0017 — The idle clock is durable, because a restart is not a use |

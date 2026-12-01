@@ -11,6 +11,21 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ### Fixed
 
+- **A restart gave every lease a fresh ttl, so nothing was ever reaped on a gateway that redeployed.**
+  The idle clock lived only in memory and recovery initialised it to "now", which made the ttl measure
+  "time since the last rollout" rather than "time since use". Measured on a live cluster: a sandbox
+  idle for 4.5 days against a 24h ttl, and `byre_oldest_idle_lease_age_seconds` equal to the process's
+  own uptime. `ByreLease.status.lastSeen` now carries the clock, written at most once per identity per
+  five minutes by the sweep, and recovery starts from it. A lease written before the field existed
+  starts from its instance's creation time, which is the only honest bound available — see
+  `docs/adr/0017-the-idle-clock-is-durable.md`.
+
+- **A sandbox pod could not say whose it was.** The claim carried the identity annotation and, if
+  configured, `identities[].labels`; the pod carried whatever constant the SandboxTemplate declared
+  (`hermes.profile: default` for every identity). The gateway now also writes those labels to
+  `spec.additionalPodMetadata.labels`, so the controller puts the real identity on the pod. The
+  template must drop the constant and the controller's label-domain allowlist must admit the key's
+  domain; `docs/identity-on-the-pod.md` names all three owners and the failure each one produces.
 - **A chart installed without warm capacity declared a warm target anyway.** `values.yaml` had
   `lease.poolSize: null`, which renders as "key absent", and the binary's default for an absent key is 2
   (`config.DefaultPoolSize`). The gateway then declared a target of two instances, `sandbox.enabled=false`

@@ -47,6 +47,14 @@ const (
 	defaultReclaimAge   = 15 * time.Minute
 )
 
+// defaultTouchInterval bounds how often the idle clock is written to the store.
+//
+// The clock has to be durable (a restart used to reset it to "now", which is the defect this
+// interval exists to fix), but it must not become an API write per connection or per keepalive. One
+// write per identity per five minutes is enough: the worst a crash can lose is five minutes of
+// activity, which is far below any sane ttl.
+const defaultTouchInterval = 5 * time.Minute
+
 // entryState is the lifecycle of one table row. Each state says what a caller may do with the entry:
 //
 //	pending   an instance is being created; another connection for the same identity waits for the
@@ -107,6 +115,11 @@ type Entry struct {
 	// second instance. The reuse path retries the write, so a transient outage repairs itself; a
 	// permanent one is visible as byre_leases_unpersisted.
 	unpersisted bool
+
+	// persistedSeen is the LastSeen value the store last accepted. Zero means "nothing written yet".
+	// It is what makes the touch throttled: the clock moves on every connection and keepalive, but
+	// only the part that moved past touchEvery is worth an API write.
+	persistedSeen time.Time
 }
 
 // Refs reports the number of open connections.
@@ -172,6 +185,10 @@ type Manager struct {
 	reclaimEvery time.Duration
 	reclaimAge   time.Duration
 	lastReclaim  time.Time
+
+	// touchEvery is how far the idle clock must advance before it is written back; see
+	// defaultTouchInterval. Tests lower it so a sweep is observable without sleeping for minutes.
+	touchEvery time.Duration
 }
 
 // SetLogger attaches a logger (optional).
@@ -324,6 +341,33 @@ func (m *Manager) markUnpersisted(identity, instanceID string) {
 	}
 }
 
+// touchStore writes the idle clock for one lease and records it as persisted.
+//
+// A lease that disappeared under the touch is not an error: the row was released while the sweep was
+// in flight, and counting that as a store failure would make a normal race look like an outage.
+// Only the row the touch was taken from is stamped, so a lease that was replaced mid-write cannot
+// inherit an older timestamp.
+func (m *Manager) touchStore(ctx context.Context, identity, instanceID string, at time.Time) error {
+	m.mu.Lock()
+	store := m.store
+	m.mu.Unlock()
+	if store == nil {
+		return nil
+	}
+	if err := store.Touch(ctx, identity, at); err != nil {
+		if errors.Is(err, ErrBindingNotFound) {
+			return nil
+		}
+		return fmt.Errorf("touch the lease for %s: %w", shortIdentity(identity), err)
+	}
+	m.mu.Lock()
+	if e, ok := m.byIdentity[identity]; ok && e.Instance.ID == instanceID && at.After(e.persistedSeen) {
+		e.persistedSeen = at
+	}
+	m.mu.Unlock()
+	return nil
+}
+
 // markPersisted clears the flag after a successful retry.
 func (m *Manager) markPersisted(identity, instanceID string) {
 	m.mu.Lock()
@@ -367,6 +411,7 @@ func New(ttl, grace time.Duration, backends map[string]backend.Backend) (*Manage
 		livenessTimeout: defaultLivenessTimeout,
 		reclaimEvery:    defaultReclaimEvery,
 		reclaimAge:      defaultReclaimAge,
+		touchEvery:      defaultTouchInterval,
 		backends:        backends,
 		byIdentity:      make(map[string]*Entry),
 	}, nil
@@ -915,6 +960,12 @@ func (m *Manager) Reap(ctx context.Context) (int, error) {
 	horizon := m.ttl + m.grace
 	var draining []*Entry
 	var retry []*Entry
+	type touchPoint struct {
+		identity string
+		instance string
+		at       time.Time
+	}
+	var touches []touchPoint
 	for _, e := range m.byIdentity {
 		if e.state != stateLeased {
 			continue
@@ -928,15 +979,22 @@ func (m *Manager) Reap(ctx context.Context) (int, error) {
 			cp := *e
 			retry = append(retry, &cp)
 		}
-		if e.refs > 0 {
-			continue
-		}
-		if now.Sub(e.LastSeen) >= horizon {
+		if e.refs == 0 && now.Sub(e.LastSeen) >= horizon {
 			// Mark, do not delete: between the marker and the backend's answer the instance still
 			// exists, and a reconnect in that window must not be handed it (ADR-0012).
 			e.state = stateDraining
 			e.done = make(chan struct{})
 			draining = append(draining, e)
+			continue
+		}
+		// Persist the idle clock for every live row, including one with an open connection: a restart
+		// loses the in-memory value, and a lease that was busy right up to the restart must not come
+		// back looking ancient. The interval keeps this to one write per identity per few minutes,
+		// never one per keystroke, and a row whose binding was never written is skipped -- its
+		// retry above creates the object first.
+		if m.store != nil && !e.unpersisted &&
+			(e.persistedSeen.IsZero() || e.LastSeen.Sub(e.persistedSeen) >= m.touchEvery) {
+			touches = append(touches, touchPoint{identity: e.Identity, instance: e.Instance.ID, at: e.LastSeen})
 		}
 	}
 	m.mu.Unlock()
@@ -951,6 +1009,14 @@ func (m *Manager) Reap(ctx context.Context) (int, error) {
 			continue
 		}
 		m.markPersisted(e.Identity, e.Instance.ID)
+	}
+	for _, t := range touches {
+		if err := m.touchStore(ctx, t.identity, t.instance, t.at); err != nil {
+			m.persistErrors.Add(1)
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
 	}
 	for _, e := range draining {
 		if err := m.release(ctx, e, "expired"); err != nil && firstErr == nil {
@@ -1329,9 +1395,11 @@ func (m *Manager) adopt(ctx context.Context, known map[string]StoredBinding) (in
 			// whose annotation disagrees with it is the leftover: created before the binding moved, or
 			// by a process that lost the race.
 			hadRow := false
+			var storedSeen time.Time
 			if known != nil {
 				if b, ok := known[id]; ok {
 					hadRow = true
+					storedSeen = b.LastSeen
 					delete(known, id)
 					if b.Instance != "" && b.Instance != in.ID {
 						doomed = append(doomed, discard{in, "the lease table binds this identity to another instance"})
@@ -1343,14 +1411,28 @@ func (m *Manager) adopt(ctx context.Context, known map[string]StoredBinding) (in
 					}
 				}
 			}
+			// The idle clock has to survive the restart, or a gateway that restarts more often than
+			// the ttl reaps nothing: every recovered row would look freshly used. When the store has
+			// no lastSeen (an object written before the field existed, or a lease that has not
+			// completed its first connection), the instance's own creation time is the only honest
+			// value -- "now" is the bug this code exists to remove.
+			lastSeen := storedSeen
+			if lastSeen.IsZero() {
+				if !in.Created.IsZero() {
+					lastSeen = in.Created
+				} else {
+					lastSeen = now
+				}
+			}
 			entry := &Entry{
-				Identity: id,
-				Backend:  name,
-				Instance: in,
-				Created:  now,
-				LastSeen: now,
-				state:    stateLeased,
-				adopted:  true,
+				Identity:      id,
+				Backend:       name,
+				Instance:      in,
+				Created:       now,
+				LastSeen:      lastSeen,
+				persistedSeen: storedSeen,
+				state:         stateLeased,
+				adopted:       true,
 			}
 			m.byIdentity[id] = entry
 			m.adopted++
