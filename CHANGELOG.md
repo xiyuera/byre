@@ -7,6 +7,23 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
+# Changelog
+
+## [0.8.4] - 2026-12-02
+
+### Fixed
+
+- **0.8.3 shipped a `status.lastSeen` field that the CRD schema did not declare, in two of its three
+  copies.** `deploy/crd/byreleases.yaml` gained the field; `charts/byre/crds/byreleases.yaml` and the
+  site's downloadable copy did not. With `preserveUnknownFields: false` (the v1 default) the API server
+  prunes an undeclared field, so the controller's write would have been silently dropped and `adopt`
+  would have read zero and fallen back to the instance's creation time — reaping live leases older than
+  the ttl on the first deploy. It was caught in review before 0.8.3 was deployed, so no cluster ran it.
+  All three copies are now byte-identical, `ci.yml` fails when they diverge, and the deploy steps in
+  `docs/handbook/operations.md` apply the CRD as its own step before `kubectl apply -k`.
+
+## [Unreleased]
+
 ## [0.8.3] - 2026-12-02
 
 ### Fixed
