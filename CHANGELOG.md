@@ -7,7 +7,7 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
-## [Unreleased]
+## [0.8.6] - 2026-12-02
 
 ### Fixed
 
