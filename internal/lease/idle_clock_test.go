@@ -62,10 +62,11 @@ func TestRecoveryUsesThePersistedIdleClock(t *testing.T) {
 	}
 }
 
-// TestRecoveryFallsBackToInstanceAge covers the upgrade path: objects written before status.lastSeen
-// existed have no clock at all. Treating that as "just now" is the original bug, so the instance's own
-// creation time is used instead -- the only honest upper bound the process has.
-func TestRecoveryFallsBackToInstanceAge(t *testing.T) {
+// TestRecoveryWithoutADurableClockStartsItNow covers the upgrade path: objects written before
+// status.lastSeen existed have no clock at all. Reading that as "ancient" is wrong in the expensive
+// direction -- the first sweep after an upgrade would delete sandboxes that were in use minutes
+// earlier -- so the clock starts at adoption time, once per row, and the first sweep persists it.
+func TestRecoveryWithoutADurableClockStartsItNow(t *testing.T) {
 	m, fb, c := newManager(t)
 	store := &fakeStore{}
 	now := c.now()
@@ -81,8 +82,29 @@ func TestRecoveryFallsBackToInstanceAge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reap: %v", err)
 	}
-	if reaped != 1 {
-		t.Fatalf("Reap = %d, want 1: a 48h-old instance with no durable clock is idle, not fresh", reaped)
+	if reaped != 0 {
+		t.Fatalf("Reap = %d, want 0: an unknown clock must not be read as an old one", reaped)
+	}
+	if got := fb.Released(); len(got) != 0 {
+		t.Fatalf("released = %v, want nothing: a 48h-old instance adopted without a clock is not evidence of idleness", got)
+	}
+
+	// The clock has to become durable on that same sweep, or the next restart repeats the guess.
+	touches := store.snapshotTouches()
+	if len(touches) != 1 {
+		t.Fatalf("touches = %d, want 1: the sweep must persist the seeded clock", len(touches))
+	}
+	if !touches[0].at.Equal(now) {
+		t.Fatalf("seeded clock = %v, want %v (adoption time)", touches[0].at, now)
+	}
+	if touches[0].identity != "id-a" {
+		t.Fatalf("touched %q, want id-a", touches[0].identity)
+	}
+
+	// Half a ttl later the row is still live: the seeded clock is what the reaper measures against.
+	c.advance(m.ttl / 2)
+	if reaped, err := m.Reap(context.Background()); err != nil || reaped != 0 {
+		t.Fatalf("Reap after ttl/2 = %d, %v; want 0, nil", reaped, err)
 	}
 }
 

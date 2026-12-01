@@ -11,6 +11,14 @@ date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
 ### Changed
 
+- **A lease with no durable idle clock now starts its clock at adoption, instead of from the
+  instance's creation time.** 0.8.3 measured such a lease from the sandbox's creation timestamp,
+  which is when the sandbox was made, not when it was last used: on the first deploy after the field
+  existed every row would look older than the ttl at once, and the first sweep would delete sandboxes
+  that had been in use minutes earlier — `/root` included, since there is no persistent home yet.
+  "Unknown" now means "start counting now", written back by the first sweep; the cost is one ttl of
+  grace for a row that predates the field (see `docs/adr/0017-the-idle-clock-is-durable.md`).
+
 - **A phase change with no message clears the previous one.** `status` is merged rather than replaced
   since 0.8.3, so `SetPhase(…, "")` used to leave the old text behind and a lease that was Leased
   again still read "expired". The field is now removed.

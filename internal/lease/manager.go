@@ -1330,6 +1330,7 @@ func (m *Manager) adopt(ctx context.Context, known map[string]StoredBinding) (in
 	m.mu.Unlock()
 
 	adopted := 0
+	seeded := 0
 	var firstErr error
 	for name, drv := range drivers {
 		ins, err := drv.List(ctx)
@@ -1412,17 +1413,19 @@ func (m *Manager) adopt(ctx context.Context, known map[string]StoredBinding) (in
 				}
 			}
 			// The idle clock has to survive the restart, or a gateway that restarts more often than
-			// the ttl reaps nothing: every recovered row would look freshly used. When the store has
-			// no lastSeen (an object written before the field existed, or a lease that has not
-			// completed its first connection), the instance's own creation time is the only honest
-			// value -- "now" is the bug this code exists to remove.
+			// the ttl reaps nothing: every recovered row would look freshly used.
+			//
+			// When the store has no lastSeen the value is *unknown*, and unknown must not be read as
+			// "ancient": falling back to the instance's creation time made the first sweep after an
+			// upgrade delete sandboxes that had been in use ten minutes earlier (t_a1c85966 review,
+			// F5). The clock starts now instead, once per row: the first sweep writes it, every later
+			// restart reads it back, and the worst case is one ttl of grace for a row that predates
+			// the field -- which is the safe direction, because a wrongly kept sandbox costs disk and
+			// a wrongly deleted one costs the user's /root.
 			lastSeen := storedSeen
 			if lastSeen.IsZero() {
-				if !in.Created.IsZero() {
-					lastSeen = in.Created
-				} else {
-					lastSeen = now
-				}
+				lastSeen = now
+				seeded++
 			}
 			entry := &Entry{
 				Identity:      id,
@@ -1479,6 +1482,10 @@ func (m *Manager) adopt(ctx context.Context, known map[string]StoredBinding) (in
 			m.log().Warn("instance kept at startup", "instance_id", in.ID, "backend", name,
 				"reason", "no "+backend.LabelIdentity+" annotation and the driver cannot promise that anonymous instances are stale; destroying it could kill a live lease")
 		}
+	}
+	if seeded > 0 {
+		m.log().Warn("leases adopted without a durable idle clock; their clock starts now, so their first reap is one ttl away",
+			"count", seeded, "ttl", m.ttl.String())
 	}
 	return adopted, firstErr
 }
