@@ -148,6 +148,12 @@ type KubernetesConfig struct {
 	// invent an operator's naming scheme.
 	IdentityLabels func(fingerprint string) map[string]string
 
+	// IdentityAnnotations is the same map delivered as pod annotations through the claim's
+	// additionalPodMetadata. Annotations are not subject to the controller's label-domain allowlist
+	// (only its restricted-domain blocklist), so this is where an unqualified key such as
+	// hermes.profile can live: the label has to be namespaced, the annotation need not be.
+	IdentityAnnotations func(fingerprint string) map[string]string
+
 	// Clients are injectable for tests; when nil they are built from Kubeconfig / in-cluster config.
 	Client  kubernetes.Interface
 	Dynamic dynamic.Interface
@@ -377,6 +383,23 @@ func (k *Kubernetes) podMetadataLabels(identity string) map[string]string {
 			continue
 		}
 		out[key] = labelValue(value)
+	}
+	return out
+}
+
+// podMetadataAnnotations is the annotation half of the same delivery. No domain check here: the
+// controller validates annotations against a three-domain blocklist only, so an operator's unqualified
+// key is accepted. Values are not transliterated — an annotation takes any string.
+func (k *Kubernetes) podMetadataAnnotations(identity string) map[string]string {
+	if k.cfg.IdentityAnnotations == nil || identity == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for key, value := range k.cfg.IdentityAnnotations(identity) {
+		if key == "" || strings.HasPrefix(key, "byre.io/") {
+			continue
+		}
+		out[key] = value
 	}
 	return out
 }
@@ -1029,10 +1052,22 @@ func (k *Kubernetes) claimObject(name, identity string) *unstructured.Unstructur
 		spec["templateRef"] = map[string]any{"name": k.cfg.Provider.Template}
 	}
 	// The pod is built by the sandbox controller, not by us, so this is the only way an operator's
-	// label (hermes.profile=eng) reaches it. It is written at claim creation because the controller
-	// merges it once; a claim that already exists cannot be relabelled.
+	// label reaches it. It is written at claim creation because the controller merges it once; a claim
+	// that already exists cannot be relabelled. The controller validates both maps before it creates
+	// anything and rejects the claim on a bad key, which is why config.Load checks them first.
+	//
+	// Two maps, two rules: labels must sit under an allowlisted domain (default sandbox.users.io),
+	// annotations may be unqualified. The operator's identity is delivered to both so that a reader
+	// finds the same key in either place.
+	podMeta := map[string]any{}
 	if labels := k.podMetadataLabels(identity); len(labels) > 0 {
-		spec["additionalPodMetadata"] = map[string]any{"labels": toStringMap(labels)}
+		podMeta["labels"] = toStringMap(labels)
+	}
+	if ann := k.podMetadataAnnotations(identity); len(ann) > 0 {
+		podMeta["annotations"] = toStringMap(ann)
+	}
+	if len(podMeta) > 0 {
+		spec["additionalPodMetadata"] = podMeta
 	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": k.cfg.Provider.APIGroup + "/" + k.cfg.Provider.APIVersion,

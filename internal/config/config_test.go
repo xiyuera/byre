@@ -558,3 +558,89 @@ func TestVolumesWithoutHomeDoesNotNeedName(t *testing.T) {
 		t.Fatalf("a config without volumes must not require identity names: %v", err)
 	}
 }
+
+// A label on the claims path is not an ordinary label: the sandbox controller rejects the entire
+// claim when the key has no domain prefix, or when the domain is not on its allowlist. Either way the
+// identity gets no sandbox at all, which is how t_a1c85966 took brand down in production.
+func TestClaimPodLabelsAreCheckedAgainstTheControllerRules(t *testing.T) {
+	tests := []struct {
+		name    string
+		key     string
+		domains []string
+		wantSub string // empty = valid
+	}{
+		{name: "bare key is rejected", key: "hermes.profile", wantSub: "has no domain prefix"},
+		{name: "template label is not in the default allowlist", key: "app.kubernetes.io/part-of",
+			wantSub: "not in the sandbox controller's allowlist"},
+		{name: "allowlisted domain", key: "sandbox.users.io/hermes.profile"},
+		{name: "subdomain of an allowlisted domain", key: "profile.sandbox.users.io/hermes.profile"},
+		{name: "operator-added domain", key: "example.com/hermes.profile", domains: []string{"example.com"}},
+		{name: "the default disappears when the list is replaced", key: "sandbox.users.io/hermes.profile",
+			domains: []string{"example.com"}, wantSub: "not in the sandbox controller's allowlist"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := baseConfig(t)
+			c.Backends[0].Provider.AllowedLabelDomains = tc.domains
+			c.Identities[0].Labels = map[string]string{tc.key: "eng"}
+			c.ApplyDefaults()
+			err := c.Validate()
+			if tc.wantSub == "" {
+				if err != nil {
+					t.Fatalf("expected %q to be accepted, got: %v", tc.key, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
+				t.Fatalf("error = %v, want it to contain %q", err, tc.wantSub)
+			}
+		})
+	}
+}
+
+// A workloads backend writes the label on a pod it creates itself, where Kubernetes needs no domain
+// prefix. Rejecting the old spelling there would break existing deployments for no reason.
+func TestBareLabelStaysLegalOutsideTheClaimsPath(t *testing.T) {
+	c := baseConfig(t)
+	c.Backends[0].Provision = ProvisionWorkloads
+	c.Backends[0].Provider = Provider{Image: "example/sandbox:1", ReadyTimeout: NewDuration(30 * time.Second)}
+	c.Identities[0].Labels = map[string]string{"hermes.profile": "eng"}
+	c.ApplyDefaults()
+	if err := c.Validate(); err != nil {
+		t.Fatalf("a workloads backend may use an unqualified label: %v", err)
+	}
+}
+
+// Annotations travel through the same field but face a blocklist, not an allowlist, so the exact key
+// the runbooks already use is legal here.
+func TestClaimPodAnnotationsFollowTheBlocklist(t *testing.T) {
+	tests := []struct {
+		name    string
+		key     string
+		wantSub string
+	}{
+		{name: "unqualified key is fine", key: "hermes.profile"},
+		{name: "own domain is fine", key: "example.com/hermes.profile"},
+		{name: "system domain is rejected", key: "kubernetes.io/foo", wantSub: "restricted domain"},
+		{name: "system subdomain is rejected", key: "sub.k8s.io/foo", wantSub: "restricted domain"},
+		{name: "agents domain is rejected", key: "agents.x-k8s.io/foo", wantSub: "restricted domain"},
+		{name: "byre's own keys are reserved", key: "byre.io/identity", wantSub: "reserved"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := baseConfig(t)
+			c.Identities[0].Annotations = map[string]string{tc.key: "eng"}
+			c.ApplyDefaults()
+			err := c.Validate()
+			if tc.wantSub == "" {
+				if err != nil {
+					t.Fatalf("expected %q to be accepted, got: %v", tc.key, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
+				t.Fatalf("error = %v, want it to contain %q", err, tc.wantSub)
+			}
+		})
+	}
+}

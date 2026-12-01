@@ -721,13 +721,14 @@ func buildBackends(cfg *config.Config, logger *slog.Logger, dryRun bool) (map[st
 					Resources:     instanceResources(b.Provider.Resources),
 					Home:          persistentHome(b.Provider.Volumes),
 				},
-				IdentityName:   identityNamer(cfg, b.Name),
-				SSHUser:        b.SSH.User,
-				SSHPrivateKey:  b.SSH.PrivateKey,
-				HostKeyPolicy:  b.SSH.HostKeyPolicy,
-				IdentityLabels: identityLabels(cfg),
-				Logger:         logger,
-				DryRun:         dryRun,
+				IdentityName:        identityNamer(cfg, b.Name),
+				SSHUser:             b.SSH.User,
+				SSHPrivateKey:       b.SSH.PrivateKey,
+				HostKeyPolicy:       b.SSH.HostKeyPolicy,
+				IdentityLabels:      identityLabels(cfg),
+				IdentityAnnotations: identityAnnotations(cfg),
+				Logger:              logger,
+				DryRun:              dryRun,
 			})
 			if err != nil {
 				return nil, err
@@ -761,17 +762,29 @@ func buildBackends(cfg *config.Config, logger *slog.Logger, dryRun bool) (map[st
 // built once so the label a claim carries and the label the config names cannot drift apart, and it
 // returns a copy because the driver stores what it gets.
 func identityLabels(cfg *config.Config) func(string) map[string]string {
+	return identityMetadata(cfg, func(id config.Identity) map[string]string { return id.Labels })
+}
+
+// identityAnnotations is the annotation half. Keeping it a separate function rather than one merged
+// map makes the two rules visible at the call site: a label has to be namespaced for the sandbox
+// controller, an annotation does not.
+func identityAnnotations(cfg *config.Config) func(string) map[string]string {
+	return identityMetadata(cfg, func(id config.Identity) map[string]string { return id.Annotations })
+}
+
+func identityMetadata(cfg *config.Config, pick func(config.Identity) map[string]string) func(string) map[string]string {
 	byFingerprint := make(map[string]map[string]string, len(cfg.Identities))
 	for _, id := range cfg.Identities {
-		if len(id.Labels) == 0 {
+		src := pick(id)
+		if len(src) == 0 {
 			continue
 		}
 		fp, err := config.NormalizeFingerprint(id.Fingerprint)
 		if err != nil {
 			continue // Load already rejected this fingerprint; there is nothing to label.
 		}
-		copied := make(map[string]string, len(id.Labels))
-		for k, v := range id.Labels {
+		copied := make(map[string]string, len(src))
+		for k, v := range src {
 			copied[k] = v
 		}
 		byFingerprint[fp] = copied

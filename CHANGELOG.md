@@ -7,6 +7,23 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
+## [Unreleased]
+
+### Fixed
+
+- **An identity label delivered through a claim has to be namespaced.** 0.8.5 wrote
+  `identities[].labels` verbatim into `SandboxClaim.spec.additionalPodMetadata.labels`, so an operator's
+  natural `hermes.profile: eng` reached the sandbox controller as a label with no domain prefix. The
+  controller rejects that key **and the whole claim** (`Ready=False, reason=InvalidMetadata`), so the
+  identity got no sandbox at all — the failure mode is "cannot connect", not "label is missing". The
+  documented remedy was wrong too: adding `hermes` to `allowed-label-domains` cannot help, because the
+  domain-prefix check returns before the allowlist is consulted. `-check-config` now validates every
+  label key against the controller's rules (a domain prefix, and that domain on the allowlist — default
+  `sandbox.users.io`, overridable per backend with `provider.allowed_label_domains`), so a config that
+  would break every new claim fails at rollout. `identities[].annotations` is new: annotations face only
+  the controller's three-domain blocklist, so the unqualified key can still be delivered there while the
+  label carries the namespaced one. See `docs/identity-on-the-pod.md` and ADR-0018.
+
 ## [0.8.5] - 2026-12-02
 
 ### Changed

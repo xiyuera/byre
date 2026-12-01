@@ -107,7 +107,7 @@ echo
 echo "-- 1. no sandbox older than ttl+grace whose claim has been idle that long"
 if [ "$sandboxes_ok" = 1 ] && [ "$claims_ok" = 1 ]; then
   over=0
-  while IFS=$'\t' read -r sb created; do
+  while IFS=$'\x1f' read -r sb created; do
     [ -n "$sb" ] || continue
     created_s=$(date -u -d "$created" +%s 2>/dev/null || echo 0)
     if [ "$created_s" -le 0 ]; then
@@ -147,7 +147,7 @@ if [ "$sandboxes_ok" = 1 ] && [ "$claims_ok" = 1 ]; then
     else
       note "$sb age=$(( age / 3600 ))h claim=$claim last used $seen: older than ttl, idle for less than it -- correctly kept"
     fi
-  done < <(jq -r '.items[] | [.metadata.name, .metadata.creationTimestamp] | @tsv' "$TMP/sandboxes.json")
+  done < <(jq -r '.items[] | [.metadata.name, .metadata.creationTimestamp] | map(if . == null then "" else tostring end) | join("\u001f")' "$TMP/sandboxes.json")
   if [ "$over" -eq 0 ]; then
     echo "  ok: no sandbox is older than ${TTL_H}h+${GRACE}s"
   fi
@@ -175,7 +175,14 @@ fi
 
 # ---------------------------------------------------------------- 3. pod labels
 echo
-echo "-- 3. each sandbox pod's hermes.profile equals its claim's identity name"
+echo "-- 3. every claim is Ready and its pod says which identity holds it"
+# The identity reaches the pod two ways, and both are checked against the claim:
+#   label      sandbox.users.io/hermes.profile   <- selectors, `kubectl get -o custom-columns`
+#   annotation hermes.profile                    <- the unqualified key runbooks already grep
+# A bare hermes.profile LABEL is rejected by the controller (no domain prefix, and then the domain
+# allowlist) together with the whole claim: the identity gets no pod at all. That failure mode is why
+# this check starts from the claims and requires a Ready pod for each one, instead of walking whatever
+# pods happen to exist -- an empty pod list used to print "ok: every pod ..." while nothing was built.
 config_ok=0
 if "$KUBECTL" -n "$BYRE_NS" get cm byre-config -o jsonpath='{.data.config\.yaml}' > "$TMP/byre-config.yaml" 2>"$TMP/cm.err" \
    && [ -s "$TMP/byre-config.yaml" ]; then
@@ -201,44 +208,113 @@ else
 fi
 
 pods_ok=0
-if "$KUBECTL" get pods -n "$NS" -l 'app.kubernetes.io/part-of=hermes-sandbox' \
-     -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.labels.hermes\.profile}{"\n"}{end}' \
-     > "$TMP/pods.tsv" 2>"$TMP/pods.err"; then
+if "$KUBECTL" get pods -n "$NS" -l 'app.kubernetes.io/part-of=hermes-sandbox' -o json \
+     > "$TMP/pods.json" 2>"$TMP/pods.err"; then
   pods_ok=1
 else
   skip "cannot list sandbox pods: $(head -1 "$TMP/pods.err")"
 fi
 
 if [ "$claims_ok" = 1 ] && [ "$pods_ok" = 1 ] && [ "$config_ok" = 1 ]; then
-  mismatch=0
-  while IFS=$'\t' read -r pod profile; do
-    [ -n "$pod" ] || continue
-    ident=$(jq -r --arg sb "$pod" '[.items[] | select(.status.sandbox.name == $sb)][0].metadata.annotations["byre.io/identity"] // ""' "$TMP/claims.json")
-    if [ -z "$ident" ]; then
-      if [ -n "$profile" ]; then
-        if [ "$warm_ok" = 1 ] && grep -qx "$pod" "$TMP/warm-names.txt"; then
-          fail "$pod is warm capacity but still carries hermes.profile=${profile} from the template constant; recreate it (rotate the pool) now that the template stops declaring it"
+  total=$(jq -r '.items | length' "$TMP/claims.json")
+  with_ident=$(jq -r '[.items[] | select((.metadata.annotations["byre.io/identity"] // "") != "")] | length' "$TMP/claims.json")
+  echo "  claims=${total} with_identity=${with_ident}"
+  if [ "$with_ident" -eq 0 ]; then
+    skip "no sandboxclaim carries byre.io/identity, so no pod can be matched to an identity; an empty set is not a pass"
+  else
+    checked=0
+    mismatch=0
+    while IFS=$'\x1f' read -r claim uid ident sandbox ready reason message created; do
+      [ -n "$claim" ] || continue
+      # A rejected claim is not "too new to judge": the controller has already answered and the
+      # identity has no sandbox. Name it explicitly so the verdict does not depend on the claim's age
+      # (a claim rejected seconds ago used to fall into the "too new" note and pass).
+      if [ "$reason" = "InvalidMetadata" ]; then
+        fail "$claim was rejected by the sandbox controller (Ready=False reason=InvalidMetadata): ${message:-no message}"
+        mismatch=$(( mismatch + 1 ))
+        continue
+      fi
+      if [ -z "$sandbox" ]; then
+        created_s=$(date -u -d "$created" +%s 2>/dev/null || echo 0)
+        age=$(( created_s > 0 ? NOW - created_s : 0 ))
+        if [ "$created_s" -gt 0 ] && [ "$age" -lt 180 ]; then
+          note "$claim is ${age}s old and has no sandbox yet (Ready=${ready:-<none>}); too new to judge"
         else
-          fail "$pod carries hermes.profile=${profile} but no claim names it: a constant from the old template, or an unmanaged pod"
+          fail "$claim has had no sandbox for $(( age / 60 ))m (Ready=${ready:-<none>} reason=${reason:-<none>}): ${message:-no message}"
+          mismatch=$(( mismatch + 1 ))
         fi
+        continue
+      fi
+      pod=$(jq -r --arg c "$claim" --arg u "$uid" --arg s "$sandbox" '
+        [.items[] | select(
+            (.metadata.annotations["agents.x-k8s.io/claim-name"] // "") == $c
+            or (.metadata.labels["agents.x-k8s.io/claim-uid"] // "") == $u
+            or .metadata.name == $s)][0].metadata.name // ""' "$TMP/pods.json")
+      if [ -z "$pod" ]; then
+        fail "$claim points at sandbox ${sandbox}, but no pod in ${NS} belongs to it (Ready=${ready:-<none>} reason=${reason:-<none>})"
+        mismatch=$(( mismatch + 1 ))
+        continue
+      fi
+      if [ "$ready" != "True" ]; then
+        fail "$claim has pod ${pod} but is not Ready=True (status=${ready:-<none>} reason=${reason:-<none>}): ${message:-no message}"
+        mismatch=$(( mismatch + 1 ))
+      fi
+      name=$(awk -F'\t' -v fp="$ident" '$1 == fp { print $2; exit }' "$TMP/idents.tsv")
+      if [ -z "$name" ]; then
+        skip "$claim: identity ${ident:0:12}... is not in $BYRE_NS/byre-config (rotated key?), so the expected value is unknown"
+        continue
+      fi
+      # Read every carrier at once. sandbox.users.io/profile is the key the deployment uses; the
+      # other two are accepted so a cluster mid-migration is still judged on the value, not on the
+      # spelling. A bare hermes.profile LABEL was the 0.8.5 spelling, which the controller rejects.
+      IFS=$'\x1f' read -r prof_label prof_legacy prof_bare prof_ann app < <(jq -r --arg p "$pod" '
+        [.items[] | select(.metadata.name == $p)][0] |
+        [(.metadata.labels["sandbox.users.io/profile"] // ""),
+         (.metadata.labels["sandbox.users.io/hermes.profile"] // ""),
+         (.metadata.labels["hermes.profile"] // ""),
+         (.metadata.annotations["hermes.profile"] // ""),
+         (.metadata.labels["app"] // "")] | map(tostring) | join("\u001f")' "$TMP/pods.json")
+      checked=$(( checked + 1 ))
+      if [ "$prof_label" != "$name" ] && [ "$prof_legacy" != "$name" ] && [ "$prof_bare" != "$name" ] && [ "$prof_ann" != "$name" ]; then
+        fail "$pod says sandbox.users.io/profile='${prof_label}', hermes.profile label='${prof_bare}', annotation='${prof_ann}'; the identity behind ${claim} is ${name}"
         mismatch=$(( mismatch + 1 ))
       else
-        note "$pod has no claim and no profile label (warm capacity)"
+        note "$pod: ${claim} -> ${name}"
       fi
-      continue
+      if [ "$app" = "sbx-eng" ]; then
+        fail "$pod still carries the template constant app=sbx-eng"
+        mismatch=$(( mismatch + 1 ))
+      fi
+    done < <(jq -r '.items[] | [.metadata.name, (.metadata.uid // ""),
+        (.metadata.annotations["byre.io/identity"] // ""),
+        (.status.sandbox.name // ""),
+        ([.status.conditions[]? | select(.type=="Ready")][0].status // ""),
+        ([.status.conditions[]? | select(.type=="Ready")][0].reason // ""),
+        (([.status.conditions[]? | select(.type=="Ready")][0].message // "") | gsub("\n"; " ")),
+        .metadata.creationTimestamp]
+        | map(if . == null then "" else tostring end) | join("\u001f")' "$TMP/claims.json")
+
+    # A warm pod belongs to nobody, so a profile label on one is the old constant, not a mismatch.
+    if [ "$warm_ok" = 1 ]; then
+      while IFS=$'\x1f' read -r wp pl pb; do
+        [ -n "$wp" ] || continue
+        if [ -n "$pl" ] || [ -n "$pb" ]; then
+          fail "$wp is warm capacity but carries profile '${pl:-$pb}': the template still declares a constant, so recreate the pool after removing it"
+          mismatch=$(( mismatch + 1 ))
+        fi
+      done < <(jq -r --rawfile w "$TMP/warm-names.txt" '
+        ($w | split("\n") | map(select(. != ""))) as $warm |
+        .items[] | select(.metadata.name as $n | $warm | index($n)) |
+        [.metadata.name,
+         (.metadata.labels["sandbox.users.io/hermes.profile"] // ""),
+         (.metadata.labels["hermes.profile"] // "")] | map(tostring) | join("\u001f")' "$TMP/pods.json")
     fi
-    name=$(awk -F'\t' -v fp="$ident" '$1 == fp { print $2; exit }' "$TMP/idents.tsv")
-    if [ -z "$name" ]; then
-      skip "$pod: claim identity ${ident:0:12}... is not in $BYRE_NS/byre-config (rotated key?), so the expected label is unknown"
-      continue
+
+    if [ "$mismatch" -eq 0 ] && [ "$checked" -gt 0 ]; then
+      echo "  ok: ${checked} claim(s) Ready, every pod's profile equals the identity behind its claim"
+    elif [ "$mismatch" -eq 0 ]; then
+      skip "no claim could be matched to a pod yet (all too new, or no identity map); nothing was proven"
     fi
-    if [ "$profile" != "$name" ]; then
-      fail "$pod carries hermes.profile=${profile:-<none>}, its claim's identity is ${name}"
-      mismatch=$(( mismatch + 1 ))
-    fi
-  done < "$TMP/pods.tsv"
-  if [ "$mismatch" -eq 0 ]; then
-    echo "  ok: every pod's profile label matches the identity behind its claim"
   fi
 else
   skip "criterion 3 needs sandboxclaims, pods and the identity map"
@@ -258,14 +334,14 @@ else
   fi
 
   future=0
-  while IFS=$'\t' read -r name seen; do
+  while IFS=$'\x1f' read -r name seen; do
     [ -n "$seen" ] || continue
     seen_s=$(date -u -d "$seen" +%s 2>/dev/null || echo 0)
     if [ "$seen_s" -gt $(( NOW + 120 )) ]; then
       fail "$name has status.lastSeen=$seen in the future"
       future=$(( future + 1 ))
     fi
-  done < <(jq -r '.items[] | [.metadata.name, (.status.lastSeen // "")] | @tsv' "$TMP/leases.json")
+  done < <(jq -r '.items[] | [.metadata.name, (.status.lastSeen // "")] | map(tostring) | join("\u001f")' "$TMP/leases.json")
 
   # Two samples. A write happens at most once per identity per five minutes, and only when the lease
   # was used in between: a quiet window proves nothing, so it is reported as unproven rather than as a
@@ -274,12 +350,12 @@ else
   sleep "$SAMPLE_GAP"
   if "$KUBECTL" get byreleases.byre.io -n "$NS" -o json > "$TMP/leases2.json" 2>/dev/null; then
     advanced=0
-    while IFS=$'\t' read -r id before; do
+    while IFS=$'\x1f' read -r id before; do
       after=$(jq -r --arg id "$id" '[.items[] | select(.spec.identity == $id)][0].status.lastSeen // ""' "$TMP/leases2.json")
       if [ -n "$before" ] && [ -n "$after" ] && [ "$before" != "$after" ]; then
         advanced=$(( advanced + 1 ))
       fi
-    done < <(jq -r '.items[] | [.spec.identity, (.status.lastSeen // "")] | @tsv' "$TMP/leases.json")
+    done < <(jq -r '.items[] | [.spec.identity, (.status.lastSeen // "")] | map(tostring) | join("\u001f")' "$TMP/leases.json")
     if [ "$advanced" -gt 0 ]; then
       echo "  ok: ${advanced} lease(s) advanced status.lastSeen within ${SAMPLE_GAP}s"
     else
