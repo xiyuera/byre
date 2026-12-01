@@ -8,8 +8,8 @@
 
 `status.lastSeen` on a `ByreLease` is the durable half of the idle clock. A recovery starts a row's
 clock from it; a sweep writes it back, at most once per identity per `defaultTouchInterval` (5
-minutes). A row without a value — an object written before the field existed — starts from the
-instance's own creation time, which is the only honest upper bound the process has.
+minutes). A row without a value — an object written before the field existed — starts its clock at
+adoption time (once), and the first sweep persists that value. "Unknown" is not read as "old".
 
 ## Why
 
@@ -35,9 +35,12 @@ nothing, and at 24h that is every gateway with a release cadence.
 the ttl measures "time since deploy" rather than "time since use", which is the number an operator
 actually budgets.
 
-**Recover from the instance's creation time always.** It is close, but wrong for a lease that is in
-active use: after a restart it would look as old as the sandbox, so a long-lived session could be
-reaped at the next sweep. It is only used when the clock was never persisted.
+**Recover from the instance's creation time.** It is close, but wrong in the expensive direction: a
+claim's creation timestamp says when the sandbox was made, not when it was last used. On the first
+deploy after the field existed, every row would look older than the ttl at once, and the first sweep
+would delete sandboxes that had been in use minutes earlier — including the user's `/root`, which has
+no persistent home. Cost of keeping it too long is disk; cost of deleting it too early is someone's
+work.
 
 **Persist on every connection close / keepalive.** Correct but expensive: an API write per SSH
 session at the rate agents reconnect. The sweep already runs on a fixed cadence, so it is the natural
@@ -53,9 +56,9 @@ whether that was intended. `lastSeen` is an observation; the ttl stays configura
   identities, not by the number of connections.
 - A crash loses at most five minutes of "last used"; the lease is reaped up to five minutes later
   than it strictly could be. Nothing is reaped early.
-- The first sweep after an upgrade writes a value for every existing row, using the instance's age
-  where the field was missing. That is a one-time transition, and it is what finally lets the
-  pre-existing 4.5-day sandbox expire.
+- The first deploy after this change sees "no clock" on every row and starts each one at that
+  moment, so the pre-existing 4.5-day sandbox expires one ttl after the deploy rather than at the
+  first sweep. That is deliberate: a deploy must not delete sandboxes.
 
 ## When to revisit
 
