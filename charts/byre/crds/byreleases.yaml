@@ -3,7 +3,7 @@
 #
 # Only the binding lives here. Connection counts, the idle clock, pool state and metrics stay in the
 # gateway's memory — they are process-local by definition, and persisting them would turn every SSH
-# keystroke into an API write. See docs/adr/0013-lease-state-in-a-crd.md.
+# keystroke into an API write. See docs/adr/0013-lease-state-in-a-crd.done.md.
 #
 # `metadata.name` is derived from the identity fingerprint (`byre-<hash>`), because a fingerprint
 # carries ':' and '/' and is not a legal object name. `spec.identity` holds the fingerprint itself,

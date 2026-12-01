@@ -7,7 +7,7 @@
   "./docs/examples/kubernetes-sandbox.zh.md": {"source": "./docs/examples/kubernetes-sandbox.md", "digest": "02c6ae9afba8543709e0dc539e0745538b9c83c1fc9843919734718fc7f9e2cd"},
   "./docs/examples/local-quickstart.zh.md": {"source": "./docs/examples/local-quickstart.md", "digest": "6b78ab360cab97d41742dfd926ae7a1f3461f49369645cc08185aba2fa21bd79"},
   "./docs/examples/pod-image.zh.md": {"source": "./docs/examples/pod-image.md", "digest": "894c11bdf5c4e3fd26403c048e4b8d062db5c76cb2fba6d2ed19f4a376ce9028"},
-  "./docs/examples/quickstart.zh.md": {"source": "./docs/examples/quickstart.md", "digest": "fd28793c23a2db9cab74c54b0c3f9bf5e837820401ba9d0f4d027f2a2a30a80f"},
+  "./docs/examples/quickstart.zh.md": {"source": "./docs/examples/quickstart.md", "digest": "1de5101e5abf5d6260687cb9de13d9220d19d433f69bcbc6bf3498e82f6b1f32"},
   "./docs/examples/static-endpoints.zh.md": {"source": "./docs/examples/static-endpoints.md", "digest": "1e1168810c88ad52ee9642db330e1fe23e2c06269519c365af8d65a5b97d72b4"},
   "./docs/getting-started/kubernetes.zh.md": {"source": "./docs/getting-started/kubernetes.md", "digest": "e60e3ef527fb54112a4dd9410fa223b74dc3a2cf7f47583b60305b18eb4478e5"},
   "./docs/getting-started/quickstart.zh.md": {"source": "./docs/getting-started/quickstart.md", "digest": "28edf644ca836b99c540caf223407c2d780b41653f1c8a51e13ad1ccbedd3669"},
