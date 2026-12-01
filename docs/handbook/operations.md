@@ -14,6 +14,11 @@ Field-level detail for each backend is in [backends.md](backends.md), and the fa
 make image-push IMAGE_REGISTRY=<registry>/<team>   # builds, pushes, and records dist/images.txt
 # fill the image reference in deploy/ (see below), then:
 kubectl -n byre-system create secret generic byre-pool-key --from-file=id_key=/path/to/key
+# On an upgrade, apply the CRD *first*, as its own step. Helm installs crds/ once and never updates
+# them, so `helm upgrade` cannot carry a new status field; and a schema that lacks one does not fail
+# loudly -- the API server prunes the write, the controller reads back zero, and recovery falls back
+# to the instance's creation time. That is how 0.8.3 would have reaped live leases on first deploy.
+kubectl apply -f deploy/crd/byreleases.yaml
 kubectl apply -k deploy/
 kubectl -n byre-system set image deploy/byre byre="$(sed -n 's/^IMAGE_REF=//p' dist/images.txt)"
 make image-verify                                  # digest and registry must match the running pod
