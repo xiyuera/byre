@@ -7,6 +7,14 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
+## [Unreleased]
+
+### Changed
+
+- **A phase change with no message clears the previous one.** `status` is merged rather than replaced
+  since 0.8.3, so `SetPhase(…, "")` used to leave the old text behind and a lease that was Leased
+  again still read "expired". The field is now removed.
+
 ## [0.8.3] - 2026-12-02
 
 ### Fixed

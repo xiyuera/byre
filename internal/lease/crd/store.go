@@ -249,7 +249,11 @@ func (s *Store) SetPhase(ctx context.Context, identity, phase, message string) e
 		status = map[string]any{}
 	}
 	status["phase"] = phase
-	if message != "" {
+	if message == "" {
+		// Merge, not replace, means an empty message must be removed explicitly: leaving the old value
+		// behind would show "expired" on a lease that is Leased again, which reads as a live incident.
+		delete(status, "message")
+	} else {
 		status["message"] = message
 	}
 	status["lastTransitionTime"] = time.Now().UTC().Format(time.RFC3339)

@@ -4,6 +4,9 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 // The idle clock used to be process-local, so a restart reset it to "now" and a lease whose client had
@@ -73,6 +76,34 @@ func TestTouchMissingIsNotFound(t *testing.T) {
 	}
 	if !isNotFound(err) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+// TestSetPhaseWithoutMessageClearsTheOldOne pins the merge semantics: status is merged rather than
+// replaced now (so a phase change cannot erase lastSeen), which means an empty message has to be
+// deleted explicitly. Otherwise a lease that is Leased again keeps reading "expired".
+func TestSetPhaseWithoutMessageClearsTheOldOne(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	in := sample("SHA256:message")
+	if _, err := s.Put(ctx, in); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if err := s.SetPhase(ctx, in.Identity, PhaseDraining, "expired"); err != nil {
+		t.Fatalf("SetPhase(Draining): %v", err)
+	}
+	if err := s.SetPhase(ctx, in.Identity, PhaseLeased, ""); err != nil {
+		t.Fatalf("SetPhase(Leased, no message): %v", err)
+	}
+	obj, err := s.dyn.Resource(s.gvr).Namespace(s.ns).Get(ctx, ObjectName(in.Identity), metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if msg, found, _ := unstructured.NestedString(obj.Object, "status", "message"); found {
+		t.Fatalf("status.message = %q after a phase change with no message, want the field removed", msg)
+	}
+	if phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase"); phase != PhaseLeased {
+		t.Fatalf("phase = %q, want %q", phase, PhaseLeased)
 	}
 }
 
