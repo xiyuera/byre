@@ -153,7 +153,56 @@ jobs:
           # ghcr.io/xiyuera/charts + chart "byre" -> oci://ghcr.io/xiyuera/charts/byre:0.8.1, which is
           # exactly what the docs tell readers to pull.
           echo "${{ github.token }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push "dist/byre-${chart_ver}.tgz" "oci://ghcr.io/xiyuera/charts"
+
+          # ghcr.io accepts the manifest and then 404s the tag request that points at it, so `helm push`
+          # dies with `failed to perform "Tag" on destination: sha256:…: not found` although the artifact
+          # is already in the registry (a GET by digest answers 200). v0.8.6 hit this on two consecutive
+          # attempts and passed on the third with no change to the input; upstream retries for the same
+          # reason (prometheus-community/helm-charts#7444, grafana-community/helm-charts#940 and #943).
+          #
+          # So retry -- but look before retrying. A blind re-push rewrites the same tag, and the usual
+          # outcome of this race is that the attempt which reported an error had landed anyway.
+          #
+          # The block below is cut out of this file and driven by a stub `helm` in
+          # scripts/test_chart_push_retry.sh, so the test exercises the shell that actually runs here.
+          # BEGIN chart-push
+          max_attempts=${CHART_PUSH_MAX_ATTEMPTS:-3}
+          push_chart() {
+            tgz=$1
+            dest=$2
+            chart=$3
+            ver=$4
+            attempt=0
+            while :; do
+              attempt=$((attempt + 1))
+              if [ "$attempt" -gt 1 ]; then
+                case "$attempt" in
+                  2) sleep_for=${CHART_PUSH_RETRY_DELAY_1:-15} ;;
+                  *) sleep_for=${CHART_PUSH_RETRY_DELAY_2:-30} ;;
+                esac
+                echo "waiting ${sleep_for}s before attempt ${attempt}/${max_attempts}"
+                sleep "$sleep_for"
+                if helm show chart "${dest}/${chart}" --version "$ver" >/dev/null 2>&1; then
+                  echo "${chart} ${ver} is in the registry after all; a failed push had landed, not pushing again"
+                  return 0
+                fi
+                echo "${chart} ${ver} is still not in the registry; pushing again"
+              fi
+              if err=$(helm push "$tgz" "$dest" 2>&1); then
+                printf '%s\n' "$err"
+                return 0
+              fi
+              printf 'helm push attempt %d/%d failed: %s\n' "$attempt" "$max_attempts" "$err" >&2
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                printf 'FAIL: could not push %s to %s after %d attempts; last error follows\n' \
+                  "$tgz" "$dest" "$attempt" >&2
+                printf '%s\n' "$err" >&2
+                return 1
+              fi
+            done
+          }
+          # END chart-push
+          push_chart "dist/byre-${chart_ver}.tgz" "oci://ghcr.io/xiyuera/charts" byre "${chart_ver}" || exit 1
           echo "pushed oci://ghcr.io/xiyuera/charts/byre:${chart_ver}"
           # Read it back. A push that returns 0 but left nothing pullable is the failure worth catching
           # here, not on a user's machine.

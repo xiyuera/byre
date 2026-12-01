@@ -116,6 +116,15 @@ jobs:
           [ "$(cat /tmp/ci_full 2>/dev/null || echo 1)" = "1" ] || { echo "docs-only; skipping tests"; exit 0; }
           go test -race ./...
 
+      - name: release workflow chart push retry
+        # The retry loop only runs on a `v*` tag, so nothing else in CI would notice it breaking. The
+        # test cuts the function out of release.yml and drives it with a stub helm: an artefact that
+        # errors but landed must not be re-pushed, three failures must exit non-zero with the
+        # registry's own error, and the attempt count must be a setting.
+        run: |
+          [ "$(cat /tmp/ci_full 2>/dev/null || echo 1)" = "1" ] || { echo "docs-only; skipping"; exit 0; }
+          bash scripts/test_chart_push_retry.sh
+
   lint:
     runs-on: ubuntu-latest
     steps:
