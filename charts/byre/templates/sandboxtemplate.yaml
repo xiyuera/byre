@@ -8,6 +8,11 @@ metadata:
     {{- include "byre.labels" . | nindent 4 }}
 spec:
   podTemplate:
+    metadata:
+      {{- with .Values.sandbox.template.podLabels }}
+      labels:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       securityContext:

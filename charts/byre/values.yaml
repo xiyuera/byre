@@ -164,6 +164,13 @@ sandbox:
     pullPolicy: IfNotPresent
   template:
     name: byre-sandbox
+    # -- Labels every sandbox pod carries. Keep this list identity-free: a constant
+    # `hermes.profile: default` reads as an answer while being wrong for every identity but one.
+    # The per-identity label reaches the pod through the claim's additionalPodMetadata, written by
+    # the gateway from `identities[].labels`; the sandbox controller's label-domain allowlist
+    # (ConfigMap agent-sandbox-config, key allowed-label-domains) must contain that key's domain.
+    podLabels:
+      app.kubernetes.io/part-of: byre-sandbox
   warmPool:
     enabled: true
     name: byre-sandbox
