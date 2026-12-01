@@ -82,4 +82,4 @@ Docker quickstart 没有集群可以放 CRD，所以它用 `lease.store: memory`
 
 有集群的话，`lease.store: crd`（出厂默认）把表放进 `ByreLease` 对象，能熬过重启，
 用 `kubectl get byl` 就能读。表为什么搬了家、代价是什么，见
-[ADR-0013](../adr/0013-lease-state-in-a-crd.md)。
+[ADR-0013](../adr/0013-lease-state-in-a-crd.done.md)。

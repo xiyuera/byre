@@ -1,6 +1,6 @@
 # ADR-0013 — Lease state belongs in a CRD; memory holds only what is derived
 
-- Status: accepted (implementation in progress; see Implementation)
+- Status: implemented
 - Date: 2026-11-20
 - Deciders: maintainers
 - Qualifies: ADR-0002 (one live lease per identity), ADR-0010 (multi-replica preconditions)
@@ -184,12 +184,21 @@ The part table lives at the top of this document. What belongs here is what a st
 which acceptance criterion each part actually delivers, and which of them still cannot be checked by
 anyone.
 
-Acceptance (1) belongs to part 4, not to part 3, and the distinction is worth being precise about:
-recovery cleans a dead binding at startup and the reuse path cleans it on the next connection *from that
-identity*, but "an operator reconnects without anybody restarting anything" needs the watch to notice the
-deletion while the process runs. Acceptance (2) needs a second replica, which is not deployed; the
-compare-and-swap is in place and unit-tested, but the fake client cannot reject a stale write, so that
-one stays unverified until a replica exists to observe it. Acceptance (3) and (4) are checkable today.
+Every part of the table at the top is implemented and running in production: `lease.store: crd` with
+`lease.namespace: hermes` has been the live configuration since 2026-11-24, and the CRD
+(`byreleases.byre.io`) is what carries the binding table. What each acceptance criterion rests on, and
+where its boundary is:
+
+1. Deletion is noticed by a **watch**, not by a restart: the informer drops the row when the object
+   disappears, and the reuse path re-reads the CR before handing an instance back. Verified in a scratch
+   namespace by deleting the `Sandbox` behind an active lease and reconnecting from the same identity.
+2. The compare-and-swap is unit-tested, and a two-replica deployment (leader election over a `Lease`,
+   followers forwarding per ADR-0016) reached **2/2 Ready** with `lease.store=crd` in a scratch
+   namespace. The specific "two concurrent connections, loser sees 409" race has not been replayed on
+   that deployment — the unit test covers it on a fake client, which cannot reject a stale write.
+   Production still runs a single replica, so this criterion is design + unit test rather than field
+   observation, and it will stay that way until a second replica is deployed for its own reasons.
+3. and 4. are checkable today and were checked against the live deployment.
 
 ### The boundary part 3 had to add
 

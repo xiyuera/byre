@@ -329,7 +329,7 @@ handshake but refuses every session is replaced instead of kept forever.
   unchanged. A store that cannot be written degrades to annotation recovery rather than failing startup,
   which is deliberate — the gateway is every profile's terminal, and a permissions mistake should not take
   it down. It does mean `lease store kind=crd` in the startup log is not proof the store works; the runbook
-  lists what is. See `docs/adr/0013-lease-state-in-a-crd.md` and `docs/handbook/operations.md`.
+  lists what is. See `docs/adr/0013-lease-state-in-a-crd.done.md` and `docs/handbook/operations.md`.
 - **A restart rebuilds the table instead of cold-starting.** Adoption consults the store first and only then
   what the instances say about themselves, so a row that disagrees with an annotation resolves in the
   store's favour. A row whose instance no longer exists is dropped; one held by an identity this process is
