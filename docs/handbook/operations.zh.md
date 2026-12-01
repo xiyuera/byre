@@ -14,6 +14,10 @@ description: "按运维手上的活排序：怎么部署、怎么轮换主机密
 make image-push IMAGE_REGISTRY=<registry>/<team>   # 构建、推送，并记录 dist/images.txt
 # 在 deploy/ 里填好镜像引用（见下），然后：
 kubectl -n byre-system create secret generic byre-pool-key --from-file=id_key=/path/to/key
+# 升级时把 CRD 单独作为一步先 apply。Helm 只在首次安装时装 crds/，之后 `helm upgrade` 不会更新它，
+# 所以新的 status 字段无法随镜像一起上去；而 schema 缺字段不会报错——API server 会把未声明的写入裁掉，
+# 控制器读回零值，恢复时便退到实例创建时间。0.8.3 的首次部署本来会因此误杀活跃租约。
+kubectl apply -f deploy/crd/byreleases.yaml
 kubectl apply -k deploy/
 kubectl -n byre-system set image deploy/byre byre="$(sed -n 's/^IMAGE_REF=//p' dist/images.txt)"
 make image-verify                                  # digest 与 registry 必须和运行中的 pod 一致
