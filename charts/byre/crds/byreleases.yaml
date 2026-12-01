@@ -89,6 +89,14 @@ spec:
                 # while something is wrong. Never parsed by code.
                 message:
                   type: string
+                # When a connection for this identity was last observed. The idle clock lives in the
+                # gateway's memory for the hot path, and this is its durable half: recovery uses it so
+                # a restart does not reset "idle since" to the restart time, which made every lease
+                # immortal on a gateway that redeployed more often than the ttl. Written at most once
+                # per few minutes per identity, never per connection.
+                lastSeen:
+                  type: string
+                  format: date-time
                 lastTransitionTime:
                   type: string
                   format: date-time

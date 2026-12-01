@@ -235,6 +235,26 @@ jobs:
       # `helm template` is the only thing between a broken helper function and a user's
       # `helm install`. Sources are ones this runner can reach; the arch branch keeps it working
       # on an arm64 runner too.
+      # The ByreLease CRD is tracked twice: the canonical deploy/crd/ and the chart copy
+      # (charts/byre/crds/, which `helm install` applies). (A third copy exists under site/, but that
+      # whole tree is a build artifact and gitignored, so it is not a source of truth.) Adding a
+      # status field to one and not the other is silent at build time and only shows up at runtime:
+      # the API server prunes fields the schema does not declare, so a controller that writes
+      # status.lastSeen into an older schema loses the write and reads back zero -- which is exactly
+      # how 0.8.3 would have reaped live leases on its first deploy. Byte equality is the only
+      # assertion that cannot drift.
+      - name: CRD copies are byte-identical
+        run: |
+          set -eu
+          canonical=deploy/crd/byreleases.yaml
+          for copy in charts/byre/crds/byreleases.yaml; do
+            if ! cmp -s "$canonical" "$copy"; then
+              echo "::error file=$copy::$copy differs from $canonical" >&2
+              diff -u "$canonical" "$copy" | head -40 >&2
+              exit 1
+            fi
+            echo "ok $copy"
+          done
       - name: Install helm and kustomize
         run: |
           set -eu
