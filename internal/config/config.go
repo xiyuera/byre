@@ -291,6 +291,35 @@ type Provider struct {
 	// backend out of the warm pool, because a pooled pod exists before anyone knows which identity
 	// will claim it.
 	Volumes *Volumes `yaml:"volumes"`
+
+	// AllowedLabelDomains mirrors the sandbox controller's allowed-label-domains setting, which it
+	// reads once at startup (key of the same name in its ConfigMap; default sandbox.users.io).
+	//
+	// It is duplicated here for one reason: with provision: claims, identities[].labels travel to the
+	// pod through SandboxClaim.spec.additionalPodMetadata, and the controller rejects the whole claim
+	// when a label key has no domain prefix or its domain is not on that list (Ready=False,
+	// reason=InvalidMetadata). byre cannot read the controller's ConfigMap, so it validates against
+	// the same default and refuses to start on a key that would take every new sandbox down. Empty
+	// means the controller's default.
+	AllowedLabelDomains []string `yaml:"allowed_label_domains"`
+}
+
+// LabelDomainDefault is the sandbox controller's fallback allowlist when agent-sandbox-config does
+// not set allowed-label-domains. It is the value byre validates against unless a backend overrides it.
+const LabelDomainDefault = "sandbox.users.io"
+
+// labelDomains is the allowlist to validate claim-delivered labels against.
+func (p Provider) labelDomains() []string {
+	out := make([]string, 0, len(p.AllowedLabelDomains))
+	for _, d := range p.AllowedLabelDomains {
+		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
+			out = append(out, d)
+		}
+	}
+	if len(out) == 0 {
+		return []string{LabelDomainDefault}
+	}
+	return out
 }
 
 // InstanceResources is the compute an instance pod requests and is limited to. Strings, not Kubernetes
@@ -366,10 +395,18 @@ type Identity struct {
 	Name string `yaml:"name"`
 	// Labels are written on every object this identity leases, next to the binding annotation. They
 	// exist so a cluster can say who holds an instance without decoding a fingerprint: an operator puts
-	// the label their tooling already filters on (`hermes.profile: eng`), and a SandboxTemplate that
-	// propagates labels carries it onto the pod. Empty means "annotation only", which is the old
-	// behaviour.
+	// the label their tooling already filters on, and a SandboxTemplate that propagates labels carries
+	// it onto the pod. Empty means "annotation only", which is the old behaviour.
+	//
+	// With provision: claims the key must carry a domain the sandbox controller accepts (default
+	// sandbox.users.io) — a bare key like hermes.profile rejects the whole claim. Use
+	// sandbox.users.io/profile and select on that.
 	Labels map[string]string `yaml:"labels"`
+	// Annotations are delivered to the pod the same way, through the claim's additionalPodMetadata.
+	// They exist for the keys a label cannot hold — an annotation may be unqualified and is only
+	// checked against upstream's restricted-domain blocklist — so an operator can keep the exact key
+	// their runbooks already grep for. They are not selectable; put anything you query in Labels.
+	Annotations map[string]string `yaml:"annotations"`
 
 	Backend string   `yaml:"backend"`
 	Aliases []string `yaml:"aliases"` // log labels only, never used for routing
@@ -600,9 +637,31 @@ func (c *Config) Validate() error {
 				"named after it, so without a name a key rotation silently means a different home",
 				where, fp, id.Backend)
 		}
+		// A claim is created for one identity, so these labels and annotations can be written before
+		// the controller builds the pod. That path has rules the plain object path does not: the
+		// controller validates additionalPodMetadata before it does anything else and rejects the
+		// whole claim on a bad key, so an unqualified label takes every new sandbox down, not just
+		// that label. Check it here, where -check-config can see it.
+		claimsPod := false
+		domains := []string{LabelDomainDefault}
+		if b, ok := backendByName[id.Backend]; ok && b.Provision == ProvisionClaims {
+			claimsPod = true
+			domains = b.Provider.labelDomains()
+		}
 		for _, key := range sortedKeys(id.Labels) {
-			if err := validateIdentityLabel(key, id.Labels[key]); err != nil {
+			var err error
+			if claimsPod {
+				err = validateClaimPodLabel(key, id.Labels[key], domains)
+			} else {
+				err = validateIdentityLabel(key, id.Labels[key])
+			}
+			if err != nil {
 				fail("%s (%s): labels: %v", where, fp, err)
+			}
+		}
+		for _, key := range sortedKeys(id.Annotations) {
+			if err := validatePodAnnotation(key); err != nil {
+				fail("%s (%s): annotations: %v", where, fp, err)
 			}
 		}
 	}
@@ -718,6 +777,64 @@ func validateIdentityLabel(key, value string) error {
 		}
 		if (r == '-' || r == '_' || r == '.') && (i == 0 || i == len(value)-1) {
 			return fmt.Errorf("%s: value %q must start and end alphanumeric", key, value)
+		}
+	}
+	return nil
+}
+
+// validateClaimPodLabel checks a label that reaches the pod through
+// SandboxClaim.spec.additionalPodMetadata. That path is stricter than an ordinary object label, and the
+// controller enforces it before it does anything else:
+//
+//	label "hermes.profile" must have a domain prefix (e.g. 'sandbox.users.io/my-label')
+//	label domain "app.kubernetes.io" is not in the allowlist
+//
+// Either error rejects the whole claim with Ready=False, reason=InvalidMetadata, so the identity gets
+// no sandbox at all. Validating here turns that outage into a failed -check-config at rollout time.
+func validateClaimPodLabel(key, value string, domains []string) error {
+	if err := validateIdentityLabel(key, value); err != nil {
+		return err
+	}
+	domain, _, hasDomain := strings.Cut(key, "/")
+	if !hasDomain {
+		return fmt.Errorf("%q has no domain prefix: the sandbox controller rejects the whole claim "+
+			"(Ready=False, reason=InvalidMetadata) and the identity gets no pod; use a key under %s, "+
+			"for example %s/profile", key, LabelDomainDefault, LabelDomainDefault)
+	}
+	domain = strings.ToLower(domain)
+	for _, d := range domains {
+		if domain == d || strings.HasSuffix(domain, "."+d) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%q: label domain %q is not in the sandbox controller's allowlist (%s), and it "+
+		"rejects the whole claim rather than that one label; add the domain to agent-sandbox-config and "+
+		"to provider.allowed_label_domains, or use a key under %s", key, domain,
+		strings.Join(domains, ","), LabelDomainDefault)
+}
+
+// validatePodAnnotation checks a key destined for the pod's annotations. Annotations are not subject
+// to the label-domain allowlist — upstream blocks only three system domains — which is exactly why an
+// unqualified key like hermes.profile is legal here and illegal as a label.
+func validatePodAnnotation(key string) error {
+	if key == "" {
+		return errors.New("empty key")
+	}
+	if strings.HasPrefix(key, "byre.io/") {
+		return fmt.Errorf("%q is reserved: byre writes it", key)
+	}
+	if err := checkLabelName(key); err != nil {
+		return err
+	}
+	domain, _, hasDomain := strings.Cut(key, "/")
+	if !hasDomain {
+		return nil
+	}
+	domain = strings.ToLower(domain)
+	for _, restricted := range []string{"kubernetes.io", "k8s.io", "agents.x-k8s.io"} {
+		if domain == restricted || strings.HasSuffix(domain, "."+restricted) {
+			return fmt.Errorf("%q is in the restricted domain %q: the sandbox controller rejects the "+
+				"whole claim (Ready=False, reason=InvalidMetadata)", key, domain)
 		}
 	}
 	return nil

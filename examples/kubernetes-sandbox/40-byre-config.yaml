@@ -40,3 +40,11 @@ identities:
   # Replace with your own key's fingerprint (`ssh-keygen -lf ~/.ssh/id_ed25519.pub`).
   - fingerprint: "SHA256:REPLACE_ME"
     backend: sandbox
+    # How `kubectl get pods` can say whose pod this is. The label needs a domain the sandbox
+    # controller allows (default sandbox.users.io); a bare `hermes.profile` label is rejected there
+    # with Ready=False, reason=InvalidMetadata and takes the whole claim with it. The annotation may
+    # keep the unqualified key, which is what a runbook can grep without escaping a slash.
+    labels:
+      sandbox.users.io/profile: eng
+    annotations:
+      hermes.profile: eng

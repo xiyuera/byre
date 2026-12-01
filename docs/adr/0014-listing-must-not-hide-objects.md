@@ -88,6 +88,10 @@ hard-coding the constant (`hermes.profile: default`) and either propagate the cl
 key altogether — `docs/identity-on-the-pod.md` has both variants and the commands to check which one the
 installed controller supports.
 
+> Amended by ADR-0018: on the claims path the key must carry a domain the sandbox controller allows
+> (`sandbox.users.io/profile`); the bare `hermes.profile` above stays legal as a label only for
+> `provision: workloads`, and as an annotation on both paths.
+
 ## Alternatives considered
 
 - **Filter the list harder** (require both labels and a sandbox reference) — rejected: the failure mode

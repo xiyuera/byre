@@ -164,11 +164,15 @@ sandbox:
     pullPolicy: IfNotPresent
   template:
     name: byre-sandbox
-    # -- Labels every sandbox pod carries. Keep this list identity-free: a constant
-    # `hermes.profile: default` reads as an answer while being wrong for every identity but one.
-    # The per-identity label reaches the pod through the claim's additionalPodMetadata, written by
-    # the gateway from `identities[].labels`; the sandbox controller's label-domain allowlist
-    # (ConfigMap agent-sandbox-config, key allowed-label-domains) must contain that key's domain.
+    # -- Labels every sandbox pod carries. Keep this list identity-free: a constant identity label
+    # (`hermes.profile: default`) reads as an answer while being wrong for every identity but one.
+    # The per-identity value travels on the claim's additionalPodMetadata, written by the gateway from
+    # `identities[].labels` / `identities[].annotations`. On that path a LABEL key must sit under a
+    # domain the controller allows (default: sandbox.users.io) -- a bare `hermes.profile` label makes
+    # the controller reject the whole claim (Ready=False, reason=InvalidMetadata); an ANNOTATION with
+    # the same bare key is accepted. Use `sandbox.users.io/profile` plus the annotation. The
+    # allowlist is the controller's ConfigMap key `allowed-label-domains`; byre checks the same default
+    # at startup and refuses a config that would break every new claim.
     podLabels:
       app.kubernetes.io/part-of: byre-sandbox
   warmPool:
