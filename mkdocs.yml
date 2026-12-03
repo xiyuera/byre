@@ -196,7 +196,12 @@ nav:
   - Limits: limits.md
   - Reference:
       - Documentation index: documentation-index.md
-      - Decision records: adr/index.md
-      - Integrations: integrations/README.md
       - Roadmap: roadmap.md
+  # A directory landing page must not sit inside a nav group. With `navigation.indexes` enabled,
+  # an index.md (or a README.md, which mkdocs also builds as index.html) inside a group is promoted
+  # to that group's landing page: the group title absorbs the link and the entry's own label is
+  # dropped. Verified on the built HTML: `Reference` linked to `adr/` and the string
+  # "Decision records" appeared zero times on the home page -- the ADRs were reachable only by URL.
+  - Decision records: adr/index.md
+  - Integrations: integrations/README.md
   - Contributing: contributing.md

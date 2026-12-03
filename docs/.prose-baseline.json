@@ -1,4 +1,204 @@
 {
+  "docs/adr/0001-identity-is-the-public-key.zh.md": {
+    "han": 252,
+    "bold": 0.0,
+    "dash": 3.97,
+    "avg_sentence": 42.0,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0002-lease-per-identity.zh.md": {
+    "han": 217,
+    "bold": 4.61,
+    "dash": 0.0,
+    "avg_sentence": 27.1,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0003-declarative-backends.zh.md": {
+    "han": 320,
+    "bold": 0.0,
+    "dash": 12.5,
+    "avg_sentence": 26.7,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0004-name-selection.zh.md": {
+    "han": 595,
+    "bold": 10.08,
+    "dash": 10.08,
+    "avg_sentence": 21.2,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 21,
+    "swallowed": []
+  },
+  "docs/adr/0005-readiness-is-dialable.zh.md": {
+    "han": 529,
+    "bold": 5.67,
+    "dash": 3.78,
+    "avg_sentence": 31.1,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 42,
+    "swallowed": []
+  },
+  "docs/adr/0006-host-key-ownership.zh.md": {
+    "han": 282,
+    "bold": 3.55,
+    "dash": 7.09,
+    "avg_sentence": 23.5,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0007-provisioning-is-a-vocabulary.zh.md": {
+    "han": 264,
+    "bold": 0.0,
+    "dash": 7.58,
+    "avg_sentence": 24.0,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 6,
+    "swallowed": []
+  },
+  "docs/adr/0008-lease-liveness.zh.md": {
+    "han": 812,
+    "bold": 3.69,
+    "dash": 2.46,
+    "avg_sentence": 23.9,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 29,
+    "swallowed": []
+  },
+  "docs/adr/0009-command-backend-list-semantics.zh.md": {
+    "han": 710,
+    "bold": 7.04,
+    "dash": 7.04,
+    "avg_sentence": 23.7,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0010-multi-replica-preconditions.zh.md": {
+    "han": 539,
+    "bold": 0.0,
+    "dash": 7.42,
+    "avg_sentence": 28.4,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 27,
+    "swallowed": []
+  },
+  "docs/adr/0011-gateway-readiness.zh.md": {
+    "han": 257,
+    "bold": 0.0,
+    "dash": 3.89,
+    "avg_sentence": 28.6,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0012-lock-granularity-and-phases.zh.md": {
+    "han": 309,
+    "bold": 9.71,
+    "dash": 3.24,
+    "avg_sentence": 23.5,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0013-lease-state-in-a-crd.done.zh.md": {
+    "han": 1874,
+    "bold": 7.47,
+    "dash": 4.8,
+    "avg_sentence": 27.2,
+    "long_sentences": 1,
+    "description": 0,
+    "long_heading": 18,
+    "swallowed": []
+  },
+  "docs/adr/0014-listing-must-not-hide-objects.zh.md": {
+    "han": 745,
+    "bold": 4.03,
+    "dash": 8.05,
+    "avg_sentence": 24.8,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0015-a-claim-is-a-stable-handle.zh.md": {
+    "han": 658,
+    "bold": 6.08,
+    "dash": 7.6,
+    "avg_sentence": 21.2,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 8,
+    "swallowed": []
+  },
+  "docs/adr/0016-leader-election-and-follower-forwarding.zh.md": {
+    "han": 940,
+    "bold": 1.06,
+    "dash": 7.45,
+    "avg_sentence": 26.1,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 39,
+    "swallowed": []
+  },
+  "docs/adr/0017-the-idle-clock-is-durable.zh.md": {
+    "han": 636,
+    "bold": 6.29,
+    "dash": 6.29,
+    "avg_sentence": 20.5,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 7,
+    "swallowed": []
+  },
+  "docs/adr/0018-an-identity-label-on-the-pod-must-be-namespaced.zh.md": {
+    "han": 460,
+    "bold": 10.87,
+    "dash": 8.7,
+    "avg_sentence": 22.9,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 7,
+    "swallowed": []
+  },
+  "docs/code-of-conduct.zh.md": {
+    "han": 1028,
+    "bold": 10.7,
+    "dash": 0.97,
+    "avg_sentence": 18.9,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 7,
+    "swallowed": []
+  },
+  "docs/contributing.zh.md": {
+    "han": 3711,
+    "bold": 3.5,
+    "dash": 10.24,
+    "avg_sentence": 14.8,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 31,
+    "swallowed": []
+  },
   "docs/documentation-index.zh.md": {
     "han": 158,
     "bold": 0.0,
@@ -6,7 +206,8 @@
     "avg_sentence": 17.6,
     "long_sentences": 0,
     "description": 0,
-    "long_heading": 4
+    "long_heading": 4,
+    "swallowed": []
   },
   "docs/examples/docker-sandbox.zh.md": {
     "han": 292,
@@ -15,16 +216,18 @@
     "avg_sentence": 16.1,
     "long_sentences": 0,
     "description": 63,
-    "long_heading": 14
+    "long_heading": 14,
+    "swallowed": []
   },
   "docs/examples/helm-chart.zh.md": {
-    "han": 653,
-    "bold": 4.59,
-    "dash": 9.19,
-    "avg_sentence": 13.3,
+    "han": 721,
+    "bold": 4.16,
+    "dash": 8.32,
+    "avg_sentence": 13.9,
     "long_sentences": 0,
     "description": 74,
-    "long_heading": 16
+    "long_heading": 16,
+    "swallowed": []
   },
   "docs/examples/index.zh.md": {
     "han": 176,
@@ -33,7 +236,8 @@
     "avg_sentence": 17.6,
     "long_sentences": 0,
     "description": 64,
-    "long_heading": 0
+    "long_heading": 0,
+    "swallowed": []
   },
   "docs/examples/kubernetes-sandbox.zh.md": {
     "han": 512,
@@ -42,7 +246,8 @@
     "avg_sentence": 12.6,
     "long_sentences": 0,
     "description": 74,
-    "long_heading": 15
+    "long_heading": 15,
+    "swallowed": []
   },
   "docs/examples/local-quickstart.zh.md": {
     "han": 287,
@@ -51,7 +256,8 @@
     "avg_sentence": 19.1,
     "long_sentences": 0,
     "description": 85,
-    "long_heading": 0
+    "long_heading": 0,
+    "swallowed": []
   },
   "docs/examples/pod-image.zh.md": {
     "han": 157,
@@ -60,7 +266,8 @@
     "avg_sentence": 14.3,
     "long_sentences": 0,
     "description": 96,
-    "long_heading": 10
+    "long_heading": 10,
+    "swallowed": []
   },
   "docs/examples/quickstart.zh.md": {
     "han": 506,
@@ -69,7 +276,8 @@
     "avg_sentence": 13.9,
     "long_sentences": 0,
     "description": 69,
-    "long_heading": 5
+    "long_heading": 5,
+    "swallowed": []
   },
   "docs/examples/static-endpoints.zh.md": {
     "han": 239,
@@ -78,7 +286,18 @@
     "avg_sentence": 18.4,
     "long_sentences": 0,
     "description": 62,
-    "long_heading": 6
+    "long_heading": 6,
+    "swallowed": []
+  },
+  "docs/getting-started/backends.zh.md": {
+    "han": 421,
+    "bold": 11.88,
+    "dash": 11.88,
+    "avg_sentence": 20.0,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 6,
+    "swallowed": []
   },
   "docs/getting-started/kubernetes.zh.md": {
     "han": 343,
@@ -87,7 +306,8 @@
     "avg_sentence": 18.1,
     "long_sentences": 0,
     "description": 80,
-    "long_heading": 28
+    "long_heading": 28,
+    "swallowed": []
   },
   "docs/getting-started/quickstart.zh.md": {
     "han": 354,
@@ -96,7 +316,8 @@
     "avg_sentence": 19.4,
     "long_sentences": 0,
     "description": 77,
-    "long_heading": 37
+    "long_heading": 37,
+    "swallowed": []
   },
   "docs/handbook/architecture.zh.md": {
     "han": 953,
@@ -105,7 +326,8 @@
     "avg_sentence": 24.4,
     "long_sentences": 0,
     "description": 76,
-    "long_heading": 30
+    "long_heading": 22,
+    "swallowed": []
   },
   "docs/handbook/backends.zh.md": {
     "han": 1449,
@@ -114,7 +336,8 @@
     "avg_sentence": 13.1,
     "long_sentences": 0,
     "description": 74,
-    "long_heading": 16
+    "long_heading": 16,
+    "swallowed": []
   },
   "docs/handbook/operations.zh.md": {
     "han": 4294,
@@ -123,7 +346,8 @@
     "avg_sentence": 14.5,
     "long_sentences": 0,
     "description": 55,
-    "long_heading": 19
+    "long_heading": 19,
+    "swallowed": []
   },
   "docs/handbook/troubleshooting.zh.md": {
     "han": 730,
@@ -132,7 +356,18 @@
     "avg_sentence": 13.5,
     "long_sentences": 0,
     "description": 49,
-    "long_heading": 31
+    "long_heading": 27,
+    "swallowed": []
+  },
+  "docs/identity-on-the-pod.zh.md": {
+    "han": 702,
+    "bold": 5.7,
+    "dash": 4.27,
+    "avg_sentence": 21.9,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 27,
+    "swallowed": []
   },
   "docs/index.zh.md": {
     "han": 346,
@@ -141,7 +376,28 @@
     "avg_sentence": 19.9,
     "long_sentences": 0,
     "description": 80,
-    "long_heading": 12
+    "long_heading": 12,
+    "swallowed": []
+  },
+  "docs/integrations/agent-runtime.zh.md": {
+    "han": 332,
+    "bold": 3.01,
+    "dash": 3.01,
+    "avg_sentence": 27.7,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 20,
+    "swallowed": []
+  },
+  "docs/lease-instance-identity.zh.md": {
+    "han": 467,
+    "bold": 2.14,
+    "dash": 2.14,
+    "avg_sentence": 27.3,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 2,
+    "swallowed": []
   },
   "docs/limits.zh.md": {
     "han": 721,
@@ -150,7 +406,18 @@
     "avg_sentence": 24.0,
     "long_sentences": 0,
     "description": 61,
-    "long_heading": 31
+    "long_heading": 22,
+    "swallowed": []
+  },
+  "docs/roadmap.zh.md": {
+    "han": 1982,
+    "bold": 4.54,
+    "dash": 11.1,
+    "avg_sentence": 19.8,
+    "long_sentences": 0,
+    "description": 0,
+    "long_heading": 36,
+    "swallowed": []
   },
   "docs/why-not-a-jump-host.zh.md": {
     "han": 619,
@@ -159,6 +426,7 @@
     "avg_sentence": 25.8,
     "long_sentences": 0,
     "description": 85,
-    "long_heading": 22
+    "long_heading": 16,
+    "swallowed": []
   }
 }

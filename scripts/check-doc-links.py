@@ -35,18 +35,28 @@ HTML_ANCHOR = re.compile(r"""<a\s[^>]*(?:id|name)\s*=\s*["']([^"']+)["']""", re.
 
 
 def slug(text: str) -> str:
-    """python-markdown's toc slug: strip markup, lowercase, drop punctuation, spaces -> '-'.
+    """python-markdown's toc slug, with the defaults this site actually runs.
 
-    CJK survives (it is not punctuation), which matters here because the site ships a
-    Chinese edition. Whitespace runs collapse to one hyphen; leading/trailing hyphens go.
+    The default is `slugify(value, separator, unicode=False)`, and `unicode=False` means the value is
+    NFKD-normalised and then **encoded to ASCII with errors ignored** -- every non-ASCII character is
+    dropped before any punctuation rule runs. That matters here because the site ships a Chinese
+    edition: `## gateway 的 host key 变了` becomes `gateway-host-key`, not `gateway-的-host-key-变了`,
+    and a heading that is entirely Chinese collapses to the empty string, which `unique()` then names
+    `_1`, `_2`, ... by position.
+
+    Getting this wrong is not a cosmetic difference: the check accused a correct `{#gateway-host-key}`
+    link of pointing at nothing, while the built page carried exactly that id.
     """
     text = re.sub(r"`([^`]*)`", r"\1", text)          # inline code -> its text
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)  # links -> their text
     text = re.sub(r"[*_]{1,3}([^*_]+)[*_]{1,3}", r"\1", text)
-    text = unicodedata.normalize("NFKC", text).lower()
-    text = re.sub(r"[^\w\s\u4e00-\u9fff-]", "", text)
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    text = text.lower()
+    text = re.sub(r"[^\w\s-]", "", text)
     text = re.sub(r"\s+", "-", text.strip())
-    return text.strip("-")
+    # No `.strip("-")`: python-markdown keeps a leading hyphen, which is why the heading
+    # ``## `-check-config` 的行为`` anchors at `-check-config` and not at `check-config`.
+    return text
 
 
 def anchors_of(text: str) -> set[str]:
@@ -68,10 +78,15 @@ def anchors_of(text: str) -> set[str]:
                 out.add(explicit.group(1))
                 continue
             base = slug(raw)
-            # python-markdown de-duplicates repeated headings with _1, _2, ...
-            n = seen.get(base, 0)
-            seen[base] = n + 1
-            out.add(base if n == 0 else f"{base}_{n}")
+            # python-markdown's `unique()`: an empty or already-seen id gets `_1`, `_2`, ... appended
+            # until it is free. An all-Chinese heading slugs to the empty string, so it lands on `_1`,
+            # `_2` by position -- which is why a link to a Chinese heading is not stable and the pages
+            # that need one pin an explicit `{#id}` instead.
+            candidate, k = base, 0
+            while not candidate or candidate in out:
+                k += 1
+                candidate = f"{base}_{k}" if base else f"_{k}"
+            out.add(candidate)
         for m2 in HTML_ANCHOR.finditer(line):
             out.add(m2.group(1))
     return out
