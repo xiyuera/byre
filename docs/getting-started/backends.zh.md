@@ -26,7 +26,7 @@ flowchart LR
 | `claims` | 针对 `SandboxTemplate` + `SandboxWarmPool` 的一条 claim | 是（identity 写在 claim 上） | 是 | **是** |
 | `command` | 你的程序返回什么就是什么 | 取决于你 `list` 的输出 | 否 | 否 |
 
-**已经有机器的话，就从 `endpoints` 开始。** 这是通向一个能用的网关最短的路，也不需要集群。代价是重启会忘掉哪个 identity 占着哪台主机，于是重连的客户端可能落到别处——而这恰恰是这个项目存在的理由。实验室里无所谓，对做多步工作的 agent 就是错的。
+**已经有机器的话，就从 `endpoints` 开始。** 这是通向一个能用的网关最短的路，也不需要集群。代价是重启会忘掉哪个 identity 占着哪台主机，于是重连的客户端可能落到别处——而这恰恰是这个项目存在的唯一理由。实验室里无所谓，对做多步工作的 agent 就是错的。
 
 **`claims` 是这个项目为之而生的形态。** 它也是唯一有集群实跑记录的。热容量意味着第一条连接很快，而 identity 活在 claim 上，所以重启后的网关会重新接管存活的 lease，而不是发出新的 sandbox。端到端的配方见 [Kubernetes](kubernetes.md)。
 

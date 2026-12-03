@@ -22,7 +22,7 @@
 规则只是习惯，不是规则。
 
 ```
-<account>/<slug>  →  PR  →  four checks green  →  one approval  →  merge
+<account>/<slug>  →  PR  →  四项检查全绿  →  一次批准  →  合并
 ```
 
 ### 分支
