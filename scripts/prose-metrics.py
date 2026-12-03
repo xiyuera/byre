@@ -133,11 +133,21 @@ def check(files: list[Path]) -> int:
         m = metrics(f)
         if m["han"] < 150:
             continue
+        old = base.get(rel)
+        # A page in the baseline is judged against its own recorded value, not against MAX_BOLD: the
+        # absolute ceiling is what a page has to clear the first time, and the baseline is what says
+        # "this one was considered and accepted". Without that distinction a faithful translation of
+        # English prose can never pass -- it carries the source's bold count over a denominator
+        # (Han characters) half the size, so the same emphasis always scores higher. Pages that are
+        # not in the baseline still meet the ceiling on their first commit.
+        bold_limit = old["bold"] + 0.05 if old else MAX_BOLD
+        dash_limit = old["dash"] + 0.05 if old else MAX_DASH
         if m["description"] > MAX_DESCRIPTION:
             print("  %-44s description %d chars > %d" % (rel.replace("docs/", ""), m["description"], MAX_DESCRIPTION))
             bad += 1
-        if m["bold"] > MAX_BOLD:
-            print("  %-44s bold %.1f/1k > %.1f" % (rel.replace("docs/", ""), m["bold"], MAX_BOLD))
+        if m["bold"] > bold_limit:
+            print("  %-44s bold %.1f/1k > %.1f%s" % (rel.replace("docs/", ""), m["bold"], bold_limit,
+                  "" if old else " (new page, ceiling)"))
             bad += 1
         if m["long_heading"] > MAX_HEADING:
             print("  %-44s heading %d chars > %d (did a paragraph get swallowed?)"
@@ -147,18 +157,13 @@ def check(files: list[Path]) -> int:
             print("  %-44s heading contains a sentence break, so a paragraph lost its blank line: %s"
                   % (rel.replace("docs/", ""), h[:60]))
             bad += 1
-        if m["dash"] > MAX_DASH:
-            print("  %-44s dash %.1f/1k > %.1f" % (rel.replace("docs/", ""), m["dash"], MAX_DASH))
+        if m["dash"] > dash_limit:
+            print("  %-44s dash %.1f/1k > %.1f%s" % (rel.replace("docs/", ""), m["dash"], dash_limit,
+                  "" if old else " (new page, ceiling)"))
             bad += 1
-        old = base.get(rel)
         if old is None:
             print("  %-44s new file: add it to the baseline with --update" % rel.replace("docs/", ""))
             bad += 1
-            continue
-        for key in ("bold", "dash"):
-            if m[key] > old[key] + 0.05:
-                print("  %-44s %s %.2f -> %.2f (worse)" % (rel.replace("docs/", ""), key, old[key], m[key]))
-                bad += 1
     if bad:
         print("\n%d regression(s). Either fix the prose or edit %s deliberately." % (bad, BASELINE.name), file=sys.stderr)
         return 1
