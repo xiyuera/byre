@@ -34,6 +34,15 @@ type Instance struct {
 	// HostKeyPolicy is one of strict, accept-new, insecure.
 	HostKeyPolicy string
 
+	// ManagedHostKey says the caller owns this instance's lifecycle and recreates it with a fresh
+	// host key as a matter of course — a sandbox pod that restarts, or is replaced under the same
+	// name. Under accept-new that makes a changed key a *rebuild*, not an intrusion, so the stale
+	// known_hosts line is replaced instead of refused.
+	//
+	// It stays false for anything an operator provisioned by hand (a static host list, a command
+	// backend): there, a changed key is exactly the event known_hosts exists to catch.
+	ManagedHostKey bool
+
 	// Annotations are durable hints used to adopt instances after a restart.
 	Annotations map[string]string
 

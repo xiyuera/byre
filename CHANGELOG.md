@@ -7,6 +7,28 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
+## [Unreleased]
+
+### Fixed
+
+- **A restarted sandbox no longer locks its profile out of its terminal.** byre dials its sandboxes
+  with `ssh.host_key_policy: accept-new`, which is trust-on-first-use: an unknown host is recorded,
+  but a host that is *already known* and now presents a **different** key is refused, exactly like
+  `strict`. Sandbox pods restart — kubelet pressure, an OOM kill, a crash loop, a lease expiry that
+  replaces the pod under the same name — and every restart regenerates the host key. byre's
+  `known_hosts` still held the old one, so the next connection failed with
+  `knownhosts: key mismatch` and **stayed failed**: the profile lost `terminal`, `read_file`,
+  `write_file` and `browser_exec` until someone cleared `known_hosts` by hand (`designer` was down
+  for ~16 minutes on 2026-12-03 before that manual step).
+
+  The fix distinguishes ownership instead of weakening the check. `backend.Instance` gains
+  `ManagedHostKey`, which the Kubernetes backend sets for pods it created and nothing else sets. On
+  a managed instance a changed key means the pod was rebuilt, so the stale `known_hosts` lines are
+  dropped and the new key recorded (atomic temp-file + rename, read back afterwards). On any host an
+  operator provisioned by hand — a static host list, a command backend — a changed key is still a
+  hard failure, because that is the event `known_hosts` exists to catch. `strict` is untouched, and
+  `accept-new` keeps its old meaning for everything byre does not own.
+
 ## [0.8.6] - 2026-12-02
 
 ### Fixed

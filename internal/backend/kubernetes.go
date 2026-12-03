@@ -1205,7 +1205,9 @@ func (k *Kubernetes) instance(addr, id, uid string, annotations map[string]strin
 		User:          k.cfg.SSHUser,
 		PrivateKey:    k.cfg.SSHPrivateKey,
 		HostKeyPolicy: k.cfg.HostKeyPolicy,
-		Annotations:   annotations,
+		// A pod we created is one we recreate: its name outlives its host key.
+		ManagedHostKey: true,
+		Annotations:    annotations,
 	}
 }
 

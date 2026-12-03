@@ -510,7 +510,7 @@ func DialInstance(ctx context.Context, in backend.Instance) (*ssh.Client, error)
 	if err != nil {
 		return nil, fmt.Errorf("parse key %s: %w", in.PrivateKey, err)
 	}
-	cb, err := hostKeyCallback(in.HostKeyPolicy)
+	cb, err := hostKeyCallback(in.HostKeyPolicy, in.ManagedHostKey)
 	if err != nil {
 		return nil, err
 	}
