@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -16,9 +17,20 @@ import (
 //
 // policy:
 //   - strict:     the host must already be in known_hosts; unknown and changed keys both fail.
-//   - accept-new: trust on first use — an unknown host is appended, a *changed* key still fails.
+//   - accept-new: trust on first use — an unknown host is appended, a *changed* key still fails,
+//     unless managed is set (see below).
 //   - insecure:   accept anything. Only acceptable for throwaway instances.
-func hostKeyCallback(policy string) (ssh.HostKeyCallback, error) {
+//
+// managed says the caller owns the instance's lifecycle and recreates it with a fresh host key as
+// a matter of course — a sandbox pod that restarts, or is replaced under the same name. Under
+// accept-new that turns "the key changed" from an intrusion signal into a rebuild, so the stale
+// known_hosts line is replaced rather than refused. Without it, byre's own sandbox restarts are
+// indistinguishable from a man-in-the-middle, and every restart locks every profile out of its
+// terminal until someone clears known_hosts by hand.
+//
+// Callers that did not create the target must leave managed false: for a host an operator
+// provisioned by hand, a changed key is exactly the event known_hosts exists to catch.
+func hostKeyCallback(policy string, managed bool) (ssh.HostKeyCallback, error) {
 	switch policy {
 	case "insecure":
 		return ssh.InsecureIgnoreHostKey(), nil
@@ -37,7 +49,7 @@ func hostKeyCallback(policy string) (ssh.HostKeyCallback, error) {
 		if err != nil {
 			return nil, err
 		}
-		return trustOnFirstUse(path)
+		return trustOnFirstUse(path, managed)
 	default:
 		return nil, fmt.Errorf("unknown host key policy %q", policy)
 	}
@@ -51,7 +63,7 @@ func knownHostsPath() (string, error) {
 	return filepath.Join(home, ".ssh", "known_hosts"), nil
 }
 
-func trustOnFirstUse(path string) (ssh.HostKeyCallback, error) {
+func trustOnFirstUse(path string, managed bool) (ssh.HostKeyCallback, error) {
 	base, baseErr := knownhosts.New(path)
 	if baseErr != nil && !errors.Is(baseErr, os.ErrNotExist) {
 		// A malformed known_hosts must not silently degrade into "trust everything".
@@ -66,12 +78,104 @@ func trustOnFirstUse(path string) (ssh.HostKeyCallback, error) {
 			}
 			var keyErr *knownhosts.KeyError
 			if !errors.As(err, &keyErr) || len(keyErr.Want) > 0 {
-				// Known host, different key: refuse, exactly like strict mode.
-				return err
+				if !managed {
+					// Known host, different key: refuse, exactly like strict mode.
+					return err
+				}
+				// The key changed on an instance we created, which means it was rebuilt (the pod
+				// restarted, or was replaced under the same name). Accept the new key — but only
+				// if the stale lines were actually replaced, because a known_hosts edit that half
+				// succeeded refuses every later connection with a much less obvious error.
+				if rmErr := replaceKnownHost(path, hostname, key); rmErr != nil {
+					return fmt.Errorf("%w (replacing the stale known_hosts line also failed: %v)", err, rmErr)
+				}
+				return nil
 			}
 		}
 		return appendKnownHost(path, hostname, key)
 	}, nil
+}
+
+// replaceKnownHost drops every known_hosts line naming hostname and writes the key now presented.
+//
+// This is the one place where a changed key is accepted, and it exists for one reason: byre
+// creates its own sandbox pods, their names outlive their host keys, and accept-new's "a changed
+// key is fatal" rule turns every pod restart into a profile-wide outage that no amount of
+// reconnecting repairs. It is deliberately not applied to hosts the operator provisioned.
+//
+// The rewrite is atomic (temp file + rename) and read back, because a known_hosts that lost a line
+// does not degrade to "trust anything" — it refuses every later connection (see trustOnFirstUse).
+func replaceKnownHost(path, hostname string, key ssh.PublicKey) error {
+	line := knownhosts.Line([]string{hostname}, key) + "\n"
+	normalized := knownhosts.Normalize(hostname)
+
+	existing, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read known_hosts %s: %w", path, err)
+	}
+
+	var kept []string
+	for _, l := range strings.Split(string(existing), "\n") {
+		trimmed := strings.TrimSpace(l)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		fields := strings.Fields(trimmed)
+		if len(fields) == 0 {
+			continue
+		}
+		// The first field is a comma-separated host list; any match means this line is the stale one.
+		stale := false
+		for _, h := range strings.Split(fields[0], ",") {
+			if h == normalized || h == hostname {
+				stale = true
+				break
+			}
+		}
+		if !stale {
+			kept = append(kept, trimmed)
+		}
+	}
+	kept = append(kept, strings.TrimSuffix(line, "\n"))
+	out := strings.Join(kept, "\n") + "\n"
+
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", dir, err)
+	}
+	tmp, err := os.CreateTemp(dir, "known_hosts.*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp file beside %s: %w", path, err)
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("chmod %s: %w", tmpName, err)
+	}
+	if _, err := tmp.WriteString(out); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write %s: %w", tmpName, err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("flush %s: %w", tmpName, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", tmpName, err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("replace %s: %w", path, err)
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("verify %s: %w", path, err)
+	}
+	if !strings.Contains(string(got), strings.TrimSuffix(line, "\n")) {
+		return fmt.Errorf("known_hosts %s does not contain the key just written", path)
+	}
+	return nil
 }
 
 // appendKnownHost records a key for an unknown host and verifies the write landed.
