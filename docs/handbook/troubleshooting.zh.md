@@ -23,7 +23,7 @@ curl -s :8099/metrics | grep '^byre_'                  # 存在的全部计数�
 | `Connection to … closed by remote host`（rc 255） | gateway 认证了客户端，然后到不了 instance | 在日志里 grep `cannot reach instance` |
 | ssh 以 255 退出，没有任何消息 | instance 拒绝了 channel | 在日志里 grep `channel failed` |
 | 连上了，但上一条命令留下的文件不见了 | lease 过期了，或者 identity 变了 | `byre_leases_idle`，以及两条 `session open` 上的 `instance` 字段 |
-| `REMOTE HOST IDENTIFICATION HAS CHANGED` | gateway 的 host key 变了 | 见 [host key](#gateway-的-host-key-变了) |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | gateway 的 host key 变了 | 见 [host key](#gateway-host-key) |
 | 连接挂起 `ready_timeout` 之后关闭 | backend 造不出就绪的 instance | grep `pool refill failed` 和 `no instance for identity` |
 | `/healthz` 正常，但每个 session 都 403 | 缺跨 namespace 的授权 | `auth can-i patch … --as system:serviceaccount:…` |
 | `/readyz` 一直是 503 | gateway 无法 provision：pool 空了，最近一次填充也失败了 | grep `pool warm failed` 和 `byre_pool_fill_errors_total`；先修创建路径，再怀疑探针 |
@@ -135,7 +135,7 @@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!
 - **`host_key` 是空的。** gateway 每个进程生成一把 key，并记日志 `no host_key configured: using an ephemeral host key; clients cannot pin this gateway`。改配置，不要改客户端。
 - **`host_key` 指向的存储没活下来** —— 没有 PVC、挂载路径错了、重建的容器没有 volume。启动时出现 `generated a new host key and persisted it` 这一行，就是写了*新* key 的证据；在有持久存储的情况下重启，它不该出现。
 
-刻意的轮换见 [运维](operations.md#主机密钥)。
+刻意的轮换见 [运维](operations.md#host-key)。
 
 ## `-check-config` 的行为
 

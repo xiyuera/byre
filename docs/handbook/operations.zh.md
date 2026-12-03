@@ -184,7 +184,7 @@ Secret 更糟：该 volume 不是 `optional`（`deploy/deployment.yaml:77-80`）
 `docs/acceptance/2026-11-17-deploy.md` 验证。两个数字应当一致；在 manifest 统一到
 `10001` 之前，描述容器时以镜像声明的和使它能工作的 `fsGroup` 为准。
 
-### 主机密钥
+### 主机密钥 {#host-key}
 
 gateway **自己的** SSH 主机密钥存放在 `byre-hostkey` PVC 上（`host_key:
 /var/lib/byre/hostkey/id_ed25519`）。首次启动时文件不存在，gateway 会创建它，
