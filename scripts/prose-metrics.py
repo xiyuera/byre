@@ -40,7 +40,13 @@ MAX_DESCRIPTION = 100
 # A heading longer than this is either a sentence wearing a heading, or a heading that swallowed the
 # paragraph after it -- which is exactly what happened once when bold runs were rewritten as `###` without
 # a blank line. Density metrics cannot see it, because the long line is excluded from prose as a heading.
-MAX_HEADING = 40
+#
+# 50, not 40, because these pages are Chinese: 40 Han characters carry what 80+ Latin characters do, and
+# every English heading of that length would pass here only because this script reads `*.zh.md` alone. Yet
+# length is still only a proxy, so `SWALLOWED` below checks the actual symptom -- a sentence terminator
+# inside a heading, with text after it, is a paragraph that lost its blank line, whatever its length.
+MAX_HEADING = 50
+SWALLOWED = re.compile(r"。\s*\S")
 # Only h2-h4: the page title (h1) is allowed to be a description of the page, and it never appears in a
 # table of contents, so a long one costs the reader nothing.
 # Bold beyond this is emphasis inflation: at 8 the page has roughly one bold run every 125 characters.
@@ -75,9 +81,14 @@ def metrics(path: Path) -> dict:
 
     # Headings measured on the raw file minus code fences: a shell comment starts with `#`, and a line like
     # `# 256 SHA256:... you@laptop (ED25519)` is 77 characters of "heading" that no reader ever sees as one.
-    # An explicit `{#anchor}` comes off too -- it is a link target, not prose.
+    # An explicit `{#anchor}` comes off too -- it is a link target, not prose. So does inline code: a
+    # heading like "### If the controller predates `additionalPodMetadata`" is 17 visible characters plus
+    # one 24-character identifier, and counting the identifier as prose made a short heading look like a
+    # paragraph that had been swallowed. The metric exists to catch that accident, so it must measure
+    # what a reader reads.
     no_code = re.sub(r"```.*?```", "", raw, flags=re.S)
     headings = [re.sub(r"\{#.*?\}", "", h).strip() for h in re.findall(r"^#{2,4} (.+)$", no_code, re.M)]
+    visible = [re.sub(r"`[^`]*`", "x", h) for h in headings]
 
     return {
         "han": han,
@@ -86,7 +97,8 @@ def metrics(path: Path) -> dict:
         "avg_sentence": round(sum(lens) / len(lens), 1) if lens else 0.0,
         "long_sentences": sum(1 for n in lens if n > 80),
         "description": len(desc.group(1)) if desc else 0,
-        "long_heading": max((len(h) for h in headings), default=0),
+        "long_heading": max((len(h) for h in visible), default=0),
+        "swallowed": [h for h in headings if SWALLOWED.search(h)],
     }
 
 
@@ -130,6 +142,10 @@ def check(files: list[Path]) -> int:
         if m["long_heading"] > MAX_HEADING:
             print("  %-44s heading %d chars > %d (did a paragraph get swallowed?)"
                   % (rel.replace("docs/", ""), m["long_heading"], MAX_HEADING))
+            bad += 1
+        for h in m["swallowed"]:
+            print("  %-44s heading contains a sentence break, so a paragraph lost its blank line: %s"
+                  % (rel.replace("docs/", ""), h[:60]))
             bad += 1
         if m["dash"] > MAX_DASH:
             print("  %-44s dash %.1f/1k > %.1f" % (rel.replace("docs/", ""), m["dash"], MAX_DASH))
