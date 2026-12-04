@@ -235,6 +235,17 @@ jobs:
             fi
           fi
           ref="${REGISTRY}/${GITHUB_REPOSITORY,,}:${tag}"
+          # `latest` only for the highest tag. A patch released after a higher minor (0.8.8 after
+          # 0.9.0) is a legitimate release, and moving `latest` to it would silently downgrade every
+          # user who pulls without a version. The clone above is full, so the tag list is complete.
+          highest=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          image_tags=(-t "$ref")
+          if [ "$tag" = "$highest" ]; then
+            image_tags+=(-t "${ref%:*}:latest")
+            echo "$tag is the highest tag: also tagging latest"
+          else
+            echo "$tag is not the highest tag ($highest): tagging ${tag} only"
+          fi
           echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "${REGISTRY_USER:-x}" --password-stdin
           docker buildx create --use --name byre-builder >/dev/null 2>&1 || true
           # Assert the artifacts Dockerfile.release will COPY. Without this the failure surfaces as a buildx
@@ -260,7 +271,7 @@ jobs:
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.version=${tag}" \
             -f Dockerfile.release \
-            -t "$ref" --push .
+            "${image_tags[@]}" --push .
           digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')
           echo "image ${ref}@${digest}"
           printf 'IMAGE_REF=%s\nIMAGE_DIGEST=%s\n' "$ref" "$digest" >> dist/images.txt
