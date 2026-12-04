@@ -1,6 +1,6 @@
 # 什么文档发布，什么不发布
 
-站点 https://xiyuera.github.io/byre/ 由 `mkdocs.yml` 从 **`docs/` 一个目录**构建。`docs_dir: docs`
+站点 https://byre.xiyuera.site:8443/ 由 `mkdocs.yml` 从 **`docs/` 一个目录**构建。`docs_dir: docs`
 是这条边界的全部机制：**`docs/` 下的一切都会发布，`docs-internal/` 下的一切都不会。**
 
 这条边界不是靠人记得，是靠目录：一个文件放在哪，就等于它的可见性。所以下面每个重要判断都落成
