@@ -7,6 +7,36 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
 
+## [0.9.0] - 2026-12-03
+
+The first release that can be fetched. Everything before this one was tagged, released, and unusable
+from the two ecosystems that matter for a Go project.
+
+### Fixed
+
+- **The Go module path is `github.com/xiyuera/byre`.** `go.mod` declared the bare `module byre`, so every
+  consumer path stopped at the same place:
+
+  ```
+  $ go get github.com/xiyuera/byre@v0.8.6
+  go: github.com/xiyuera/byre@v0.8.6 requires github.com/xiyuera/byre@v0.8.6: parsing go.mod:
+  	module declares its path as: byre
+  	        but was required as: github.com/xiyuera/byre
+  ```
+
+  `pkg.go.dev` had never indexed the project, and no Go program could depend on it, while the tags and
+  the proxy's `.mod` cache sat there looking published. One line.
+
+  There is nothing to migrate: a path nobody could import has no importers. `go install
+  github.com/xiyuera/byre/cmd/byre@v0.9.0` is the check.
+
+### Added
+
+- **The image also carries `latest`**, but only when the tag being built is the highest one. A patch
+  released after a higher minor (0.8.8 after 0.9.0) is legitimate, and moving `latest` to it would
+  silently downgrade everyone who pulls without a version. `docker pull ghcr.io/xiyuera/byre` returned
+  404 before this, so the only way in was to already know a version number.
+
 ## [0.8.7] - 2026-12-03
 
 ### Fixed
