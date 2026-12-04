@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // The failure this test exists for, written down because it happened: a process sharing a namespace with

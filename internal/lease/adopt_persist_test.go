@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // TestAdoptPersistsEveryLeaseItTakesOver is the acceptance assertion for the second defect: adoption used

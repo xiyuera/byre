@@ -20,14 +20,14 @@ import (
 	"syscall"
 	"time"
 
-	"byre/internal/backend"
-	"byre/internal/config"
-	"byre/internal/leader"
-	"byre/internal/lease"
-	"byre/internal/lease/crd"
-	"byre/internal/metrics"
-	"byre/internal/sshfront"
-	"byre/internal/version"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/config"
+	"github.com/xiyuera/byre/internal/leader"
+	"github.com/xiyuera/byre/internal/lease"
+	"github.com/xiyuera/byre/internal/lease/crd"
+	"github.com/xiyuera/byre/internal/metrics"
+	"github.com/xiyuera/byre/internal/sshfront"
+	"github.com/xiyuera/byre/internal/version"
 
 	"k8s.io/client-go/dynamic"
 )

@@ -10,8 +10,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	ktesting "k8s.io/client-go/testing"
 
-	"byre/internal/backend"
-	"byre/internal/backend/backendtest"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend/backendtest"
 )
 
 // TestAcquireReplacesAnInstanceThatWasDeleted is the acceptance test for the incident: a lease exists, the

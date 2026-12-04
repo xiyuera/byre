@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // anonymous is an instance nobody holds: the shape a claim gets when its process died between Create and

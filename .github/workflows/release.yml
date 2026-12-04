@@ -81,9 +81,9 @@ jobs:
           # does nothing, which is how v0.4.0 shipped a binary and an image that both reported
           # "dev (none, unknown)". Keep these three paths in step with Makefile's LDFLAGS.
           ldflags="-s -w \
-            -X byre/internal/version.Version=${tag} \
-            -X byre/internal/version.Commit=${commit} \
-            -X byre/internal/version.BuildDate=${build_date}"
+            -X github.com/xiyuera/byre/internal/version.Version=${tag} \
+            -X github.com/xiyuera/byre/internal/version.Commit=${commit} \
+            -X github.com/xiyuera/byre/internal/version.BuildDate=${build_date}"
           mkdir -p dist
           native=$(go env GOARCH)
           for arch in amd64 arm64; do

@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"byre/internal/backend"
-	"byre/internal/lease"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/lease"
 )
 
 // ---------------------------------------------------------------- fake target instance

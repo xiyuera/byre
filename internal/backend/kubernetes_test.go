@@ -19,7 +19,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 
-	"byre/internal/metrics"
+	"github.com/xiyuera/byre/internal/metrics"
 )
 
 var claimGVR = schema.GroupVersionResource{Group: "example.io", Version: "v1", Resource: "sandboxclaims"}

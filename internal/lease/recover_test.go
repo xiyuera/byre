@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"byre/internal/backend"
-	"byre/internal/lease/crd"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/lease/crd"
 )
 
 // annotated is one instance as a backend lists it, carrying the identity annotation the previous process

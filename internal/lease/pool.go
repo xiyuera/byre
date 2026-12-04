@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"byre/internal/backend"
-	"byre/internal/metrics"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/metrics"
 )
 
 // Pooler is implemented by backends that can create an instance *before* an identity asks for it.

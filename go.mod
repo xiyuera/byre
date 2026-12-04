@@ -1,4 +1,4 @@
-module byre
+module github.com/xiyuera/byre
 
 go 1.23
 

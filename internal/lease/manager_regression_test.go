@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // unusableBackend creates an instance the driver cannot describe: an Acquire that succeeds and a

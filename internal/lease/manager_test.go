@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
-	"byre/internal/metrics"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/metrics"
 )
 
 type fakeBackend struct {

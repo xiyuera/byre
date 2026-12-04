@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // These tests exist because the repository had none: -race passed on a code path that no test ever

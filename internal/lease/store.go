@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"byre/internal/lease/crd"
+	"github.com/xiyuera/byre/internal/lease/crd"
 )
 
 // StoredBinding is the part of a lease that must survive a restart and be visible to a second

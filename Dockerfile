@@ -16,9 +16,9 @@ ARG COMMIT=none
 ARG BUILD_DATE=unknown
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
       -ldflags "-s -w \
-        -X byre/internal/version.Version=${VERSION} \
-        -X byre/internal/version.Commit=${COMMIT} \
-        -X byre/internal/version.BuildDate=${BUILD_DATE}" \
+        -X github.com/xiyuera/byre/internal/version.Version=${VERSION} \
+        -X github.com/xiyuera/byre/internal/version.Commit=${COMMIT} \
+        -X github.com/xiyuera/byre/internal/version.BuildDate=${BUILD_DATE}" \
       -o /out/byre ./cmd/byre
 
 FROM alpine:3.20
