@@ -22,7 +22,7 @@
   "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "bcb1d21a535d5934fb3b6520053d7760576150d403997b52864f9df9166b8c78"},
   "./docs/integrations/README.zh.md": {"source": "./docs/integrations/README.md", "digest": "4540ff1e33d3ab809c03d20e3da613850189b28c24c25ba87988d20f1ee8b18a"},
   "./docs/integrations/agent-runtime.zh.md": {"source": "./docs/integrations/agent-runtime.md", "digest": "c7e5853ee07f9fae95bbe8490ff70deecd2f716b30d8890cc2efd08f0eb56f26"},
-  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "bf67129166828d14ae68605090f63dc66ebadcae4242db3aa64150eec3d09669"},
+  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "f4a47829593dfd44ebf06f516beae7e13ec2fbec9e6c0ad768405714d9e64bf2"},
   "./docs/roadmap.zh.md": {"source": "./docs/roadmap.md", "digest": "6043c2ebaf4840047aced082244c877813dc5f90bd085d1e52241225b9d5cb1b"},
   "./docs/why-not-a-jump-host.zh.md": {"source": "./docs/why-not-a-jump-host.md", "digest": "1afced5c42bf59b58f273ec757de5e20ffa4d34a3d03df66fbefe481c4642b60"},
   "./examples/local-quickstart/README.zh-CN.md": {"source": "./examples/local-quickstart/README.md", "digest": "6b78ab360cab97d41742dfd926ae7a1f3461f49369645cc08185aba2fa21bd79"}
