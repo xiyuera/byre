@@ -35,7 +35,6 @@ provisioning shapes differ. This page is the map for everything past that point.
 
 | page | what it answers |
 |---|---|
-| [Decision records](adr/index.md) | each decision, with the conditions under which it would be reversed |
 | [Roadmap](roadmap.md) | what is deliberately absent from v1, in the order it would arrive |
 | [Limits](limits.md) | what is known to be wrong or absent, stated plainly |
 | [Integrations](integrations/README.md) | how a host runtime (agent platform, CI) talks to the gateway |

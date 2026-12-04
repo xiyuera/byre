@@ -10,7 +10,7 @@ description: "byre 刻意不做的事：单副本、没有自动化的端到端�
 
 一个进程持有 lease 表，所以第二个副本会让一个 identity 拿到两个 instance。多副本的设计写在[路线图](roadmap.md)里；两个都没实现。
 
-lease 表可以搬出进程——`lease.store: crd` 把它放在 etcd 里的一个 `ByreLease` 对象里，这正是「重启后接管存活 lease 而不是从干净状态开始」的原因。那是持久性，不是并发性：写者仍然只有一个。第二个副本必须满足的前置条件在 [ADR-0010](adr/0010-multi-replica-preconditions.md) 里。
+lease 表可以搬出进程——`lease.store: crd` 把它放在 etcd 里的一个 `ByreLease` 对象里，这正是「重启后接管存活 lease 而不是从干净状态开始」的原因。那是持久性，不是并发性：写者仍然只有一个。第二个副本必须满足的前置条件在 ADR-0010 里。
 
 ## `/healthz` 不代表「我能发出一个 instance」
 
@@ -27,6 +27,19 @@ lease 表可以搬出进程——`lease.store: crd` 把它放在 etcd 里的一�
 ## `endpoints` 扛不住重启
 
 那个 driver 把归属放在内存里，所以重启后的网关重新轮询，重连的客户端会落在下一台 endpoint 上。`claims` 和 `workloads` 扛得住，因为 identity 写在对象本身上。
+
+## 换了新实例，home 是空的——而客户端不一定知道
+
+lease 只在**被续期期间**保证是同一个实例。`ttl` 加 `grace` 过去而期间没有连接，实例就被回收；同一个
+identity 的下一次连接拿到的是**新**实例，home 目录是空的。在真实部署上实测过：一个自以为早已把文件推上去
+的客户端，发现 `~/.hermes` 少了 1104 个文件（含 kubeconfig）、`shell` 以 126 退出、sandbox 的名字在对话
+中途从 `sandbox-rckbl` 变成 `sgkkb` 再变成 `lnp8g`。
+
+byre 没法从自己这一侧解决：过期就是机制按设计工作，而「告诉客户端这是另一个实例」的 banner 或环境变量，
+只对**会去读它**的客户端有用。**修法在客户端**——每次连接都无条件重推，或者先核对一个实例令牌再信任远端。
+
+在那之前，诚实的说法是：**网关只在 lease 窗口内保证实例的连续性。** `ttl` 决定这个窗口多久被测一次。
+把它调到 `24h` 是拿容量换连续性的有意取舍，不是修复。
 
 ## `grace: 0s` 不代表「没有 grace」
 

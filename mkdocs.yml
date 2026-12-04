@@ -48,7 +48,11 @@ theme:
   features:
     - navigation.tracking
     - navigation.sections
-    - navigation.indexes
+    # NOT navigation.indexes. It promotes the only index.md (or README.md, which mkdocs also builds
+    # as index.html) inside a nav group to that group's landing page: the group title absorbs the
+    # link and the entry's own label is dropped. That is how "Decision records" disappeared from the
+    # site in December 2026, and any group holding a directory landing page hits it again. Without
+    # it, a group is a pure heading and its index page is an ordinary entry with a visible name.
     - navigation.top
     - navigation.footer
     - toc.follow
@@ -141,7 +145,6 @@ plugins:
             Limits: 限制
             Reference: 参考
             Documentation index: 文档索引
-            Decision records: 决策记录
             Integrations: 集成
             Roadmap: 路线图
             Contributing: 参与贡献
@@ -186,6 +189,7 @@ nav:
       - Troubleshooting: handbook/troubleshooting.md
   - Examples:
       - Overview: examples/index.md
+      - Five-second start: examples/quickstart.md
       - Static endpoints: examples/static-endpoints.md
       - Local quickstart: examples/local-quickstart.md
       - Any image that speaks SSH: examples/pod-image.md
@@ -196,12 +200,14 @@ nav:
   - Limits: limits.md
   - Reference:
       - Documentation index: documentation-index.md
+      - Reading an instance's identity: identity-on-the-pod.md
       - Roadmap: roadmap.md
-  # A directory landing page must not sit inside a nav group. With `navigation.indexes` enabled,
-  # an index.md (or a README.md, which mkdocs also builds as index.html) inside a group is promoted
-  # to that group's landing page: the group title absorbs the link and the entry's own label is
-  # dropped. Verified on the built HTML: `Reference` linked to `adr/` and the string
-  # "Decision records" appeared zero times on the home page -- the ADRs were reachable only by URL.
-  - Decision records: adr/index.md
-  - Integrations: integrations/README.md
+  # Decision records are not published here. An ADR is written for whoever changes that part of the
+  # code -- it records the conditions that would reverse a decision and what the decision cost -- and
+  # it carries defect history and internal component names. They live in `docs-internal/adr/`, which
+  # is outside `docs_dir` and therefore cannot be built into the site. See `docs-internal/publishing.md`.
+  - Integrations:
+      - Overview: integrations/README.md
+      - Agent runtime: integrations/agent-runtime.md
   - Contributing: contributing.md
+  - Code of conduct: code-of-conduct.md

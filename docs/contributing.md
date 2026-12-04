@@ -358,7 +358,7 @@ them. A clean CI does not mean lint is clean.
 
 ## Changing the lease semantics
 
-Anything touching `ttl`, `grace`, renewal or adoption needs an ADR (see `docs/adr/`) and a test that
+Anything touching `ttl`, `grace`, renewal or adoption needs an ADR (see `docs-internal/adr/`) and a test that
 fails on the previous behaviour. Two behaviours that must never regress:
 
 - a reconnect within `grace` returns the *same* instance;

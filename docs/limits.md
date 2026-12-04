@@ -14,7 +14,7 @@ multi-replica designs are written down in the [roadmap](roadmap.md); neither is 
 The lease table can be moved out of the process — `lease.store: crd` keeps it in a `ByreLease` object in
 etcd, which is what makes a restart re-adopt live leases instead of starting clean. That is durability, not
 concurrency: it is still one writer. The preconditions a second replica would have to satisfy are in
-[ADR-0010](adr/0010-multi-replica-preconditions.md).
+ADR-0010.
 
 ## `/healthz` does not mean "I can hand out an instance"
 
@@ -41,6 +41,23 @@ is already running, and without those two variables it exits 2. A `kind`-based C
 That driver keeps ownership in memory, so a restarted gateway round-robins again and a client that
 reconnects lands on whichever endpoint is next. `claims` and `workloads` do survive, because the identity is
 written onto the object itself.
+
+## In a new instance, the home directory is empty — and the client may not notice
+
+A lease guarantees the same instance only **while it is being renewed**. Once `ttl` plus `grace` passes
+with no connection, the instance is reaped; the next connection from the same identity gets a *new* one
+with an empty home. Measured on a real deployment: a client that believed it had already pushed its files
+found `~/.hermes` missing 1104 files including the kubeconfig, `shell` exiting 126, and a sandbox whose
+name changed mid-conversation.
+
+byre cannot close this from its side: the expiry is the mechanism working as designed, and a banner or
+environment variable telling the client "this is a different instance" is only useful to a client that
+reads it. **The fix belongs in the client** — re-sync unconditionally on every connection, or verify an
+instance token before trusting the remote side.
+
+Until then the honest statement is: **the gateway guarantees instance continuity only inside the lease
+window.** `ttl` decides how often that window is tested. Raising it to `24h` is a deliberate trade of
+capacity for continuity, not a repair.
 
 ## `grace: 0s` does not mean "no grace"
 

@@ -195,6 +195,12 @@ jobs:
         #   2. front matter that does not parse — the block is dropped and the page silently inherits
         #      the site-wide meta description
         run: python3 scripts/check-doc-links.py
+      - name: publishing boundary
+        # `docs/` is published, `docs-internal/` is not, and that boundary is a directory, not a
+        # convention. This asserts three things the build cannot: docs_dir is still `docs`; every
+        # published page is reachable from the nav (December 2026 shipped an index page with no route
+        # to it -- `--strict` was green); and no public page links into the private tree.
+        run: python3 scripts/check-publishing.py
       - name: docs build
         # `docs.yml` carries `if: github.server_url == 'https://github.com'` because Gitea has no
         # Pages, so `--strict` would otherwise never run on a pull request: a broken link could merge

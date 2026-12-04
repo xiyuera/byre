@@ -86,4 +86,4 @@ gateway's back keeps its dead address until the ttl expires.
 
 With a cluster, `lease.store: crd` (the shipped default) puts the table in `ByreLease` objects that
 survive restarts and are readable with `kubectl get byl`. See
-[ADR-0013](../adr/0013-lease-state-in-a-crd.done.md) for why the table moved and what it cost.
+ADR-0013 for why the table moved and what it cost.

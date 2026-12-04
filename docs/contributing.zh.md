@@ -306,7 +306,7 @@ curl -sS -X PUT -H "Authorization: token ***" -H 'Content-Type: application/json
 
 ## 改动 lease 语义
 
-任何触及 `ttl`、`grace`、续期或 adoption 的东西都需要 ADR（见 `docs/adr/`）和一个对旧
+任何触及 `ttl`、`grace`、续期或 adoption 的东西都需要 ADR（见 `docs-internal/adr/`）和一个对旧
 行为失败的测试。两个永不回归的行为：
 
 - `grace` 内的重连返回**同一个** instance；
