@@ -111,7 +111,7 @@ the election away while it does.
 
 ## See also
 
-- `docs/adr/0010-multi-replica-preconditions.md` — the gate this satisfies
-- `docs/adr/0013-lease-state-in-a-crd.done.md` — where the binding table lives
-- `docs/adr/0015-a-claim-is-a-stable-handle.md` — the address-refresh fix that made the store trustworthy
+- `docs-internal/adr/0010-multi-replica-preconditions.md` — the gate this satisfies
+- `docs-internal/adr/0013-lease-state-in-a-crd.done.md` — where the binding table lives
+- `docs-internal/adr/0015-a-claim-is-a-stable-handle.md` — the address-refresh fix that made the store trustworthy
 - `deploy/hostkey-secret.example.yaml`, `deploy/pdb.yaml`, `deploy/rbac.yaml`

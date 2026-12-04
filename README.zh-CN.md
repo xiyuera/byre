@@ -382,14 +382,14 @@ namespace，kustomize 的 `namespace:` 又会一次性改写所有对象——�
 | [handbook/backends.md](docs/handbook/backends.md) | 四种 provision 的细节：字段表、就绪判据、失败行为、`command` 的契约 |
 | [handbook/operations.md](docs/handbook/operations.md) | 安装、RBAC、host key 轮换、metrics、升级、症状 |
 | [handbook/troubleshooting.md](docs/handbook/troubleshooting.md) | 每种故障在客户端和网关日志里分别长什么样 |
-| [roadmap.md](docs/roadmap.md) · [adr/](docs/adr/) | v1 明确不做什么、按什么顺序到来；每个决策以及反转它的条件 |
+| [roadmap.md](docs/roadmap.md) · [adr/](docs-internal/adr/) | v1 明确不做什么、按什么顺序到来；每个决策以及反转它的条件 |
 | [examples/](examples/) | 每种形态一份可跑配置，另有 `examples/local-quickstart/`——把上面的快速开始落成可复制的文件 |
 | [examples/docker-sandbox/](examples/docker-sandbox/README.md) · [examples/kubernetes-sandbox/](examples/kubernetes-sandbox/README.md) | 两套 starter kit：纯 docker 上一套完整的网关+沙箱部署，以及同样的东西在 Kubernetes 上配一个基于 claim 的控制器 |
 | [charts/byre/](charts/byre/README.md) | 同样的 Kubernetes 形态做成 Helm chart——默认值装上就能起，`sandbox.enabled` 加上模板与热池 |
 | [acceptance/](docs/acceptance/) · [docs/documentation-index.md](docs/documentation-index.md) | 真实集群上验证了什么；以及全部文档的索引 |
 
 其中一部分只有英文，写出来比让读者自己撞上要好：四份 handbook、`docs/release.md`、`docs/i18n.md`、
-`docs/integrations/README.md`、`deploy/gitea-runner/README.md`、`docs/adr/*` 与 `docs/acceptance/*`，
+`docs/integrations/README.md`、`deploy/gitea-runner/README.md`、`docs-internal/adr/*` 与 `docs/acceptance/*`，
 以及 `examples/` 下的形态示例与两套 starter kit。`scripts/check-i18n.sh` 把它追踪的页面打印成 `UNTRANSLATED`
 而不是跳过；其余的是按 [`docs/i18n.md`](docs/i18n.md) 的规则有意只留英文，不是漏了。
 
