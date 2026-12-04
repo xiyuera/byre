@@ -213,6 +213,80 @@ jobs:
         # a time. `--check` compares against the committed baseline and fails on any regression.
         run: make prose
 
+  # End to end, against a real cluster. This is the check that would have caught 0.6's stale FQDN, 0.8's
+  # in-memory clock and 0.8.7's host key rotation -- each shipped with every unit test green, and each
+  # found by a person noticing a profile had lost its terminal.
+  #
+  # kind, not the project's own cluster: the gate has to be self-contained, and a runner that needs
+  # access to someone's k3s is a gate nobody can run. GitHub's runner has a docker daemon for kind;
+  # the Gitea runner is job-pods with no daemon by design, so this job skips there rather than
+  # reporting a failure it cannot evaluate.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        run: |
+          host="${GITHUB_SERVER_URL#https://}"
+          git init -q .
+          git remote add origin "https://x:${GH_TOKEN}@${host}/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+      - name: gate on a container runtime
+        # Every line re-derives this instead of reading a variable set by an earlier step: Gitea
+        # silently ignores step-level `if:` and still runs the step.
+        run: |
+          if ! docker info >/dev/null 2>&1; then
+            echo "no docker daemon on this runner: skipping (this job needs kind, and kind needs docker)"
+            echo "SKIP_E2E=1" >> "$GITHUB_ENV"
+          fi
+      - name: kind and kubectl
+        if: env.SKIP_E2E != '1'
+        run: |
+          set -e
+          # Same egress rule as everywhere else in this repo: mirror first, then the origin.
+          arch=$(uname -m); case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; esac
+          kind_ver=v0.24.0
+          kube_ver=v1.31.4
+          for base in "${MIRROR:-https://mirror.xiyuera.site:8443}/https://github.com" "https://github.com"; do
+            if curl -sSfL -m 180 -o /tmp/kind "${base}/kubernetes-sigs/kind/releases/download/${kind_ver}/kind-linux-${arch}"; then
+              echo "kind from ${base}"; break
+            fi
+          done
+          chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
+          curl -sSfL -m 180 -o /tmp/kubectl "https://dl.k8s.io/release/${kube_ver}/bin/linux/${arch}/kubectl"
+          chmod +x /tmp/kubectl && sudo mv /tmp/kubectl /usr/local/bin/kubectl
+          kind version && kubectl version --client
+      - name: cluster
+        if: env.SKIP_E2E != '1'
+        run: |
+          set -e
+          kind create cluster --name byre-e2e --wait 120s
+          kubectl cluster-info
+      - name: sandbox image
+        if: env.SKIP_E2E != '1'
+        run: |
+          set -e
+          # The harness image: openssh and the login user sharing one uid, because `workloads` drops ALL
+          # capabilities and cannot chroot or setuid. Built here rather than pulled so the gate does not
+          # depend on a registry being reachable.
+          mkdir -p /tmp/sbx/keys
+          ssh-keygen -t ed25519 -N '' -C 'e2e pool key' -f /tmp/sbx/keys/id_key -q
+          cp test/e2e/sandbox.Dockerfile /tmp/sbx/Dockerfile
+          sed -i 's|keys/id_key.pub|keys/id_key.pub|' /tmp/sbx/Dockerfile
+          docker build -q -t byre-e2e-sandbox:ci /tmp/sbx
+          kind load docker-image byre-e2e-sandbox:ci --name byre-e2e
+          echo "POOL_KEY=/tmp/sbx/keys/id_key" >> "$GITHUB_ENV"
+      - name: run
+        if: env.SKIP_E2E != '1'
+        run: |
+          set -e
+          kind get kubeconfig --name byre-e2e > /tmp/kubeconfig
+          BYRE_E2E_POOL_KEY="${POOL_KEY}" BYRE_E2E_IMAGE=byre-e2e-sandbox:ci \
+            test/e2e/k8s.sh /tmp/kubeconfig
+      - name: teardown
+        if: always()
+        run: kind delete cluster --name byre-e2e || true
+
   i18n:
     runs-on: ubuntu-latest
     steps:
