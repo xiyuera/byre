@@ -28,7 +28,7 @@ lease 表可以搬出进程——`lease.store: crd` 把它放在 etcd 里的一�
 
 那个 driver 把归属放在内存里，所以重启后的网关重新轮询，重连的客户端会落在下一台 endpoint 上。`claims` 和 `workloads` 扛得住，因为 identity 写在对象本身上。
 
-## 换了新实例，home 是空的——而客户端不一定知道
+## 换了新实例，home 是空的——而客户端不一定知道 {#empty-home}
 
 lease 只在被续期期间保证是同一个实例。`ttl` 加 `grace` 过去而期间没有连接，实例就被回收；同一个
 identity 的下一次连接拿到的是新实例，home 目录是空的。在真实部署上实测过：一个自以为早已把文件推上去

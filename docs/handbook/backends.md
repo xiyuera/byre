@@ -140,13 +140,42 @@ are long-lived.
 |---|---|---|---|
 | `namespace` | yes | — | where pods are created |
 | `kubeconfig` | no | in-cluster | path to a kubeconfig, for running outside a cluster |
-| `provider.image` | yes | — | must run `sshd` on port 22 and trust the pool key |
+| `provider.image` | yes | — | must run an SSH daemon on the `ssh.port` this backend declares, and trust the pool key |
 | `provider.start_command` | no | image entrypoint | overrides the entrypoint, e.g. `["/usr/sbin/sshd","-D","-e"]` |
 | `provider.ready_timeout` | no | `120s` | 180s is a saner default for cold layer pulls |
+| `ssh.port` | no | `22` | the port the daemon listens on; the pod's declared container port follows it |
 
 The pod is created with `restartPolicy: Never`, one container named `instance`, the `byre` managed-by
 label, and no volumes — anything that must persist belongs outside the pod. `Release` deletes the pod
 with `gracePeriodSeconds: 0`; a pod already gone is not an error.
+
+### What the image has to be
+
+This is the part that costs an afternoon if nobody says it. The pod is created with `runAsNonRoot: true`
+and **all capabilities dropped**, and there is no field to add any back. An image whose `sshd` needs
+privileges will be created, will pass `kubectl get pods` as Running, and will then refuse every session.
+Measured, in the order the failures appear:
+
+| image shape | what happens |
+|---|---|
+| openssh `sshd` as root | `chroot("/var/empty"): Operation not permitted` — no `SYS_CHROOT` |
+| the same, past that point | `Failed to set euid` — no `SETUID`/`SETGID` |
+| the same, reading a `0700` home as uid 0 | `Permission denied` — dropping `ALL` also drops `DAC_OVERRIDE` |
+| dropbear as root | same failures, and worse: the session is accepted and then never returns exec output |
+| **sshd and the login user as the same uid, on a port above 1024** | works |
+
+So the image's job is to run an SSH daemon that needs no capabilities at all: one unprivileged uid that
+is also the user byre logs in as, `USER` given **numerically** (`USER 1000:1000` — kubelet cannot verify
+`runAsNonRoot` against `USER sandbox`), a host key owned by that uid, and `AllowTcpForwarding=yes` if you
+want `ssh -L` to work. `test/e2e/sandbox.Dockerfile` is a working example.
+
+The `claims` shape has no such constraint: the pod description belongs to the controller, and the
+shipped `SandboxTemplate` grants the capabilities an ordinary sshd needs. That asymmetry is why the same
+image can work under `claims` and fail under `workloads`.
+
+If your image genuinely needs root, `provider.run_as_root: true` turns the non-root requirement off —
+escalation stays disabled and capabilities stay dropped, so it only helps images that are root *by
+default* but do not need privileges.
 
 On readiness timeout the pod is deleted before the acquire fails, so a broken image does not leave a
 trail of Pending pods. RBAC: `pods: get, list, watch, create, delete` **plus `patch`** (the identity
