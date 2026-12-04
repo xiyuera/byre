@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // watchingBackend is a fakeBackend that also reports deletions, so the manager's watch path can be

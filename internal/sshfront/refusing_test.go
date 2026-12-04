@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"byre/internal/backend"
-	"byre/internal/lease"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/lease"
 )
 
 // startRefusingTarget accepts authentication and refuses every session channel. That is the shape of an

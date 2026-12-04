@@ -25,14 +25,14 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"byre/internal/backend"
-	"byre/internal/lease"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/lease"
 )
 
 // Permission extension keys carried on an authenticated connection.
 const (
-	ExtIdentity = "byre/identity"
-	ExtBackend  = "byre/backend"
+	ExtIdentity = "github.com/xiyuera/byre/identity"
+	ExtBackend  = "github.com/xiyuera/byre/backend"
 )
 
 // Identity is one allowed client, resolved from configuration.

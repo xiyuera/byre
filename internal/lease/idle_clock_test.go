@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // The defect these tests pin: the idle clock lived only in memory, and recovery initialised it to

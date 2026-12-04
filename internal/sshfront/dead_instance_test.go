@@ -11,9 +11,9 @@ import (
 	"golang.org/x/crypto/ssh"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"byre/internal/backend"
-	"byre/internal/backend/backendtest"
-	"byre/internal/lease"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend/backendtest"
+	"github.com/xiyuera/byre/internal/lease"
 )
 
 // TestDialFailureOnDeletedInstanceReplacesTheLease reproduces the production failure end to end: the lease

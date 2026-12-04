@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"byre/internal/backend"
-	"byre/internal/lease/crd"
-	"byre/internal/metrics"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/lease/crd"
+	"github.com/xiyuera/byre/internal/metrics"
 )
 
 // defaultLivenessTimeout bounds the "does this instance still exist" read taken on the reuse path. It is

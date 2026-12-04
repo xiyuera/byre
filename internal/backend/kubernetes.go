@@ -26,7 +26,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"byre/internal/metrics"
+	"github.com/xiyuera/byre/internal/metrics"
 )
 
 // Provider kinds.

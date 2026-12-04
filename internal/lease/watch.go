@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 // WatchDeletions subscribes to every driver that can report an instance disappearing, and drops the

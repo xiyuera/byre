@@ -7,8 +7,8 @@ import (
 
 	"k8s.io/client-go/dynamic"
 
-	"byre/internal/backend"
-	"byre/internal/backend/backendtest"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend/backendtest"
 )
 
 // newClaimManager builds a manager over the claim-backed fake: one claim per instance, and a status the

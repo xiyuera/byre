@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
-	"byre/internal/backend/backendtest"
-	"byre/internal/lease"
+	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend/backendtest"
+	"github.com/xiyuera/byre/internal/lease"
 )
 
 // stubUnreachable stands in for the front end's counter. The test is about the exposition, not about

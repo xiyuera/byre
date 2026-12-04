@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"byre/internal/backend"
+	"github.com/xiyuera/byre/internal/backend"
 )
 
 func waitFor(t *testing.T, what string, cond func() bool) {

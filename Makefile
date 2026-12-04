@@ -11,7 +11,7 @@ COMMIT_FULL ?= $(shell git rev-parse HEAD 2>/dev/null || echo none)
 BUILD_DATE  ?= $(shell TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
 
 # One line on purpose: the same string is written into build-info.txt and has to be copy-pasteable.
-LDFLAGS := -s -w -X byre/internal/version.Version=$(VERSION) -X byre/internal/version.Commit=$(COMMIT) -X byre/internal/version.BuildDate=$(BUILD_DATE)
+LDFLAGS := -s -w -X github.com/xiyuera/byre/internal/version.Version=$(VERSION) -X github.com/xiyuera/byre/internal/version.Commit=$(COMMIT) -X github.com/xiyuera/byre/internal/version.BuildDate=$(BUILD_DATE)
 
 # Release matrix. All architectures are built in one invocation so they share one BUILD_DATE. The job
 # image is recorded because two toolchains build the same source into different bytes: without it a
