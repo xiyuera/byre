@@ -242,20 +242,28 @@ jobs:
       - name: kind and kubectl
         if: env.SKIP_E2E != '1'
         run: |
-          set -e
-          # Same egress rule as everywhere else in this repo: mirror first, then the origin.
-          arch=$(uname -m); case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; esac
-          kind_ver=v0.24.0
-          kube_ver=v1.31.4
-          for base in "${MIRROR:-https://mirror.xiyuera.site:8443}/https://github.com" "https://github.com"; do
-            if curl -sSfL -m 180 -o /tmp/kind "${base}/kubernetes-sigs/kind/releases/download/${kind_ver}/kind-linux-${arch}"; then
-              echo "kind from ${base}"; break
-            fi
-          done
-          chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
-          curl -sSfL -m 180 -o /tmp/kubectl "https://dl.k8s.io/release/${kube_ver}/bin/linux/${arch}/kubectl"
-          chmod +x /tmp/kubectl && sudo mv /tmp/kubectl /usr/local/bin/kubectl
-          kind version && kubectl version --client
+          set -eux
+          # The runner image ships kind and kubectl; use them unless they are missing. Installing our
+          # own over a working one is how the first two runs failed silently -- `kind create cluster`
+          # returned 0 in 45ms and created nothing, with no output at all.
+          command -v kind || {
+            arch=$(uname -m); case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; esac
+            for base in "${MIRROR:-https://mirror.xiyuera.site:8443}/https://github.com" "https://github.com"; do
+              curl -sSfL -m 180 -o /tmp/kind \
+                "${base}/kubernetes-sigs/kind/releases/download/v0.24.0/kind-linux-${arch}" || continue
+              if [ "$(head -c4 /tmp/kind | od -An -tx1 | tr -d ' ')" = "7f454c46" ]; then
+                chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind && break
+              fi
+              echo "not an ELF binary from ${base}; trying the next source" >&2
+            done
+          }
+          command -v kubectl || {
+            arch=$(uname -m); case "$arch" in x86_64) arch=amd64;; aarch64) arch=arm64;; esac
+            curl -sSfL -m 180 -o /tmp/kubectl "https://dl.k8s.io/release/v1.31.4/bin/linux/${arch}/kubectl"
+            chmod +x /tmp/kubectl && sudo mv /tmp/kubectl /usr/local/bin/kubectl
+          }
+          echo "kind:    $(command -v kind) $(kind version 2>&1 | head -1)"
+          echo "kubectl: $(command -v kubectl) $(kubectl version --client 2>&1 | head -1)"
       - name: cluster
         if: env.SKIP_E2E != '1'
         run: |
