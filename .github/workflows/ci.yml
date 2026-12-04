@@ -297,8 +297,10 @@ jobs:
         run: |
           set -e
           kind get kubeconfig --name byre-e2e > /tmp/kubeconfig
+          # `bash` explicitly: the checked-in mode should be 755, and a gate that fails on a missing
+          # bit teaches the next person to ignore it rather than to fix it.
           BYRE_E2E_POOL_KEY="${POOL_KEY}" BYRE_E2E_IMAGE=byre-e2e-sandbox:ci \
-            test/e2e/k8s.sh /tmp/kubeconfig
+            bash test/e2e/k8s.sh /tmp/kubeconfig
       - name: teardown
         if: always()
         run: kind delete cluster --name byre-e2e || true
