@@ -44,19 +44,19 @@ written onto the object itself.
 
 ## In a new instance, the home directory is empty — and the client may not notice
 
-A lease guarantees the same instance only **while it is being renewed**. Once `ttl` plus `grace` passes
-with no connection, the instance is reaped; the next connection from the same identity gets a *new* one
+A lease guarantees the same instance only while it is being renewed. Once `ttl` plus `grace` passes
+with no connection, the instance is reaped; the next connection from the same identity gets a new one
 with an empty home. Measured on a real deployment: a client that believed it had already pushed its files
 found `~/.hermes` missing 1104 files including the kubeconfig, `shell` exiting 126, and a sandbox whose
 name changed mid-conversation.
 
 byre cannot close this from its side: the expiry is the mechanism working as designed, and a banner or
 environment variable telling the client "this is a different instance" is only useful to a client that
-reads it. **The fix belongs in the client** — re-sync unconditionally on every connection, or verify an
+reads it. The fix belongs in the client — re-sync unconditionally on every connection, or verify an
 instance token before trusting the remote side.
 
-Until then the honest statement is: **the gateway guarantees instance continuity only inside the lease
-window.** `ttl` decides how often that window is tested. Raising it to `24h` is a deliberate trade of
+Until then the honest statement is: the gateway guarantees instance continuity only inside the lease
+window. `ttl` decides how often that window is tested. Raising it to `24h` is a deliberate trade of
 capacity for continuity, not a repair.
 
 ## `grace: 0s` does not mean "no grace"
