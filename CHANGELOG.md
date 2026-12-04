@@ -5,7 +5,59 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 A version is cut when there is something a user would notice. There is no calendar cadence: a release
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
-date. See [docs/release.md](docs/release.md) for the rule and the mechanics.
+date. See [docs-internal/release.md](docs-internal/release.md) for the rule and the mechanics.
+
+## [1.0.0] - 2026-12-04
+
+The first version that promises something, and the first one that can be checked against that promise by
+something other than a person noticing that their terminal stopped working.
+
+Three things had to be true before this number was honest, and each was missing a week ago:
+
+- **It can be fetched.** `go.mod` said `module byre`, so `go get` stopped at "module declares its path
+  as: byre but was required as: github.com/xiyuera/byre" and `pkg.go.dev` had never indexed the project.
+  Fixed in 0.9.0; `go install github.com/xiyuera/byre/cmd/byre@v1.0.0` is the check.
+- **It can be pulled.** Twenty-two tags existed and none was `latest`, so `docker pull
+  ghcr.io/xiyuera/byre` was a 404. `latest` now follows the *highest* tag, so a patch after a higher
+  minor cannot move it backwards.
+- **It can be checked.** `test/e2e/k8s.sh` runs seven assertions against a real cluster, each named after
+  the release whose defect it would have caught. It found two live bugs on its first run (below).
+
+### Added
+
+- **An end-to-end gate, on kind, in CI.** Same identity → same instance; two identities are isolated;
+  `-L` reaches the instance; a deleted instance is replaced and the client reaches the new one; a
+  gateway restart adopts the lease; a recreated pod with a new host key is accepted. The two checks it
+  cannot make on a runner are reported N/A with their reason rather than passing silently.
+- **`docs/stability.md` — what 1.0 promises.** The configuration keys, CLI surface, `ByreLease` fields
+  and wire protocol a minor version may not break, and the things explicitly not promised (metric names,
+  log line shapes, Go package layout, chart-only values).
+
+### Fixed
+
+- **`ssh.port` was ignored on the `workloads` path.** `waitForPod` and `instanceFromPod` formatted
+  `podIP:22` literally and the container port was hardcoded too, while `config.ApplyDefaults` fills
+  `ssh.port` and validation checks it — `KubernetesConfig` had no port field at all. A backend configured
+  for any other port created a pod, waited for it, and then dialled the wrong port forever.
+- **Waiting for a pod exhausted the API client.** `wait.PollUntilContextTimeout(..., 250ms, ...)` is four
+  GETs a second against client-go's default 5 QPS, so the acquire after a create failed with
+  `rate: Wait(n=1) would exceed context deadline` — a provisioning timeout that was really a
+  self-inflicted rate limit. One second per poll leaves the rest of the quota for actual work.
+
+### Documentation
+
+- **`handbook/backends.md` now says what a `workloads` image has to be.** The pod runs with
+  `runAsNonRoot` and ALL capabilities dropped, with no field to add any back, so a standard sshd cannot
+  work: measured, `chroot("/var/empty"): Operation not permitted`, then `Failed to set euid`, then
+  `Permission denied` reading a 0700 home as uid 0. The shape that works — sshd and the login user
+  sharing one uid, on a port above 1024, `USER` given numerically — is written down, along with why
+  `claims` has no such constraint.
+- **Decision records left the published site.** An ADR records the alternatives rejected and the
+  conditions that would reverse a decision; it is written for whoever changes that code, carries defect
+  history and internal names, and `docs-internal/i18n.md` already listed it next to `acceptance/` as
+  English-only on purpose. They live in `docs-internal/adr/` now, outside `docs_dir`. A publishing gate
+  (`scripts/check-publishing.py`) asserts the boundary and that every published page is reachable — the
+  latter having failed exactly once, when `navigation.indexes` swallowed the ADR index's nav label.
 
 ## [0.9.0] - 2026-12-03
 
@@ -780,7 +832,7 @@ validated without contacting a cluster.
   breaks per-connection allocation, the four repairs that look obvious, the three invariants with the
   commands that check them, what the lease costs, and what is known to be wrong. `README.zh-CN.md`
   follows it section for section.
-- `docs/architecture.md`, `docs/operations.md`, `docs/roadmap.md`, `docs/release.md`,
+- `docs/architecture.md`, `docs/operations.md`, `docs/roadmap.md`, `docs-internal/release.md`,
   `docs/integrations/agent-runtime.md`, `examples/`, `deploy/rbac.yaml`, `.gitea/ISSUE_TEMPLATE/`
   and `CONTRIBUTING.md` use the provision vocabulary. The old words now appear only where they are
   deliberately kept: this file's migration notes, ADR-0003 (marked as superseded on the schema, with a
@@ -819,7 +871,7 @@ documented in `docs/rename-to-byre.md`:
 - The gateway's own ServiceAccount now lives beside the cross-namespace Role the manifests always needed.
 
 ### Added
-- `NOTICE`, `THIRD_PARTY_NOTICES.md`, DCO, `CHANGELOG.md`, `docs/release.md`, `docs/README.md`, release pipeline.
+- `NOTICE`, `THIRD_PARTY_NOTICES.md`, DCO, `CHANGELOG.md`, `docs-internal/release.md`, `docs/README.md`, release pipeline.
 - `docs/adr/0006`: the product owns host key persistence (PVC, generated on first start).
 
 

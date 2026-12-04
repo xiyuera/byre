@@ -1,5 +1,5 @@
 {
-  "./README.zh-CN.md": {"source": "./README.md", "digest": "103951e5de318ec2484e141a001c17e5c579b705915ee4f17a0f5421dfe04ea4"},
+  "./README.zh-CN.md": {"source": "./README.md", "digest": "418c27e89b80880377b50ce91a6ace4b66e3ab94c17d9fa82aadc02789edd4e8"},
   "./docs/code-of-conduct.zh.md": {"source": "./docs/code-of-conduct.md", "digest": "053ce9b0d6b4757e6b227391f5dc8ccd0e9c8077f43e7f108ce5e6a8aad412b1"},
   "./docs/contributing.zh.md": {"source": "./docs/contributing.md", "digest": "dae2be221fb07c457900de9c3f3b3388105c76ec608e8bd16438016f7f349d9f"},
   "./docs/documentation-index.zh.md": {"source": "./docs/documentation-index.md", "digest": "e4e0be19dbc97e289a679c1b20c5bbb726b6c300766647dafae3e325bd8f6edb"},
