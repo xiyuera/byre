@@ -31,8 +31,22 @@
   {%- endif %}
   {%- if page and page.canonical_url and '/zh/' in page.canonical_url %}
   <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="en_US">
   {%- else %}
   <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+  {%- endif %}
+
+  {#
+    x-default names the page a crawler serves someone whose language is neither of ours. It has to
+    point at the English tree, not at the current page: on a Chinese page, "the default" is the English
+    original, and pointing it at itself would make the Chinese page canonical for languages it does not
+    serve. mkdocs-static-i18n emits en/zh alternates but not x-default, so it is added here.
+  #}
+  {%- if page and page.canonical_url %}
+  {%- set canon = page.canonical_url %}
+  {%- set default_url = canon | replace('/zh/', '/') if '/zh/' in canon else canon %}
+  <link rel="alternate" hreflang="x-default" href="{{ default_url }}">
   {%- endif %}
 
   <meta name="twitter:card" content="summary_large_image">
