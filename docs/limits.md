@@ -42,7 +42,7 @@ That driver keeps ownership in memory, so a restarted gateway round-robins again
 reconnects lands on whichever endpoint is next. `claims` and `workloads` do survive, because the identity is
 written onto the object itself.
 
-## In a new instance, the home directory is empty — and the client may not notice
+## In a new instance, the home directory is empty — and the client may not notice {#empty-home}
 
 A lease guarantees the same instance only while it is being renewed. Once `ttl` plus `grace` passes
 with no connection, the instance is reaped; the next connection from the same identity gets a new one

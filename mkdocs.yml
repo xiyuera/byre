@@ -143,6 +143,7 @@ plugins:
             Helm chart: Helm chart
             Why not a jump host: 为什么不是跳板机
             Limits: 限制
+            What 1.0 promises: 1.0 承诺什么
             Reference: 参考
             Documentation index: 文档索引
             Integrations: 集成
@@ -198,6 +199,7 @@ nav:
       - Helm chart: examples/helm-chart.md
   - Why not a jump host: why-not-a-jump-host.md
   - Limits: limits.md
+  - What 1.0 promises: stability.md
   - Reference:
       - Documentation index: documentation-index.md
       - Reading an instance's identity: identity-on-the-pod.md

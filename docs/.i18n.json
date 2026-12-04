@@ -15,15 +15,16 @@
   "./docs/getting-started/kubernetes.zh.md": {"source": "./docs/getting-started/kubernetes.md", "digest": "e60e3ef527fb54112a4dd9410fa223b74dc3a2cf7f47583b60305b18eb4478e5"},
   "./docs/getting-started/quickstart.zh.md": {"source": "./docs/getting-started/quickstart.md", "digest": "28edf644ca836b99c540caf223407c2d780b41653f1c8a51e13ad1ccbedd3669"},
   "./docs/handbook/architecture.zh.md": {"source": "./docs/handbook/architecture.md", "digest": "6d721f96e9f05e41e7d2e096746e239c9101e8e9e601fde70c0cb1efec636f66"},
-  "./docs/handbook/backends.zh.md": {"source": "./docs/handbook/backends.md", "digest": "18fdec81f13106cf4d7220a0c9a555120d7b568558a09111fe263c1ba02efe10"},
+  "./docs/handbook/backends.zh.md": {"source": "./docs/handbook/backends.md", "digest": "b2a38214294d4b77efca42cdb0f7e769a09d6a013defaa05f46d88372816da4c"},
   "./docs/handbook/operations.zh.md": {"source": "./docs/handbook/operations.md", "digest": "606a0b59d11530b0b8294dd375d6a9166f70fe945756065b5946e1a661d78388"},
   "./docs/handbook/troubleshooting.zh.md": {"source": "./docs/handbook/troubleshooting.md", "digest": "043b518b944e2ab6bf9cf65ba20987f8e36be806313d409ef97684b94605df58"},
   "./docs/identity-on-the-pod.zh.md": {"source": "./docs/identity-on-the-pod.md", "digest": "290f340964ec05c8a6a3f596397ffb417166d92661b7e0a0ea9f9470a59064c7"},
   "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "bcb1d21a535d5934fb3b6520053d7760576150d403997b52864f9df9166b8c78"},
   "./docs/integrations/README.zh.md": {"source": "./docs/integrations/README.md", "digest": "4540ff1e33d3ab809c03d20e3da613850189b28c24c25ba87988d20f1ee8b18a"},
   "./docs/integrations/agent-runtime.zh.md": {"source": "./docs/integrations/agent-runtime.md", "digest": "c7e5853ee07f9fae95bbe8490ff70deecd2f716b30d8890cc2efd08f0eb56f26"},
-  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "f4a47829593dfd44ebf06f516beae7e13ec2fbec9e6c0ad768405714d9e64bf2"},
+  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "d4a76ca11fc6d4fa6c85c3b9721c2b4eca780cd51defbbfac6c09bc4bab78c71"},
   "./docs/roadmap.zh.md": {"source": "./docs/roadmap.md", "digest": "6043c2ebaf4840047aced082244c877813dc5f90bd085d1e52241225b9d5cb1b"},
+  "./docs/stability.zh.md": {"source": "./docs/stability.md", "digest": "95b25c863a00c4b8d69b53b0147872069ecfb9ae4b1cf2fc5760a28af889a977"},
   "./docs/why-not-a-jump-host.zh.md": {"source": "./docs/why-not-a-jump-host.md", "digest": "1afced5c42bf59b58f273ec757de5e20ffa4d34a3d03df66fbefe481c4642b60"},
   "./examples/local-quickstart/README.zh-CN.md": {"source": "./examples/local-quickstart/README.md", "digest": "6b78ab360cab97d41742dfd926ae7a1f3461f49369645cc08185aba2fa21bd79"}
 }
