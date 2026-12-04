@@ -16,6 +16,11 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      # `overrides/` holds the theme's head tags (og:*, twitter:*, JSON-LD, hreflang x-default) and
+      # `assets/` holds the CSS and images the site serves. Without these two, a change to the head
+      # merges green and ships nothing -- the run that "succeeded" was the previous push's.
+      - "overrides/**"
+      - "assets/**"
       - "hooks/mermaid.py"
       - ".github/workflows/docs.yml"
   # A release publishes a new byre-<version>.tgz, and the chart repository index is generated during
