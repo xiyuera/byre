@@ -432,10 +432,10 @@ identifier SSH already verifies — the public key — and hangs the lease on it
 | [acceptance/](docs/acceptance/) · [docs/documentation-index.md](docs/documentation-index.md) | what was verified on a real cluster; the index of everything else |
 
 Some of it is English only, and saying so beats a reader discovering it: the four handbook pages,
-`docs/release.md`, `docs/i18n.md`, `docs/integrations/README.md`, `deploy/gitea-runner/README.md`,
+`docs-internal/release.md`, `docs-internal/i18n.md`, `docs/integrations/README.md`, `deploy/gitea-runner/README.md`,
 `docs-internal/adr/*` and `docs/acceptance/*`, and the shape and starter-kit examples under `examples/`.
 `scripts/check-i18n.sh` prints the pages it tracks as `UNTRANSLATED` instead of skipping them; the
-remaining ones are English only by the rule in [`docs/i18n.md`](docs/i18n.md), not by omission.
+remaining ones are English only by the rule in [`docs-internal/i18n.md`](docs-internal/i18n.md), not by omission.
 
 ## Dependencies
 

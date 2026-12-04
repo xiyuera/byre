@@ -388,10 +388,10 @@ namespace，kustomize 的 `namespace:` 又会一次性改写所有对象——�
 | [charts/byre/](charts/byre/README.md) | 同样的 Kubernetes 形态做成 Helm chart——默认值装上就能起，`sandbox.enabled` 加上模板与热池 |
 | [acceptance/](docs/acceptance/) · [docs/documentation-index.md](docs/documentation-index.md) | 真实集群上验证了什么；以及全部文档的索引 |
 
-其中一部分只有英文，写出来比让读者自己撞上要好：四份 handbook、`docs/release.md`、`docs/i18n.md`、
+其中一部分只有英文，写出来比让读者自己撞上要好：四份 handbook、`docs-internal/release.md`、`docs-internal/i18n.md`、
 `docs/integrations/README.md`、`deploy/gitea-runner/README.md`、`docs-internal/adr/*` 与 `docs/acceptance/*`，
 以及 `examples/` 下的形态示例与两套 starter kit。`scripts/check-i18n.sh` 把它追踪的页面打印成 `UNTRANSLATED`
-而不是跳过；其余的是按 [`docs/i18n.md`](docs/i18n.md) 的规则有意只留英文，不是漏了。
+而不是跳过；其余的是按 [`docs-internal/i18n.md`](docs-internal/i18n.md) 的规则有意只留英文，不是漏了。
 
 ## 依赖
 
