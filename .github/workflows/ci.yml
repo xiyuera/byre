@@ -260,7 +260,15 @@ jobs:
         if: env.SKIP_E2E != '1'
         run: |
           set -e
-          kind create cluster --name byre-e2e --wait 120s
+          # Pull the node image explicitly so a registry problem reads as a registry problem instead of
+          # as "kind create cluster failed after N seconds".
+          docker pull kindest/node:v1.31.0
+          kind create cluster --name byre-e2e --wait 300s || {
+            echo "--- kind create failed; node and container state follow ---" >&2
+            docker ps -a >&2 || true
+            docker images >&2 || true
+            exit 1
+          }
           kubectl cluster-info
       - name: sandbox image
         if: env.SKIP_E2E != '1'
