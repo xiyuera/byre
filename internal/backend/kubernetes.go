@@ -133,6 +133,11 @@ type KubernetesConfig struct {
 	SSHUser       string
 	SSHPrivateKey string
 	HostKeyPolicy string
+	// SSHPort is the port the instance's sshd listens on. It defaults to 22 (config.ApplyDefaults
+	// fills it), and it has to be threaded here because the workloads path both dials the pod and
+	// declares the container port: hardcoding 22 meant a backend configured for another port created
+	// a pod, waited for it, and then dialled the wrong port forever.
+	SSHPort int
 
 	// Kubeconfig is an explicit path; empty means in-cluster credentials.
 	Kubeconfig string
@@ -736,7 +741,7 @@ func (k *Kubernetes) createPod(ctx context.Context, claim string) (Instance, err
 				Name:            "instance",
 				Image:           k.cfg.Provider.Image,
 				Command:         k.cfg.Provider.StartCommand,
-				Ports:           []corev1.ContainerPort{{ContainerPort: 22, Protocol: corev1.ProtocolTCP}},
+				Ports:           []corev1.ContainerPort{{ContainerPort: int32(k.sshPort()), Protocol: corev1.ProtocolTCP}},
 				SecurityContext: k.containerSecurityContext(),
 				Resources:       k.resources,
 			}},
@@ -967,32 +972,45 @@ func parseInstanceResources(name string, r *InstanceResources) (corev1.ResourceR
 
 func (k *Kubernetes) waitForPod(ctx context.Context, name string) (string, error) {
 	var addr string
-	err := wait.PollUntilContextTimeout(ctx, 250*time.Millisecond, k.cfg.Provider.ReadyTimeout, true,
-		func(ctx context.Context) (bool, error) {
-			pod, err := k.client.CoreV1().Pods(k.cfg.Namespace).Get(ctx, name, metav1.GetOptions{})
-			if err != nil {
-				return false, err
-			}
-			if pod.Status.Phase == corev1.PodFailed {
-				return false, fmt.Errorf("pod %s failed: %s", name, pod.Status.Message)
-			}
-			if pod.Status.PodIP == "" || !podReady(pod) {
-				return false, nil
-			}
-			addr = fmt.Sprintf("%s:%d", pod.Status.PodIP, 22)
-			// PodReady is the kubelet's verdict on the container's readiness probe, not proof that port
-			// 22 answers: images that start sshd from an entrypoint script are Ready first and dialable
-			// later. ADR-0005 makes readiness "one address answers on 22 from here", and the claim path
-			// already asks exactly that, so the pod path asks it too.
-			if err := probeAddr(ctx, addr); err != nil {
-				return false, nil
-			}
-			return true, nil
-		})
+	err := // 1s, not 250ms. client-go's default limiter is 5 QPS with a burst of 10, and each poll is one
+		// GET; at four polls a second the acquire that follows a create had no quota left and failed
+		// with "rate: Wait(n=1) would exceed context deadline" -- a provisioning timeout that was really
+		// a self-inflicted rate limit.
+		wait.PollUntilContextTimeout(ctx, time.Second, k.cfg.Provider.ReadyTimeout, true,
+			func(ctx context.Context) (bool, error) {
+				pod, err := k.client.CoreV1().Pods(k.cfg.Namespace).Get(ctx, name, metav1.GetOptions{})
+				if err != nil {
+					return false, err
+				}
+				if pod.Status.Phase == corev1.PodFailed {
+					return false, fmt.Errorf("pod %s failed: %s", name, pod.Status.Message)
+				}
+				if pod.Status.PodIP == "" || !podReady(pod) {
+					return false, nil
+				}
+				addr = fmt.Sprintf("%s:%d", pod.Status.PodIP, k.sshPort())
+				// PodReady is the kubelet's verdict on the container's readiness probe, not proof that port
+				// 22 answers: images that start sshd from an entrypoint script are Ready first and dialable
+				// later. ADR-0005 makes readiness "one address answers on 22 from here", and the claim path
+				// already asks exactly that, so the pod path asks it too.
+				if err := probeAddr(ctx, addr); err != nil {
+					return false, nil
+				}
+				return true, nil
+			})
 	if err != nil {
 		return "", fmt.Errorf("wait for pod %s: %w", name, err)
 	}
 	return addr, nil
+}
+
+// sshPort is the port to dial on an instance, and the port the pod declares. One accessor so the
+// two can never disagree.
+func (k *Kubernetes) sshPort() int {
+	if k.cfg.SSHPort <= 0 {
+		return 22
+	}
+	return k.cfg.SSHPort
 }
 
 func podReady(pod *corev1.Pod) bool {
@@ -1007,7 +1025,7 @@ func podReady(pod *corev1.Pod) bool {
 func (k *Kubernetes) instanceFromPod(pod *corev1.Pod) Instance {
 	addr := ""
 	if pod.Status.PodIP != "" {
-		addr = fmt.Sprintf("%s:%d", pod.Status.PodIP, 22)
+		addr = fmt.Sprintf("%s:%d", pod.Status.PodIP, k.sshPort())
 	}
 	return k.instance(addr, pod.Name, string(pod.UID), pod.Annotations)
 }
