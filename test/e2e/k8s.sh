@@ -276,7 +276,13 @@ fi
 # ---------------------------------------------------------------- summary
 echo
 printf '  passed=%d failed=%d na=%d\n' "$pass" "$fail" "$na"
-[ "$fail" -eq 0 ] || exit 1
+if [ "$fail" -ne 0 ]; then
+    # Without this the temp dir is removed and the only evidence is gone: every AC says "no", and
+    # nothing says why. The gateway log is the answer to "why could it not reach the instance".
+    echo "--- byre log (last 40 lines) ---" >&2
+    tail -40 "$WORK/byre.log" >&2 2>/dev/null || echo "(no log)" >&2
+    exit 1
+fi
 if [ "$na" -ne 0 ]; then
     echo "  N/A items are not passes; they are listed above with the reason each could not run." >&2
 fi

@@ -292,6 +292,19 @@ jobs:
           docker build -q -t byre-e2e-sandbox:ci /tmp/sbx
           kind load docker-image byre-e2e-sandbox:ci --name byre-e2e
           echo "POOL_KEY=/tmp/sbx/keys/id_key" >> "$GITHUB_ENV"
+      - name: route to the pod network
+        if: env.SKIP_E2E != '1'
+        run: |
+          set -e
+          # kind runs the node as a container, so pod IPs live inside that container's network and the
+          # host has no route to them. byre runs on the host here (it consumes a kubeconfig), so it
+          # could create a pod, wait for it, and then fail to dial it -- which is exactly what the first
+          # green-cluster run did: `no instance for identity`, every AC failing, no useful error.
+          node_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' byre-e2e-control-plane)
+          pod_cidr=$(kubectl get nodes -o jsonpath='{.items[0].spec.podCIDR}')
+          echo "node=$node_ip pod_cidr=$pod_cidr"
+          sudo ip route add "$pod_cidr" via "$node_ip"
+          ip route | grep "$pod_cidr"
       - name: run
         if: env.SKIP_E2E != '1'
         run: |
