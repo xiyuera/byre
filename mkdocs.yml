@@ -11,7 +11,11 @@ site_name: byre
 site_description: >-
   A lease-based SSH gateway for agent sandboxes: the client's public key is the lease, so one agent
   keeps one instance exclusively until the lease expires.
-site_url: https://xiyuera.github.io/byre/
+# The canonical home. GitHub Pages still serves the same build at
+# https://xiyuera.github.io/byre/ as a mirror, but every canonical/hreflang/og:url/sitemap entry points
+# here -- so a search engine credits one address, not two. `:8443` is the port the whole cd1 site group
+# uses (hermes, git, mm, jobindex); 443 is not listening there and 80 is blocked by the provider.
+site_url: https://byre.xiyuera.site:8443/
 repo_url: https://github.com/xiyuera/byre
 repo_name: xiyuera/byre
 edit_uri: edit/main/docs/
