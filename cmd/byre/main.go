@@ -722,6 +722,7 @@ func buildBackends(cfg *config.Config, logger *slog.Logger, dryRun bool) (map[st
 					Home:          persistentHome(b.Provider.Volumes),
 				},
 				IdentityName:        identityNamer(cfg, b.Name),
+				SSHPort:             b.SSH.Port.Value(),
 				SSHUser:             b.SSH.User,
 				SSHPrivateKey:       b.SSH.PrivateKey,
 				HostKeyPolicy:       b.SSH.HostKeyPolicy,
