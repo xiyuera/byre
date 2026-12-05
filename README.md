@@ -1,8 +1,8 @@
 # byre
 
-**English** · [中文](README.zh-CN.md) · **[Documentation ↗](https://byre.xiyuera.site:8443/)**
+**English** · [中文](README.zh-CN.md) · **[Documentation ↗](https://byre.xiyuera.site/)**
 
-[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site:8443/)
+[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/)
 
 byre is the SSH gateway layer for agent sandboxes: it keys the lease on **identity** — the client's
 public key — not on a connection, so one agent keeps one instance exclusively until the lease expires.
@@ -37,7 +37,7 @@ flowchart LR
 The same pages are published as a site — easier to read than a wall of markdown, and it carries the ones
 that only make sense rendered:
 
-[![the byre documentation site](docs/assets/images/landing.png)](https://byre.xiyuera.site:8443/)
+[![the byre documentation site](docs/assets/images/landing.png)](https://byre.xiyuera.site/)
 
 The gateway authenticates the client with a public key and nothing else. From that key it derives an
 identity, and the identity holds exactly one instance for as long as it keeps connecting. Idle time ends a

@@ -3,4 +3,4 @@ Allow: /
 
 # Two language trees, both indexable: the English pages and /zh/. A translated page and its source
 # are different URLs with different content, which is what a search engine wants.
-Sitemap: https://byre.xiyuera.site:8443/sitemap.xml
+Sitemap: https://byre.xiyuera.site/sitemap.xml
