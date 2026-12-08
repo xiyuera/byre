@@ -25,6 +25,6 @@
   "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "beb888a8dbf84d3a286c54de1b4ebaddaaeb57e174a7268516c296138dc1eb3f"},
   "./docs/roadmap.zh.md": {"source": "./docs/roadmap.md", "digest": "6043c2ebaf4840047aced082244c877813dc5f90bd085d1e52241225b9d5cb1b"},
   "./docs/stability.zh.md": {"source": "./docs/stability.md", "digest": "e660bcc81eb2cec1b60c6bdcc41bd2af10efbb0f757012a44e3960e27a46b328"},
-  "./docs/why-not-a-jump-host.zh.md": {"source": "./docs/why-not-a-jump-host.md", "digest": "47635dd4a47215ae5c9e229f4306aa7872a21acd6ed2357c63b0a17fa0e944ba"},
+  "./docs/why-not-a-jump-host.zh.md": {"source": "./docs/why-not-a-jump-host.md", "digest": "8123274c79256a83cb8a51b8c7ecd890dcba433bdc85ea25ccd174961cfc180f"},
   "./examples/local-quickstart/README.zh-CN.md": {"source": "./examples/local-quickstart/README.md", "digest": "6b78ab360cab97d41742dfd926ae7a1f3461f49369645cc08185aba2fa21bd79"}
 }
