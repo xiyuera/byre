@@ -13,9 +13,8 @@ site_description: >-
   keeps one instance exclusively until the lease expires.
 # The canonical home. GitHub Pages still serves the same build at
 # https://xiyuera.github.io/byre/ as a mirror, but every canonical/hreflang/og:url/sitemap entry points
-# here -- so a search engine credits one address, not two. `:8443` is the port the whole cd1 site group
-# uses (hermes, git, mm, jobindex); 443 is not listening there and 80 is blocked by the provider.
-site_url: https://byre.xiyuera.site:8443/
+# here -- so a search engine credits one address, not two.
+site_url: https://byre.xiyuera.site/
 repo_url: https://github.com/xiyuera/byre
 repo_name: xiyuera/byre
 edit_uri: edit/main/docs/
