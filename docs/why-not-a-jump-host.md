@@ -18,6 +18,43 @@ thing and fails in three places:
 bookkeeping describes *a* filesystem and the gateway quietly handed it three. There is no error to catch:
 the failure surfaces later as a missing file in a build, or as a test that passes locally and not here.
 
+### The same task, four connections
+
+An agent syncing a tree, building, and pulling the artefact back is not one command. Written out, it is
+this — and every line of it exits 0 against a plain jump host:
+
+```sh
+tar -cz . | ssh agent@sandbox-gw 'mkdir -p /work && tar -xz -C /work'   # upload the tree
+ssh agent@sandbox-gw 'cd /work && make -j4'                             # build it
+ssh agent@sandbox-gw 'ls /work/out/'                                     # check the artefact
+scp -P 2222 agent@sandbox-gw:/work/out/bin ./bin                         # copy it back
+```
+
+Under a per-connection allocator those four land wherever was free at the moment:
+
+| command | lands on | exit code | the agent believes |
+|---|---|---|---|
+| upload | instance A | 0 | the tree is in `/work` |
+| build | instance B | **0** (B has a compiler) | the tree was built |
+| `ls` | instance A | 0 | the artefact exists |
+| `scp` | instance C | **1** — no such file | the build failed |
+
+Four successful commands, one failed `scp`, and the wrong conclusion: "the build is fine, the copy step
+is broken." The actual fault is that `make` ran in an empty directory on B and happily reported success,
+because a Makefile-less `make` in an empty tree does nothing and returns 0.
+
+The same four commands under byre need no changes — the key is the identity, so all four land on the
+same instance for as long as the lease holds:
+
+```
+$ ssh agent@sandbox-gw 'hostname; ls /work/out/'
+byre-a4f2c1                                  # same instance every time
+bin/
+```
+
+That is the whole difference. Nothing in the client changed; the gateway stopped guessing.
+
+
 The fix is to key allocation on something that outlives a connection. After authentication SSH carries
 exactly one such thing — the public key the client proved possession of. That is the identity, and the lease
 hangs off it. No token to pass, no identifier to remember, no `ControlMaster` to keep alive.
@@ -47,3 +84,23 @@ client does, is silently broken.
 
 The full argument, including what keying on the public key costs in exchange, is in
 [Architecture](handbook/architecture.md#7-why-the-obvious-alternatives-do-not-work).
+
+## When a jump host is enough
+
+Nothing above says a jump host is always the wrong tool. Three cases where it is simply cheaper, and
+where byre is overkill:
+
+- **The task is one connection.** An interactive shell — a human, or an agent that opens one session and
+  works inside it — has no cross-connection state to lose. There is nothing to key a lease on because
+  there is nothing that spans connections.
+- **Instances are interchangeable.** If every command is idempotent and carries no local state, landing on
+  any instance is *correct*, not lucky. Many CI-style workloads are exactly this.
+- **The client already tracks the instance.** If the agent has an API that says "your sandbox is X" and it
+  passes X to every command, the client is doing the bookkeeping already. byre moves that bookkeeping into
+  the gateway so it cannot be forgotten; if your client already cannot forget it, you gain less than the
+  page above implies.
+
+The cost is real and worth stating: byre holds an instance for `ttl + grace` even if the client vanished
+mid-task, so a crashed agent keeps a machine out of the pool until the clock runs out. A jump host has no
+such problem because it has no such promise. [Limits](limits.md) lists the rest.
+
