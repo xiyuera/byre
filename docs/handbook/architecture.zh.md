@@ -1,4 +1,5 @@
 ---
+title: "架构：agent 沙箱的 identity、lease 与接管"
 description: "byre 为什么把分配绑在客户端公钥上：identity 与 lease 的归属、热池与就绪判定、旧实例跨重启被接管，以及四种看起来显然却不成立的修法。"
 ---
 

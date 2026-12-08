@@ -1,6 +1,6 @@
 ---
 jsonld: true
-title: 面向 agent sandbox 的 SSH 网关
+title: "agent 沙箱的 SSH 网关：按公钥分配租约"
 description: "一个基于 lease 的 AI agent 沙箱 SSH 网关。客户端的公钥就是租约：一个 agent 的多条连接落到同一个 instance，重连不会换环境。"
 ---
 
