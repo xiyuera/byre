@@ -1,3 +1,7 @@
+---
+title: "Stability: what byre 1.0 promises"
+---
+
 # What 1.0 promises
 
 This page exists because a version number without a stated promise is a feeling. It lists what breaks

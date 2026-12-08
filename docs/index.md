@@ -1,6 +1,6 @@
 ---
 jsonld: true
-title: SSH gateway for agent sandboxes
+title: "SSH gateway for AI agents — lease-based sandboxes"
 description: A lease-based SSH gateway for AI agent sandboxes. The client's public key is the lease, so an agent's four SSH connections land on the same instance for as long as the lease holds.
 ---
 
