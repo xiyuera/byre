@@ -1,4 +1,5 @@
 ---
+title: "Backends: four ways to give an agent a sandbox"
 description: The four provisioning shapes byre supports — endpoints, workloads, claims and command — and how to tell which one your hosts need.
 ---
 

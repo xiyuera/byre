@@ -10,6 +10,17 @@
   URL; without JSON-LD a search engine has to guess this is a software project rather than a blog.
 #}
 
+{% block htmltitle %}
+  {#
+    mkdocs-material builds <title> from page.title, which is the page's first h1 -- so a front-matter
+    `title:` reached og:title but never the tag a search engine actually reads. Search engines weight
+    <title> heavily and the h1s here are navigation names ("Limits", "Architecture"), which say nothing
+    about what the page is for. Front matter wins when it is present; everything else keeps the default.
+  #}
+  {%- set t = (page.meta.title if page and page.meta and page.meta.title else (page.title if page and page.title else config.site_name)) -%}
+  <title>{{ t if t == config.site_name else t ~ " — " ~ config.site_name }}</title>
+{% endblock %}
+
 {% block extrahead %}
   {{ super() }}
 

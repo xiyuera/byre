@@ -1,4 +1,5 @@
 ---
+title: "Limits: what byre deliberately does not do"
 description: What byre deliberately does not do — single replica, no automated end-to-end gate, no multi-tenant isolation — and what is known to be broken.
 ---
 

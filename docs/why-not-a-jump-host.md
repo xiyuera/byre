@@ -1,4 +1,5 @@
 ---
+title: "Agent sandbox SSH: why a jump host is not enough"
 description: A plain jump host hands each SSH connection to a free instance; byre binds the whole session to an identity. What that changes, and what it costs.
 ---
 
