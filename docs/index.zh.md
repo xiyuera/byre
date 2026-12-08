@@ -73,6 +73,8 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 | 在你已有的机器前面放一个网关 | [选择后端](getting-started/backends.md) | 否 |
 | 在 Kubernetes 里按需创建 sandbox | [Kubernetes](getting-started/kubernetes.md) | 是 |
 | 信任它之前先读设计 | [架构](handbook/architecture.md) | — |
+| 想看普通跳板机到底错在哪 | [为什么不是跳板机](why-not-a-jump-host.md) | 否 |
+| 想一次看全 | [文档索引](documentation-index.md) | — |
 
 ## 状态
 

@@ -5,6 +5,9 @@ description: What byre deliberately does not do — single replica, no automated
 
 # Limits and things known to be wrong
 
+This page lists what is broken; [What 1.0 promises](stability.md) lists what will not change without a
+major version. They are different questions and the answers are maintained separately.
+
 Written down rather than discovered in production. If one of these blocks you, that is worth an issue.
 
 ## Single replica

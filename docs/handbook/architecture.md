@@ -89,6 +89,10 @@ Two properties make this work and one deliberate limitation applies:
 - an adopted lease is re-entered idempotently, so the client's next connection gets the same instance —
   and a client that has already died is reaped by the normal `ttl` clock.
 
+What is actually written on the pod, why an unnamespaced label was the wrong shape, and how to read an
+instance's identity back out of the cluster:
+[Reading an identity from the cluster](../identity-on-the-pod.md).
+
 ## 5. Backends
 
 | `provision` | driver | obtain | release |
@@ -139,6 +143,9 @@ for machines that already exist.
 
 The claim this design makes — allocate on identity, not on the connection — is only worth the code if
 the cheaper options fail. Four of them are obvious enough to have been tried by whoever reads this next.
+
+If you want the short version first — what a plain jump host actually does to a four-command task —
+[Why not a jump host](../why-not-a-jump-host.md) shows it with a worked example.
 
 ### Sticking to the source address
 
