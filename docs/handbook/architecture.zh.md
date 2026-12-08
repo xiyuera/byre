@@ -70,6 +70,8 @@ stateDiagram-v2
 - 一次失败的 bind 会把 instance 还给 driver，而不是泄漏它；
 - 被接管的 lease 是幂等重入的，所以客户端的下一条连接拿到同一个 instance——而一个已经死掉的客户端会被正常的 `ttl` 时钟收走。
 
+pod 上到底写了什么、无命名空间的 label 为什么是错的、以及怎么从集群里把 instance 的 identity 读回来：[从集群读 identity](../identity-on-the-pod.md)。
+
 ## 5. backend
 
 | `provision` | driver | 获取 | 释放 |
@@ -107,6 +109,8 @@ type Backend interface {
 | 配置不合法 | 进程在绑定端口之前退出，并列出所有违规项 |
 
 ## 7. 为什么那些看起来显然的替代方案都不成立 {#7-why-the-obvious-alternatives-do-not-work}
+
+想先看短的版本：[为什么不是跳板机](../why-not-a-jump-host.md)里有个写出来的例子，讲普通跳板机对一条四条命令的任务到底做了什么。
 
 这个设计的主张——按 identity 分配，而不是按连接分配——只有当那些更便宜的做法确实失败时，才值得这些代码。其中四种足够显然，下一个读到这里的人大概都想过。
 

@@ -79,6 +79,8 @@ released.
 | A gateway in front of machines you already have | [Choose a backend](getting-started/backends.md) | no |
 | Sandboxes created on demand in Kubernetes | [Kubernetes](getting-started/kubernetes.md) | yes |
 | To read the design before trusting it | [Architecture](handbook/architecture.md) | — |
+| To see what a plain jump host gets wrong | [Why not a jump host](why-not-a-jump-host.md) | no |
+| To see everything at once | [Documentation index](documentation-index.md) | — |
 
 ## Status
 
