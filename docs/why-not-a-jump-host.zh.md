@@ -1,4 +1,5 @@
 ---
+title: "agent 沙箱 SSH：为什么跳板机不够用"
 description: "跳板机把每条连接随手丢给空闲实例，byre 把整个会话绑在一个 identity 上。这一页说清区别改变了什么、代价是什么，以及 annotation 加锁为什么不成立。"
 ---
 

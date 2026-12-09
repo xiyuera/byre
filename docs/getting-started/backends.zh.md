@@ -1,4 +1,5 @@
 ---
+title: "后端：给 agent 一个沙箱的四种方式"
 description: byre 支持的四种 provision 形态——endpoints、workloads、claims 和 command——以及怎么判断你的主机适合哪一种。
 ---
 
