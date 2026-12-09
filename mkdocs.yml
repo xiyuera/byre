@@ -97,6 +97,7 @@ markdown_extensions:
 # Rewrites ```mermaid fences into the shape mermaid.js reads (see hooks/mermaid.py for the measurements).
 hooks:
   - hooks/mermaid.py
+  - hooks/sitemap_lastmod.py
 
 plugins:
   - search
