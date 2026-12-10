@@ -84,10 +84,13 @@ released.
 
 ## Status
 
-Pre-1.0. Identity, lease, warm pool and adoption across restarts are verified on a real cluster
-; of the four provisioning shapes only `claims` has a cluster run.
-Single replica, and no automated end-to-end gate — the cluster runs were executed by hand.
-[Limits](limits.md) lists what is deliberately absent, including why one replica is a hard constraint.
+1.0. Identity, lease, warm pool and adoption across restarts are verified on a real cluster; of the
+four provisioning shapes only `claims` has a cluster run. An automated end-to-end gate runs on every
+change in CI — it exercises the lease lifecycle against a throwaway cluster, with two checks marked
+N/A (one needs an unmanaged sshd host, one needs CRD-backed storage).
+
+Single replica is a hard constraint. [Limits](limits.md) lists what is deliberately absent, including
+why.
 
 Apache-2.0. Renamed from `keypod` — not affiliated with any same-named project, and the licence grants no
 trademark rights.
