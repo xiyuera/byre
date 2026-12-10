@@ -86,5 +86,15 @@ matters to you.
 
 ## Not in v1
 
-Multi-replica consistency, dynamic backend balancing, in-instance state persistence, multi-tenancy, a UI.
+Multi-replica consistency, dynamic backend balancing, multi-tenancy, a UI.
 Anything specific to one product belongs in an integration example, not in the gateway.
+
+**A per-identity home directory is implemented, with a cost.** `volumes:` gives each identity a claim
+named after its stable name, so rotating a key reattaches the same home rather than losing it. It rules
+out the warm pool for that backend, because a pooled pod is created before its identity is known and a
+pod's volumes are fixed at creation time. Losing the warm pool is the trade; see
+[the roadmap](roadmap.md).
+
+Nothing persists *inside* a running instance beyond that home: memory, running processes and anything
+written outside the mounted path go away when the lease ends. That is the lease contract, not an
+oversight.
