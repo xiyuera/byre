@@ -1,3 +1,7 @@
+---
+title: "Static endpoints: byre in front of machines that are always on"
+---
+
 # Example: static endpoints (no orchestrator at all)
 
 For machines that are always on: lab boxes, build runners, a single beefy host. The gateway does not

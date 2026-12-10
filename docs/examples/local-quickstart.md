@@ -1,3 +1,7 @@
+---
+title: "Local quickstart: run byre on one machine, no cluster needed"
+---
+
 # Example: the Quick start on one machine, no cluster
 
 The README's five minutes, as a file: `config.yaml` in this directory is a complete configuration for

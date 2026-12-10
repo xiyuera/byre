@@ -1,4 +1,5 @@
 ---
+title: "快速开始：装好 byre，看租约在断线重连之后还在"
 description: "把 byre 装成一个二进制或一个容器，指向 localhost:22，然后看一条 lease 在断线重连之后仍然属于你。不需要集群，也不需要 RBAC。"
 ---
 

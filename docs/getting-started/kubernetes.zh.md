@@ -1,4 +1,5 @@
 ---
+title: "Kubernetes：按需给 agent 创建沙箱并跨重启接管"
 description: "在 Kubernetes 上端到端跑起来的配方：SandboxTemplate、热池、claims、RBAC 逐项装配，每步带验证命令，页尾列出常见的装配错误。"
 ---
 

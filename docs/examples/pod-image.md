@@ -1,3 +1,7 @@
+---
+title: "Any image that speaks SSH: the workloads backend, end to end"
+---
+
 # Example: any image that speaks SSH (`provision: workloads`)
 
 This is the escape hatch: byre creates a bare pod from an image you name, waits for it to accept SSH,

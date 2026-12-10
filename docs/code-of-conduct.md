@@ -1,3 +1,7 @@
+---
+title: "Code of conduct: how we work together in issues and reviews"
+---
+
 # Contributor Covenant Code of Conduct
 
 ## Our Pledge

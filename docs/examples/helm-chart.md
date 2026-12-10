@@ -1,4 +1,5 @@
 ---
+title: "Helm chart: install byre into a Kubernetes cluster"
 description: "Install byre with Helm: the chart ships the ByreLease CRD, a SandboxTemplate and a warm pool. Values for the lease store, TTL, grace and pool size."
 ---
 

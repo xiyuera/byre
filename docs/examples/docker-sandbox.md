@@ -1,3 +1,7 @@
+---
+title: "Docker starter kit: agent sandboxes without a Kubernetes cluster"
+---
+
 # Docker starter kit
 
 The smallest complete byre deployment: one gateway process, sandboxes that are ordinary

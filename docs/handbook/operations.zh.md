@@ -1,4 +1,5 @@
 ---
+title: "运维：部署、轮换主机密钥、读 metrics 与安全升级"
 description: "从部署第一台网关到安全升级：CRD 要先单独 apply、镜像固定到 digest、两级镜像仓库、主机密钥轮换、metrics 与命令行开关，每步带验证命令。"
 ---
 

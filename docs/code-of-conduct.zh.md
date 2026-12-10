@@ -1,3 +1,7 @@
+---
+title: "行为准则：在 issue 和 review 里我们怎么对待彼此"
+---
+
 # Contributor Covenant 行为准则
 
 ## 我们的承诺

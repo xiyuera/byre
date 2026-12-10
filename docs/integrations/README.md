@@ -1,3 +1,7 @@
+---
+title: "Integrations: wiring byre into an agent runtime or a CI job"
+---
+
 # Integrations
 
 Product-specific notes live here and only here. The core (code, config schema, examples) stays generic:

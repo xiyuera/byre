@@ -1,3 +1,7 @@
+---
+title: "从集群读沙箱身份：这个实例现在属于哪个 agent"
+---
+
 # 从集群里读出一个 instance 的 identity
 
 直到 2026-11-20，identity 被记录的地方只有 claim 上的一个 annotation（`byre.io/identity`，即客户端密钥的 fingerprint）。其余全是常量：SandboxTemplate 给每个 pod 都挂 `hermes.profile: default`，不管是谁占着它，于是 `kubectl get pods` 显示出一池一模一样的 sandbox，而那个合理却错误的结论是「default profile 跑了两份」。

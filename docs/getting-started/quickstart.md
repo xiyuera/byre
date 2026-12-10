@@ -1,4 +1,5 @@
 ---
+title: "Quick start: install byre and hold one lease across a reconnect"
 description: Install byre as one binary or a container, point it at localhost:22, and watch a lease survive a reconnect. The smallest working gateway, in about five minutes.
 ---
 

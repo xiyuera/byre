@@ -1,3 +1,7 @@
+---
+title: "Agent runtime integration: incremental file sync over one lease"
+---
+
 # Integration: an agent runtime with incremental file sync
 
 The reference client for this project. It is an agent that keeps a workspace on the remote side and

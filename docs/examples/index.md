@@ -1,3 +1,7 @@
+---
+title: "Examples: six runnable byre recipes, one per provisioning shape"
+---
+
 # Examples
 
 Six runnable shapes, one per provisioning model plus the end-to-end starter kits. Each page is the

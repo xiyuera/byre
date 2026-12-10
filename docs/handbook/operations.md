@@ -1,4 +1,5 @@
 ---
+title: "Operations: deploying, rotating host keys, and reading the metrics"
 description: "Running byre: first install, the cluster permission that is not in the overlay, host-key rotation, metrics, flags, safe upgrades and uninstall."
 ---
 

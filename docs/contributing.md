@@ -1,3 +1,7 @@
+---
+title: "Contributing: build byre, run the tests, and send a patch"
+---
+
 # Contributing
 
 ## Ground rules

@@ -1,4 +1,5 @@
 ---
+title: "本机示例：一台机器跑通 byre，不需要集群"
 description: "README 那五分钟的完整文件版：用 provision: endpoints 在一台已有机器上跑起来，读两份配置、跑四条命令，看两条连接落到同一个 instance。"
 ---
 

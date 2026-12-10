@@ -1,4 +1,5 @@
 ---
+title: "Backends in detail: every field, readiness rule and failure mode"
 description: Every field of the four provisioning backends, the readiness rule, what each one does when it fails, and the contract a `command` backend must honour.
 ---
 

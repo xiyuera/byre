@@ -1,4 +1,5 @@
 ---
+title: "Troubleshooting SSH: connecting, sessions, leases, and pool warm-up"
 description: What each byre failure looks like from the client and from the gateway log, and which one to check first. Ordered by how often each one is the cause.
 ---
 

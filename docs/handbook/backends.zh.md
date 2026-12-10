@@ -1,4 +1,5 @@
 ---
+title: "backend 详解：四种形态的字段、就绪判定与失败行为"
 description: "四种 provision 形态的字段、就绪判定和失败行为，以及 `command` 必须遵守的契约——只在 stdout 输出一个 JSON 对象。"
 ---
 

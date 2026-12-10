@@ -1,4 +1,5 @@
 ---
+title: "静态 endpoints：给一直在线的机器加一层 SSH 租约"
 description: "给一直开机的机器当 sandbox：主机只要 sshd 和池公钥，gateway 只在 identity 之间轮换、从不创建或销毁任何东西。含配置片段与重启后的行为差异。"
 ---
 
