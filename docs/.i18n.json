@@ -23,7 +23,7 @@
   "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "b9c7de42f82b5aba16580632abd01989bf5c2f17fa20824a45451f01d09e30ef"},
   "./docs/integrations/README.zh.md": {"source": "./docs/integrations/README.md", "digest": "b67e5ca200d86e06d2b8cb58478fb2ae2c23bf9c294d8b351339b57cf78c31be"},
   "./docs/integrations/agent-runtime.zh.md": {"source": "./docs/integrations/agent-runtime.md", "digest": "3edc7e53c0647aab9bd305df73856c043015a12e5dbe1f2a9569e0fd600fc025"},
-  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "f61549bca8f75f977ae654ce7672b97c22bd1389d6f054e9020f5231f4ac90fc"},
+  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "85763dfd5b6ebb744dc7407cea94116ff41c1bda94d6fc8f0c8878a83f923569"},
   "./docs/roadmap.zh.md": {"source": "./docs/roadmap.md", "digest": "33eac4deed4a16fd8447368c83db18a138d6076d6db445bc7ffa4984f27c73a8"},
   "./docs/run-claude-code-on-a-lease.zh.md": {"source": "./docs/run-claude-code-on-a-lease.md", "digest": "d7025546dc8e397dcc83a87c5e9d211b39fa48618b4bf840971febb5535a303e"},
   "./docs/stability.zh.md": {"source": "./docs/stability.md", "digest": "e660bcc81eb2cec1b60c6bdcc41bd2af10efbb0f757012a44e3960e27a46b328"},
