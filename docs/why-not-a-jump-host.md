@@ -32,16 +32,24 @@ scp -P 2222 agent@sandbox-gw:/work/out/bin ./bin                         # copy 
 
 Under a per-connection allocator those four land wherever was free at the moment:
 
-| command | lands on | exit code | the agent believes |
+| command | lands on | exit code | what that code is about |
 |---|---|---|---|
-| upload | instance A | 0 | the tree is in `/work` |
-| build | instance B | **0** (B has a compiler) | the tree was built |
-| `ls` | instance A | 0 | the artefact exists |
-| `scp` | instance C | **1** — no such file | the build failed |
+| upload | instance A | 0 | a tree was unpacked on A |
+| build | instance B | **2** — `No targets specified and no makefile found` | `/work` on B is empty |
+| `ls` | instance A | 0 | A has the tree |
+| `scp` | instance C | **1** — no such file | C has neither |
 
-Four successful commands, one failed `scp`, and the wrong conclusion: "the build is fine, the copy step
-is broken." The actual fault is that `make` ran in an empty directory on B and happily reported success,
-because a Makefile-less `make` in an empty tree does nothing and returns 0.
+Every code is correct about the machine that produced it, and none of them is about your task. The build
+says "no Makefile" when the Makefile is on A; `ls` succeeds because A is the machine that got the tree.
+
+The usual next move makes it worse: the build failed, so you re-run it, the retry lands on A, A has the
+tree, the build succeeds, and the copy works. The task is **flaky, not broken** — and the second success
+confirms the wrong theory. That is the shape a per-connection allocator gives you: a build that passes
+about one time in three.
+
+[Agent SSH: build failed, then `no such file`](agent-ssh-build-failed.md) works through this error by
+error, including the two cases where the exit codes are actively misleading (a truncated Makefile makes
+`make` exit 0, and a `tar` that dies mid-stream leaves the pipeline at 0).
 
 The same four commands under byre need no changes — the key is the identity, so all four land on the
 same instance for as long as the lease holds:
