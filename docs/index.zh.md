@@ -78,6 +78,8 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 
 ## 状态
 
-Pre-1.0。identity、lease、热池、跨重启接管都在真集群上验过，但四种 provision 里只有 `claims` 有实跑记录——而且是手工跑的，没有自动化端到端。单副本是硬约束，[限制](limits.md)里写了为什么，以及刻意不做的其他东西。
+1.0。identity、lease、热池、跨重启接管都在真集群上验过，四种 provision 里只有 `claims` 有实跑记录。端到端 gate 已在 CI 里对每次改动运行，覆盖一次性集群上的租约生命周期，其中两项标记 N/A（一项需要非托管的 sshd 主机，一项需要 CRD 存储）。
+
+单副本是硬约束，[限制](limits.md)里写了为什么，以及刻意不做的其他东西。
 
 Apache-2.0。原名叫 `keypod`，与同名项目无关，许可证不授予商标权。

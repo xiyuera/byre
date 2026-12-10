@@ -15,3 +15,7 @@ id_*
 
 # mkdocs build output
 site/
+
+# Local git worktrees created for kanban cards. Each is a separate checkout of this repo;
+# committing them as gitlinks made every card worktree show up as an embedded repository.
+.worktrees/
