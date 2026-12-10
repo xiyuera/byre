@@ -65,6 +65,35 @@ Until then the honest statement is: the gateway guarantees instance continuity o
 window. `ttl` decides how often that window is tested. Raising it to `24h` is a deliberate trade of
 capacity for continuity, not a repair.
 
+**Files can survive it; processes cannot.** `volumes:` gives each identity a claim named after its stable
+name, so the next instance from the same identity reattaches the same directory instead of an empty one —
+rotating a key keeps the home. Two costs, both real: that backend loses the warm pool (a pooled pod is
+created before its identity is known, and a pod's volumes are fixed at creation time), and nothing outside
+the mounted path is kept. Memory, running processes, and anything written to `/tmp` are gone on every
+expiry. [The roadmap](roadmap.md) records when this landed and what it replaced.
+
+## Why the instance is destroyed instead of suspended
+
+The section above describes destruction as the design working. Readers arriving from e2b or from
+`kubernetes-sigs/agent-sandbox` ask the obvious follow-up: why destroy it when you could suspend it?
+
+Three implementations, and what each can actually preserve:
+
+| approach | survives | cost |
+|---|---|---|
+| cgroup freeze (the pod is suspended in place) | processes and memory — but only while the node keeps the pod | collides with the scheduler: one eviction, node drain or memory-pressure kill ends it; the instance is pinned to that node |
+| volume persistence (`volumes:`, implemented) | files under the mounted path | processes and memory are gone; the warm pool is unavailable for that backend |
+| CRIU checkpoint / VM snapshot | everything | needs a particular runtime (CRIU, Firecracker) and an order of magnitude more operations |
+
+byre implements the middle row and stops there. The first row looks cheap until a node is drained. The
+third belongs to whoever operates the runtime, not to a gateway that speaks SSH.
+
+**This is not an argument that the middle row is enough.** e2b's issue #2056 and `agent-sandbox`'s
+PR #2587 both document their own `Suspend`/`Resume` terminating and recreating the pod, so what they call
+"suspend" loses everything in memory. If byre ever implements suspend it has to name which row it is in
+those words — and the row that keeps a process alive has to state the node-affinity cost in the same
+sentence, not in a footnote.
+
 ## `grace: 0s` does not mean "no grace"
 
 `ApplyDefaults` replaces an explicit zero with 60 s, and there is no way to disable it. `pool_size: 0`, by
