@@ -1,4 +1,5 @@
 ---
+title: "Helm 安装：把 byre 装进 Kubernetes 集群"
 description: "用 Helm 安装：chart 带上 ByreLease CRD，可选带上 SandboxTemplate 与热池。必须自己设的只有池密钥和谁能连。"
 ---
 

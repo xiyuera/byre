@@ -1,4 +1,5 @@
 ---
+title: "五秒上手：一条脚本起网关，两条 SSH 落到同一实例"
 description: "一条 ./run.sh 就把 byre 跑起来，只要有 Docker：它演三件事，identity 就是密钥、lease 按 identity 算、backend 只是配置。命令表与清理步骤在页内。"
 ---
 

@@ -1,3 +1,7 @@
+---
+title: "Reading an instance's identity: which agent owns this sandbox"
+---
+
 # Reading an instance's identity from the cluster
 
 Until 2026-11-20 the only place an identity was recorded was one annotation on the claim

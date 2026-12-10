@@ -1,4 +1,5 @@
 ---
+title: "Kubernetes 起步套件：模板、热池、claims 与 RBAC"
 description: "Kubernetes 上的完整配方：SandboxTemplate、热池、claims、RBAC、Deployment，外加证明它真能跑的验证步骤。"
 ---
 

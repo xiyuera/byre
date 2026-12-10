@@ -1,4 +1,5 @@
 ---
+title: "示例：任何会说 SSH 的镜像都能当 agent 沙箱"
 description: "byre 的逃生通道：用 provision: workloads 指定任意会说 SSH 的 image，byre 创建一个裸 pod 并在 lease 结束时删掉。只要 sshd 和池公钥。"
 ---
 

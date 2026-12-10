@@ -1,3 +1,7 @@
+---
+title: "Documentation index: every byre page, and where to start reading"
+---
+
 # Documentation index
 
 The [home page](index.md) is the front door: what byre is, a five-minute Quick start, and how the four

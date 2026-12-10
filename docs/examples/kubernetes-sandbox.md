@@ -1,4 +1,5 @@
 ---
+title: "Kubernetes starter kit: template, warm pool, claims and RBAC"
 description: "The complete Kubernetes recipe for byre: template, warm pool, claims backend, RBAC, deployment, and the verification steps that prove it works."
 ---
 

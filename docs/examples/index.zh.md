@@ -1,4 +1,5 @@
 ---
+title: "示例：六种 provision 形态，每页都是一份完整配方"
 description: "按 provision 形态分的可运行示例：静态 endpoints、本地快速开始、任意能说 SSH 的镜像、Kubernetes 起步套件、Docker 与 Helm。每页都是完整配方。"
 ---
 
