@@ -9,8 +9,9 @@ description: "Five-second start: clone the repository, bring the gateway up with
 ./run.sh
 ```
 
-That is the whole thing. It generates the keys, renders the config, builds a sandbox image, starts
-both containers and prints the one `ssh` command you need. Nothing to edit, nothing to fill in.
+That is the whole thing. It generates the keys, renders the config, pulls the prebuilt sandbox base
+and copies the pool key onto it, starts both containers and prints the one `ssh` command you need.
+Nothing to edit, nothing to fill in.
 
 You need Docker. Nothing else — no Go, no cluster, no controller, no registry login.
 

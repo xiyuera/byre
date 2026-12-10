@@ -1,0 +1,160 @@
+name: quickstart-image
+
+# Publishes the sandbox image that `examples/quickstart/run.sh` used to build on the reader's
+# machine: pull alpine, `apk add openssh-server`, `ssh-keygen -A`. That step is the slowest and the
+# most fragile part of a first run (a machine that cannot reach a base-image registry fails there,
+# not at anything byre does), and none of it is about byre.
+#
+# The published image is deliberately KEYLESS. `authorized_keys` is an empty file: the only key that
+# may log into a sandbox is the pool key, it is generated on the user's machine on first run, and
+# baking one in would mean publishing its private half to everyone. So this image is a base to build
+# `FROM`, and `run.sh` adds the one layer that matters -- a COPY of the pool public key -- in about a
+# second. Everything expensive is already below it.
+#
+# Same two repo variables as release.yml decide who publishes, so "which forge owns ghcr.io" is
+# answered in one place: `BUILD_FORGE` (unset = github) and `REGISTRY` (unset on github = ghcr.io).
+# No `uses:` anywhere, for the same reason ci.yml and release.yml have none: a self-hosted forge
+# must not depend on reaching an action registry.
+
+on:
+  push:
+    tags: ["v*"]
+  # Manual trigger: the tag path only runs on a release, and the point of this image is that a first
+  # run does not build. Without this, a fix to the sandbox Dockerfile could not reach readers until
+  # the next release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  GH_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
+  REGISTRY: ${{ vars.REGISTRY }}
+  REGISTRY_USER: ${{ vars.REGISTRY_USER || github.actor }}
+  REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN || github.token }}
+  BUILD_FORGE: ${{ vars.BUILD_FORGE || 'github' }}
+  # Repository name of the image, without registry, owner or tag. `ghcr.io/xiyuera/byre-sandbox`,
+  # which is what docs/getting-started/quickstart.md tells readers to pull.
+  IMAGE_NAME: byre-sandbox
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        run: |
+          forge=github
+          [ "${GITHUB_SERVER_URL}" = "https://github.com" ] || forge=gitea
+          if [ "$forge" != "${BUILD_FORGE}" ]; then
+            echo "BUILD_FORGE=${BUILD_FORGE} but this is ${forge}; not building here."
+            exit 0
+          fi
+          host="${GITHUB_SERVER_URL#https://}"
+          # Full clone, not --depth: the tag list below decides whether this build may move
+          # `latest`, and a shallow clone does not carry the other tags.
+          git clone "https://x:${GH_TOKEN}@${host}/${GITHUB_REPOSITORY}.git" .
+          case "${GITHUB_REF}" in
+            refs/tags/*) git checkout -q "${GITHUB_REF_NAME}" ;;
+            *)           git checkout -q "${GITHUB_SHA}" ;;
+          esac
+          echo "at $(git rev-parse --short HEAD) (${GITHUB_REF})"
+
+      - name: build and push image
+        run: |
+          # BEGIN publish-image
+          # Driven by scripts/test_quickstart_image_workflow.sh, which cuts this block out and runs it
+          # against a stub docker: a copy in the test would drift from what runs on a tag.
+          set -eu
+          forge=github
+          [ "${GITHUB_SERVER_URL}" = "https://github.com" ] || forge=gitea
+          [ "$forge" = "${BUILD_FORGE}" ] || exit 0
+
+          # Registry resolution, identical to release.yml: an unset vars.REGISTRY means ghcr.io on
+          # github (the job token authenticates it) and "no registry wired up" anywhere else, which
+          # skips rather than failing a tag build that was otherwise fine.
+          if [ -z "${REGISTRY:-}" ]; then
+            if [ "$forge" = github ]; then
+              REGISTRY=ghcr.io
+              echo "vars.REGISTRY unset on github; publishing to ghcr.io"
+            else
+              echo "vars.REGISTRY unset on ${GITHUB_SERVER_URL}; skipping image publish for this forge"
+              exit 0
+            fi
+          fi
+          owner=$(printf '%s' "${GITHUB_REPOSITORY%%/*}" | tr 'A-Z' 'a-z')
+          ref="${REGISTRY}/${owner}/${IMAGE_NAME}"
+          short=$(git rev-parse --short HEAD)
+
+          case "${GITHUB_REF}" in
+            refs/tags/*)
+              tag="${GITHUB_REF_NAME}"
+              tags=(-t "${ref}:${tag}")
+              # `latest` only for the highest tag, so a patch cut after a higher minor cannot move
+              # `latest` backwards for everyone who pulls without a version. Same rule as release.yml.
+              highest=$(git tag -l 'v*' --sort=-v:refname | head -1)
+              if [ "$tag" = "$highest" ]; then
+                tags+=(-t "${ref}:latest")
+                echo "$tag is the highest tag: also tagging latest"
+              else
+                echo "$tag is not the highest tag ($highest): tagging ${tag} only"
+              fi
+              verify="${ref}:${tag}"
+              ;;
+            *)
+              # A manual run has no tag of its own. It publishes the commit it was run on, and
+              # moves `latest`, which is what the docs point readers at.
+              tags=(-t "${ref}:latest")
+              verify="${ref}:latest"
+              echo "manual run on ${GITHUB_REF_NAME}: publishing latest from ${short}"
+              ;;
+          esac
+          # Always also tag the commit, so a report of "latest is broken" can be pinned down.
+          tags+=(-t "${ref}:sha-${short}")
+
+          # The build context. Dockerfile.sandbox COPYs `keys/id_key.pub` into the sandbox user's
+          # authorized_keys; an empty file here is the deliberate "keyless" image described at the
+          # top of this file -- it is not an oversight and it is asserted after the push below.
+          ctx=$(mktemp -d)
+          mkdir -p "$ctx/keys"
+          : > "$ctx/keys/id_key.pub"
+          cp examples/docker-sandbox/Dockerfile.sandbox "$ctx/Dockerfile"
+
+          echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "${REGISTRY_USER:-x}" --password-stdin
+          docker buildx create --use --name byre-sandbox-builder >/dev/null 2>&1 || true
+          # Per-architecture work here is pulling alpine and running apk -- both platforms are cheap,
+          # so this follows release.yml's linux/amd64,linux/arm64 rather than being amd64-only.
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --cache-from "type=registry,ref=${ref}-buildcache" \
+            --cache-to "type=registry,ref=${ref}-buildcache,mode=max" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.description=Keyless base for a byre sandbox: sshd listening, nobody may log in until you add your pool key" \
+            -f "$ctx/Dockerfile" \
+            "${tags[@]}" --push "$ctx"
+
+          digest=$(docker buildx imagetools inspect "$verify" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "image ${verify}@${digest}"
+
+          # Read the artifact back instead of trusting the build log, twice:
+          #   1. the manifest is in the registry with both platforms in it;
+          #   2. the keyless claim is true -- authorized_keys is 0 bytes in the image that was just
+          #      pushed. An image with a baked key would pass every other check here and be a
+          #      published private key.
+          docker buildx imagetools inspect "$verify" | sed -n '/Manifests:/,$p'
+          native_arch=$(uname -m)
+          case "$native_arch" in
+            x86_64)  native_arch=amd64 ;;
+            aarch64) native_arch=arm64 ;;
+          esac
+          bytes=$(docker run --rm --platform "linux/${native_arch}" --entrypoint /bin/sh "$verify" \
+                    -c 'stat -c %s /home/sandbox/.ssh/authorized_keys' | tr -d '[:space:]')
+          echo "authorized_keys in ${verify} is '${bytes}' bytes"
+          [ "$bytes" = "0" ] || {
+            echo "FAIL: the pushed image carries an authorized_keys file; it must be empty (see the header)" >&2
+            exit 1
+          }
+          # And the thing it exists for: sshd is installed and configured, not just alpine.
+          docker run --rm --platform "linux/${native_arch}" --entrypoint /bin/sh "$verify" \
+            -c 'command -v /usr/sbin/sshd >/dev/null && grep -c "^AllowUsers sandbox$" /etc/ssh/sshd_config.d/byre.conf'
+          # END publish-image
