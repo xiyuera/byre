@@ -133,6 +133,7 @@ plugins:
             Quick start: 快速开始
             Choose a backend: 选择 backend
             Kubernetes: Kubernetes
+            Run Claude Code or Codex: 跑 Claude Code 或 Codex
             Handbook: 手册
             Architecture: 架构
             Backends in detail: backend 详解
@@ -189,6 +190,7 @@ nav:
       - Quick start: getting-started/quickstart.md
       - Choose a backend: getting-started/backends.md
       - Kubernetes: getting-started/kubernetes.md
+  - Run Claude Code or Codex: run-claude-code-on-a-lease.md
   - Handbook:
       - Architecture: handbook/architecture.md
       - Backends in detail: handbook/backends.md

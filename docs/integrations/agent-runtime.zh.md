@@ -83,3 +83,6 @@ BYRE_CFG=<config> BYRE_KEY=<client-key> test/e2e/run.sh
 | `ControlPersist` 在 session 中途过期 | 在 `grace` 内重连会回到同一个 instance |
 | 不重传没变的文件 | 永远不要把活着的 identity 挪到另一个 instance |
 | 空闲 300 s 后拆除 | `ttl` 必须超过它；lease 被回收，instance 被销毁 |
+
+Claude Code 与 Codex 走的正是这个形状，没有单独的产品笔记：[在租约上跑 Claude Code 或 Codex](../run-claude-code-on-a-lease.md)
+是写给这两个客户端的读者页，也包括决定它成不成的那一个设置（`lease.ttl` 对着客户端自己的空闲间隔）。
