@@ -102,3 +102,4 @@ see [Limits](../limits.md).
 | Sandboxes created on demand in a cluster | [Kubernetes](kubernetes.md) |
 | How identity, lease, pool and readiness actually fit together | [Architecture](../handbook/architecture.md) |
 | It is running and does not work | [Troubleshooting](../handbook/troubleshooting.md) |
+| Driving it from Claude Code or Codex | [Run Claude Code or Codex on a lease](../run-claude-code-on-a-lease.md) |

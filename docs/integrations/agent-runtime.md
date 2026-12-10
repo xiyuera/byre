@@ -97,3 +97,8 @@ connected), `byre_pool_warm` back to `pool_size` after the checkout refills.
 | `ControlPersist` expiry mid-session | reconnect within `grace` returns the same instance |
 | no re-upload of unchanged files | never move a live identity to another instance |
 | teardown after 300 s idle | `ttl` must exceed it; the lease is reaped, the instance is destroyed |
+
+Two clients that want this shape without a client note of their own are Claude Code and Codex:
+[Run Claude Code or Codex on a lease](../run-claude-code-on-a-lease.md) is the reader-facing page for
+both, including the one setting that decides whether it works (`lease.ttl` against the client's own idle
+gap).

@@ -94,3 +94,4 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 you@127.0.0.1 hostname
 | 在集群里按需创建 sandbox | [Kubernetes](kubernetes.md) |
 | identity、lease、池、就绪判据到底怎么拼起来 | [架构](../handbook/architecture.md) |
 | 它跑着但不对 | [排错](../handbook/troubleshooting.md) |
+| 让 Claude Code 或 Codex 用它 | [在租约上跑 Claude Code 或 Codex](../run-claude-code-on-a-lease.md) |
