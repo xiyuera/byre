@@ -57,7 +57,9 @@ name changed mid-conversation.
 byre cannot close this from its side: the expiry is the mechanism working as designed, and a banner or
 environment variable telling the client "this is a different instance" is only useful to a client that
 reads it. The fix belongs in the client — re-sync unconditionally on every connection, or verify an
-instance token before trusting the remote side.
+instance token before trusting the remote side. A client that does not notice is how a build ends up running
+in an empty directory: [the four-command walkthrough](agent-ssh-build-failed.md) starts from that error and
+works back to the lease.
 
 Until then the honest statement is: the gateway guarantees instance continuity only inside the lease
 window. `ttl` decides how often that window is tested. Raising it to `24h` is a deliberate trade of

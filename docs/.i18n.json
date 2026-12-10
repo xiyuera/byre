@@ -1,5 +1,6 @@
 {
   "./README.zh-CN.md": {"source": "./README.md", "digest": "3a6a81017ebf587bff6832eaa5762c2106165215cbacbd04aaabae5b28f91457"},
+  "./docs/agent-ssh-build-failed.zh.md": {"source": "./docs/agent-ssh-build-failed.md", "digest": "7d04ae7da9215abf46fa20164a9adec173f42319d0bf5930b7fe81dd40f3bf16"},
   "./docs/code-of-conduct.zh.md": {"source": "./docs/code-of-conduct.md", "digest": "053ce9b0d6b4757e6b227391f5dc8ccd0e9c8077f43e7f108ce5e6a8aad412b1"},
   "./docs/contributing.zh.md": {"source": "./docs/contributing.md", "digest": "dae2be221fb07c457900de9c3f3b3388105c76ec608e8bd16438016f7f349d9f"},
   "./docs/documentation-index.zh.md": {"source": "./docs/documentation-index.md", "digest": "e4e0be19dbc97e289a679c1b20c5bbb726b6c300766647dafae3e325bd8f6edb"},
@@ -22,9 +23,9 @@
   "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "0953464fe56c67b3b06f745a10e602a771c1fc5d850d55fc63de6d570ba53f69"},
   "./docs/integrations/README.zh.md": {"source": "./docs/integrations/README.md", "digest": "4540ff1e33d3ab809c03d20e3da613850189b28c24c25ba87988d20f1ee8b18a"},
   "./docs/integrations/agent-runtime.zh.md": {"source": "./docs/integrations/agent-runtime.md", "digest": "c7e5853ee07f9fae95bbe8490ff70deecd2f716b30d8890cc2efd08f0eb56f26"},
-  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "98f786ed0d8dfb6c05c77952ae538776c4192d8703ff59ea54af861e2f59f9f0"},
+  "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "f61549bca8f75f977ae654ce7672b97c22bd1389d6f054e9020f5231f4ac90fc"},
   "./docs/roadmap.zh.md": {"source": "./docs/roadmap.md", "digest": "6043c2ebaf4840047aced082244c877813dc5f90bd085d1e52241225b9d5cb1b"},
   "./docs/stability.zh.md": {"source": "./docs/stability.md", "digest": "e660bcc81eb2cec1b60c6bdcc41bd2af10efbb0f757012a44e3960e27a46b328"},
-  "./docs/why-not-a-jump-host.zh.md": {"source": "./docs/why-not-a-jump-host.md", "digest": "8123274c79256a83cb8a51b8c7ecd890dcba433bdc85ea25ccd174961cfc180f"},
+  "./docs/why-not-a-jump-host.zh.md": {"source": "./docs/why-not-a-jump-host.md", "digest": "dc73eeb44d3883c0f7921a4be1eac453718237877e941f3d3ece338a13359b1b"},
   "./examples/local-quickstart/README.zh-CN.md": {"source": "./examples/local-quickstart/README.md", "digest": "6b78ab360cab97d41742dfd926ae7a1f3461f49369645cc08185aba2fa21bd79"}
 }
