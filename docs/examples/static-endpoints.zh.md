@@ -1,5 +1,5 @@
 ---
-description: "给一直开机的机器用：实验室机器、构建 runner、一台很强的主机。gateway 不创建也不销毁任何东西，只决定谁拿哪台。"
+description: "给一直开机的机器当 sandbox：主机只要 sshd 和池公钥，gateway 只在 identity 之间轮换、从不创建或销毁任何东西。含配置片段与重启后的行为差异。"
 ---
 
 # 示例：静态 endpoints（完全不需要编排器）

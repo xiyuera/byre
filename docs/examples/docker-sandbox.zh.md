@@ -1,5 +1,5 @@
 ---
-description: "用普通 docker 容器跑 byre，不用 Kubernetes。三个脚本就是全部 backend 契约，换成你自己的即可。"
+description: "不装 Kubernetes，sandbox 就是普通 docker 容器：四步跑起来，三个脚本 acquire、release、list 就是全部 backend 契约，可换成任何东西。"
 ---
 
 # Docker 起步套件
