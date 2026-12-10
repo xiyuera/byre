@@ -147,6 +147,7 @@ plugins:
             Docker starter kit: Docker starter kit
             Helm chart: Helm chart
             Why not a jump host: 为什么不是跳板机
+            Build failed on a different machine: 构建失败：命令落在不同机器上
             Limits: 限制
             What 1.0 promises: 1.0 承诺什么
             Reference: 参考
@@ -203,6 +204,7 @@ nav:
       - Docker starter kit: examples/docker-sandbox.md
       - Helm chart: examples/helm-chart.md
   - Why not a jump host: why-not-a-jump-host.md
+  - Build failed on a different machine: agent-ssh-build-failed.md
   - Limits: limits.md
   - What 1.0 promises: stability.md
   - Reference:

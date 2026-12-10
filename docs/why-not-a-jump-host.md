@@ -54,6 +54,10 @@ bin/
 
 That is the whole difference. Nothing in the client changed; the gateway stopped guessing.
 
+If you arrived here from a failed build rather than from a design question, the walkthrough in
+[build failed on a different machine](agent-ssh-build-failed.md) goes the other way round: it starts at
+those four commands and their exit codes, and ends at the reason they ran on three machines.
+
 
 The fix is to key allocation on something that outlives a connection. After authentication SSH carries
 exactly one such thing — the public key the client proved possession of. That is the identity, and the lease
