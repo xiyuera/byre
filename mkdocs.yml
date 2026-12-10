@@ -98,6 +98,7 @@ markdown_extensions:
 hooks:
   - hooks/mermaid.py
   - hooks/sitemap_lastmod.py
+  - hooks/hreflang_absolute.py
 
 plugins:
   - search
