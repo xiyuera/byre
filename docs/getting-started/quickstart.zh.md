@@ -7,6 +7,32 @@ description: "把 byre 装成一个二进制或一个容器，指向 localhost:2
 
 两条路。第一条只需要 Docker；第二条只需要一台你本来就能 `ssh` 过去的机器。
 
+## 第一次跑之前：sandbox 镜像已经建好了
+
+以前第一次跑，大部分时间花在本机那次 `docker build` 里：`apk add openssh-server`、`ssh-keygen -A`。那一步要能连上 base image 的仓库，也是第一次跑最容易停下来的地方，而它跟 byre 本身没有关系。
+
+镜像现在由 CI 建一次并发布，所以不 clone 任何东西，也能看到它起来：
+
+```sh
+docker run --rm -p 2222:22 ghcr.io/xiyuera/byre-sandbox:latest
+```
+
+它会打印 sshd 的启动日志，然后拒绝每一个连接。这就是它正常的样子：镜像里没有你的密钥，所以在 quickstart 把池公钥加进去之前，谁也进不来。发布它的是 `.github/workflows/quickstart-image.yml`，出 release tag 时自动跑；想要比上一个 tag 更新的 base，就在 Actions 页面上手动触发。
+
+这一下省掉了什么，又省不掉什么：
+
+| 第一次跑本来要 | 以前 | 现在 |
+|---|---|---|
+| clone 仓库 | clone | 仍然 clone：`run.sh` 和配置模板在仓库里 |
+| 拉 alpine、`apk add openssh-server`、`ssh-keygen -A` | 在你机器上，几分钟，还要连得通仓库 | 一次 `docker pull` |
+| 生成池密钥和你的客户端密钥 | 在你机器上 | 不变，而且只能在你机器上 |
+| 把池公钥写进 sandbox 的 `authorized_keys` | 那次构建的最后一步 | 一层 `COPY`，一两秒 |
+| 渲染配置、起网关和 sandbox | 两个容器 | 不变：还是两个 |
+
+形状是两件事定死的。sandbox 只认池密钥，而池密钥是第一次跑时在你机器上生成的；镜像里要是已经带了一把，等于把私钥那一半发给所有人。另外这个 demo 本来就是两个容器：一个持有租约的网关，一个被租出去的 sandbox，没有一个进程能装进一个镜像。
+
+拉不到预构建镜像时，`run.sh` 会退回它一直在做的那次构建：离线、镜像源上没有这个 tag、或者 tag 还没发布，都还是原来的行为，所以第一次跑不会比以前更差。
+
 ## 三十秒，用 Docker
 
 ```sh
@@ -14,12 +40,12 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 ./run.sh
 ```
 
-脚本会生成一把客户端密钥和一把池密钥、渲染一份配置、构建一个 sandbox 镜像、把网关和 sandbox 作为两个容器起起来，然后打印你需要的那一条 `ssh` 命令。接着：
+脚本会生成一把客户端密钥和一把池密钥、渲染一份配置、拉下预构建的 sandbox base 并把你的池公钥 COPY 进去、把网关和 sandbox 作为两个容器起起来，然后打印你需要的那一条 `ssh` 命令。接着：
 
 ```sh
 # 把打印出来的命令跑两次
-ssh -o StrictHostKeyChecking=no -p 2222 -i ./keys/id_ed25519 sandbox@127.0.0.1 hostname
-ssh -o StrictHostKeyChecking=no -p 2222 -i ./keys/id_ed25519 sandbox@127.0.0.1 hostname
+ssh -o StrictHostKeyChecking=no -p 2222 -i .work/client/byre_client sandbox@127.0.0.1 hostname
+ssh -o StrictHostKeyChecking=no -p 2222 -i .work/client/byre_client sandbox@127.0.0.1 hostname
 ```
 
 两次打印同一个 hostname。这就是这个产品。等过 120 秒的 ttl，instance 就被释放——再连一次你拿到的是另一个，那是 lease 到期，不是 bug。
@@ -70,7 +96,9 @@ ssh-keygen -lf ~/.ssh/id_ed25519.pub -E sha256
 # 256 SHA256:ihSSTfidE8FBRGaLem2sknNk2tDW5LM67WReyPggABU you@laptop (ED25519)
 ```
 
-### 3. 启动之前先校验 一份坏配置，值得在它变成一次失败的连接之前就被抓住：
+### 3. 启动之前先校验
+
+一份坏配置，值得在它变成一次失败的连接之前就被抓住：
 
 ```sh
 ./byre -check-config -config ./config.yaml

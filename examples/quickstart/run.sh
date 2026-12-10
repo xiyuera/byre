@@ -15,6 +15,9 @@ cd "$(dirname "$0")"
 
 WORK=.work
 IMAGE=${BYRE_IMAGE:-ghcr.io/xiyuera/byre:latest}
+# The sandbox half, minus the one key that cannot be published with it. Published by
+# .github/workflows/quickstart-image.yml; BYRE_SANDBOX_BASE points it at a local or mirror copy.
+SANDBOX_BASE=${BYRE_SANDBOX_BASE:-ghcr.io/xiyuera/byre-sandbox:latest}
 NET=byre-quickstart
 SANDBOX=sandbox            # also the hostname the config dials: endpoints: ["sandbox:22"]
 GATEWAY=byre-quickstart
@@ -71,12 +74,34 @@ up() {
   sed "s|__FINGERPRINT__|$fp|" config.template.yaml > "$WORK/config.yaml"
   say "identity: $fp"
 
-  # 4. Sandbox image. The Dockerfile expects the pool public key in its build context; rewriting
-  #    that one path lets the whole context be .work/sandbox instead of the docker-sandbox example.
-  sed 's|keys/id_key.pub|id_key.pub|' ../docker-sandbox/Dockerfile.sandbox > "$WORK/sandbox/Dockerfile"
+  # 4. Sandbox image. This image has to carry the pool public key -- it is the only key allowed to
+  #    log in -- and a published image cannot: it would come with the private half for everybody.
+  #    So the split is at that line. Everything below it (alpine, openssh-server, the sshd config,
+  #    the host key) is built once in CI and published as a keyless base; this machine adds one COPY
+  #    layer, which is a second or two. A first run that used to spend minutes inside `apk add`
+  #    now spends them in `docker pull`.
+  #
+  #    When the base cannot be pulled -- no network, no tag published yet, an air-gapped registry --
+  #    the original full build runs instead. That fallback is why this change cannot make a first
+  #    run worse than it was.
   cp "$WORK/keys/id_key.pub" "$WORK/sandbox/id_key.pub"
   if ! docker image inspect "$SANDBOX_TAG" >/dev/null 2>&1; then
-    say "building sandbox image (first run only)"
+    if docker pull -q "$SANDBOX_BASE" >/dev/null 2>&1; then
+      say "sandbox base: $SANDBOX_BASE (prebuilt)"
+      # The COPY and RUN lines are the ones in ../docker-sandbox/Dockerfile.sandbox, so the result
+      # has the same ownership and mode as a from-scratch build. CMD, EXPOSE and the sshd config
+      # come from the base image.
+      {
+        printf 'FROM %s\n' "$SANDBOX_BASE"
+        printf 'COPY id_key.pub /home/sandbox/.ssh/authorized_keys\n'
+        printf 'RUN chown sandbox:sandbox /home/sandbox/.ssh/authorized_keys \\\n'
+        printf ' && chmod 600 /home/sandbox/.ssh/authorized_keys\n'
+      } > "$WORK/sandbox/Dockerfile"
+      say "building sandbox image: one layer"
+    else
+      say "no prebuilt base at $SANDBOX_BASE; building the sandbox image from scratch"
+      sed 's|keys/id_key.pub|id_key.pub|' ../docker-sandbox/Dockerfile.sandbox > "$WORK/sandbox/Dockerfile"
+    fi
     docker build -q -t "$SANDBOX_TAG" "$WORK/sandbox"
   fi
 
@@ -139,7 +164,8 @@ clean() {
   down
   rm -rf "$WORK"
   docker rmi -f "$SANDBOX_TAG" >/dev/null 2>&1 || true
-  say "removed $WORK/ and the sandbox image"
+  docker rmi -f "$SANDBOX_BASE" >/dev/null 2>&1 || true
+  say "removed $WORK/ and the sandbox images"
 }
 
 case ${1:-up} in

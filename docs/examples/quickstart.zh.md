@@ -9,7 +9,7 @@ description: "一条 ./run.sh 就把 byre 跑起来，只要有 Docker：它演�
 ./run.sh
 ```
 
-就这么回事。它生成密钥、渲染配置、构建 sandbox image、启动两个容器，并打印你需要的那一条 `ssh` 命令。
+就这么回事。它生成密钥、渲染配置、拉下预构建的 sandbox base 并把池公钥 COPY 进去、启动两个容器，并打印你需要的那一条 `ssh` 命令。
 没有要改的，没有要填的。
 
 你只需要 Docker。别的都不要 —— 不要 Go，不要集群，不要 controller，不要 registry 登录。
