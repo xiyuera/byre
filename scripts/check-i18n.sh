@@ -17,7 +17,9 @@ digest() { sha256sum "$1" | cut -d' ' -f1; }
 #   .zh-CN.md  repository pairs (README.md / README.zh-CN.md)
 #   .zh.md     site pairs built into /zh/ -- mkdocs-material has no `zh-CN` language partial, so the site
 #              locale is `zh` and the file suffix follows it (see docs/i18n.md).
-pairs() { find . \( -name '*.zh-CN.md' -o -name '*.zh.md' \) -not -path './.git/*' | sort; }
+# .worktrees/ holds full checkouts made for kanban cards; without the exclusion every card would be
+# re-checked here and, worse, `--update` would write its copies into the manifest.
+pairs() { find . \( -name '*.zh-CN.md' -o -name '*.zh.md' \) -not -path './.git/*' -not -path './.worktrees/*' | sort; }
 source_of() {
   case "$1" in
     *.zh-CN.md) printf '%s.md\n' "${1%.zh-CN.md}" ;;
