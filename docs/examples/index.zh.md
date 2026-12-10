@@ -1,5 +1,5 @@
 ---
-description: "六种可运行的形态，每种 provision 模型一个。第一次接触从本地快速开始，已有集群直接看 Kubernetes 起步套件。"
+description: "按 provision 形态分的可运行示例：静态 endpoints、本地快速开始、任意能说 SSH 的镜像、Kubernetes 起步套件、Docker 与 Helm。每页都是完整配方。"
 ---
 
 # 示例
