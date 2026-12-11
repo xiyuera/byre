@@ -134,6 +134,7 @@ plugins:
             Choose a backend: 选择 backend
             Kubernetes: Kubernetes
             Run Claude Code or Codex: 跑 Claude Code 或 Codex
+            "byre exec: one command per lease": "byre exec：一条命令一个租约"
             Handbook: 手册
             Architecture: 架构
             Backends in detail: backend 详解
@@ -190,6 +191,7 @@ nav:
       - Quick start: getting-started/quickstart.md
       - Choose a backend: getting-started/backends.md
       - Kubernetes: getting-started/kubernetes.md
+      - "byre exec: one command per lease": byre-exec.md
   - Run Claude Code or Codex: run-claude-code-on-a-lease.md
   - Handbook:
       - Architecture: handbook/architecture.md
