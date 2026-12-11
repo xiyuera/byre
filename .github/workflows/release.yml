@@ -90,6 +90,11 @@ jobs:
             out="dist/byre-${tag}-linux-${arch}"
             GOOS=linux GOARCH="$arch" CGO_ENABLED=0 \
               go build -trimpath -ldflags "$ldflags" -o "$out" ./cmd/byre
+            # byre-cli gets no -X flags: it has no version variable, and -X on a symbol that does not
+            # exist fails the link. Its identity is the tag it ships under, next to the gateway binary.
+            cli="dist/byre-cli-${tag}-linux-${arch}"
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 \
+              go build -trimpath -o "$cli" ./cmd/byre-cli
             # Only smoke-run what this host can execute. The runner is arm64; the amd64
             # artifact dies with "Exec format error" (exit 126) and takes the job with it.
             if [ "$arch" = "$native" ]; then
@@ -101,8 +106,13 @@ jobs:
                 "${tag} (${commit},"*) ;;
                 *) echo "  FAIL: version stamp is '$got', want '${tag} (${commit}, ...)'"; exit 1 ;;
               esac
+              # The client's help is its interface. "not a job queue" is the sentence that keeps
+              # people from expecting one, so a release that lost it fails here rather than shipping.
+              ./"$cli" --help | grep -q "not a job queue" \
+                || { echo "  FAIL: $(basename "$cli") --help no longer says it is not a job queue"; exit 1; }
+              echo "  $(basename "$cli"): help carries the boundary sentence"
             else
-              echo "  $(basename "$out"): cross-built for ${arch}, not executed here (native=${native})"
+              echo "  $(basename "$out") and $(basename "$cli"): cross-built for ${arch}, not executed here (native=${native})"
             fi
           done
 

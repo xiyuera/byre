@@ -29,15 +29,18 @@ build:
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/byre
 	@echo "built $(BIN) ($(VERSION))"
 
-# Everything a release ships, from the same inputs: two static binaries, build-info.txt and SHA256SUMS.
-# The workflow calls this instead of writing its own build loop, so "what the pipeline does" and "what
-# a person reproduces locally" cannot drift apart.
+# Everything a release ships, from the same inputs: two static binaries per architecture (the gateway
+# and the client), build-info.txt and SHA256SUMS. The workflow calls this instead of writing its own
+# build loop, so "what the pipeline does" and "what a person reproduces locally" cannot drift apart.
 dist:
 	@rm -rf dist && mkdir -p dist
 	@for arch in $(DIST_ARCHES); do \
 		echo "build dist/byre-$(VERSION)-linux-$$arch"; \
 		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' \
 			-o dist/byre-$(VERSION)-linux-$$arch ./cmd/byre || exit 1; \
+		echo "build dist/byre-cli-$(VERSION)-linux-$$arch"; \
+		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -trimpath \
+			-o dist/byre-cli-$(VERSION)-linux-$$arch ./cmd/byre-cli || exit 1; \
 	done
 	@set -e; { \
 		echo "version=$(VERSION)"; \
@@ -48,6 +51,7 @@ dist:
 		echo "go_toolchain=$$(go version)"; \
 		echo "GOOS=linux"; \
 		for a in $(DIST_ARCHES); do echo "asset=byre-$(VERSION)-linux-$$a GOOS=linux GOARCH=$$a"; done; \
+		for a in $(DIST_ARCHES); do echo "asset=byre-cli-$(VERSION)-linux-$$a GOOS=linux GOARCH=$$a"; done; \
 		echo "ldflags=$(LDFLAGS)"; \
 		echo "ci_image=$(CI_IMAGE)"; \
 		echo "ci_image_digest=$(CI_IMAGE_DIGEST)"; \
