@@ -65,17 +65,19 @@ byre-cli exec -- sh -c "'cd /work && make -j4'"   # 一个参数，引号在参�
 
 ### 经网关时的 stderr，实测
 
-byre-cli 把命令的 stderr 当独立流转发，测试里也断言了这一点。网关目前不转发它：
-`internal/sshfront/splice.go` 只用一次 `io.Copy` 搬运通道主数据，从不读 extended data，于是命令的
-stderr 在租约实例和你之间被丢掉。对同一个网关用裸 ssh 丢得一模一样，这不是推断，是比对出来的：
+stderr 走自己的流，不和 stdout 混在一起，退出码跟着一起到：
 
 | 命令 | stdout | stderr | 退出码 |
 |---|---|---|---|
-| `ssh … 'echo e 1>&2'` | 空 | 空 | 0 |
-| `byre-cli exec -- sh -c "'echo e 1>&2'"` | 空 | 空 | 0 |
+| `ssh … 'echo e 1>&2'` | 空 | `e` | 0 |
+| `byre-cli exec -- sh -c "'echo e 1>&2'"` | 空 | `e` | 0 |
+| `byre-cli exec -- sh -c "'echo out; echo err 1>&2; exit 3'"` | `out` | `err` | 3 |
 
-stdout 和退出码不受影响。需要看诊断信息时，在 shell 能合并的地方合并：
-`byre-cli exec -- sh -c "'make 2>&1'"` 把编译器错误送进 stdout，那条路是通的。
+编译器报错、测试失败和 traceback 都写在这个流里，所以经网关跑失败的 `make`、`go test` 或 Python
+脚本，读起来和在实例上跑一模一样，不需要用 `2>&1` 合流。
+
+两个流都转发了。更早构建的网关会把命令的 stderr 整个丢掉，失败的构建只表现为「退出码非零、没有输出」；
+`ssh … 'echo e 1>&2'` 能判断手里是哪种网关，在那种网关上 `2>&1` 是绕法。
 
 ## 配置
 

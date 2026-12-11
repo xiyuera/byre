@@ -69,20 +69,23 @@ therefore happens in the shell on your side and does not survive as structure:
 byre-cli exec -- sh -c "'cd /work && make -j4'"   # one argument, quotes preserved inside it
 ```
 
-### stderr through the current gateway, measured
+### stderr, measured through a gateway
 
-byre-cli forwards the command's stderr as its own stream, and its tests assert that. The gateway does not
-pass it on yet: `internal/sshfront/splice.go` splices the channel's main data with one `io.Copy` and never
-reads the extended-data stream, so a command's stderr is dropped between the leased instance and you.
-Bare `ssh` against the same gateway loses it the same way — that comparison is how this was confirmed:
+stderr arrives as its own stream, not folded into stdout, and the exit status arrives with it:
 
 | command | stdout | stderr | exit |
 |---|---|---|---|
-| `ssh … 'echo e 1>&2'` | empty | empty | 0 |
-| `byre-cli exec -- sh -c "'echo e 1>&2'"` | empty | empty | 0 |
+| `ssh … 'echo e 1>&2'` | empty | `e` | 0 |
+| `byre-cli exec -- sh -c "'echo e 1>&2'"` | empty | `e` | 0 |
+| `byre-cli exec -- sh -c "'echo out; echo err 1>&2; exit 3'"` | `out` | `err` | 3 |
 
-stdout and exit statuses are unaffected. When the diagnostics matter, merge them where the shell can:
-`byre-cli exec -- sh -c "'make 2>&1'"` sends compiler errors down stdout, which does arrive.
+This is the stream that carries a compiler's errors, a test framework's failures and a traceback, so a
+failing `make`, `go test` or Python script reads through the gateway exactly as it does on the instance.
+Nothing has to be merged with `2>&1`.
+
+Both streams are forwarded. A gateway built before that was true dropped the command's stderr whole, and
+a failing build showed up as "non-zero exit, no output"; `ssh … 'echo e 1>&2'` tells you which gateway
+you have, and `2>&1` is the workaround on that one.
 
 ## Configuration
 
