@@ -77,6 +77,20 @@ else
     skip "leases adopted at startup" "0 adopted: restart the gateway while a lease is live, then re-run"
 fi
 
+echo "== AC8: a command's stderr reaches the client"
+# The gateway spliced only the channel's main data, so a command's stderr was dropped between the
+# instance and the client: a failing build read as "non-zero exit, no output". Two connections, one
+# per stream, because the claim is that they stay separate.
+#
+# `LogLevel=ERROR` is load-bearing: SSH_OPTS points UserKnownHostsFile at /dev/null, so the client
+# prints "Warning: Permanently added ..." on stderr at every connect and it would be read as the
+# command's output. Measured: with the flag, stderr is exactly `e\n` and nothing else; without it the
+# same capture starts with that warning.
+ERR8=$(ssh -p "${ADDR##*:}" -i "$KEY" "${SSH_OPTS[@]}" -o LogLevel=ERROR "root@${ADDR%%:*}" 'echo e 1>&2' 2>&1 >/dev/null || true)
+check "the command's stderr reaches the client" "e" "$(printf '%s' "$ERR8" | tr -d '\r\n')"
+OUT8=$(ssh -p "${ADDR##*:}" -i "$KEY" "${SSH_OPTS[@]}" -o LogLevel=ERROR "root@${ADDR%%:*}" 'echo e 1>&2' 2>/dev/null || true)
+check "stdout stays empty for a stderr-only command" "" "$(printf '%s' "$OUT8" | tr -d '\r\n')"
+
 echo "== pool"
 WARM=$(metric 'byre_pool_warm{backend="sandbox"}')
 printf '  INFO  warm instances: %s\n' "${WARM:-unknown}"
