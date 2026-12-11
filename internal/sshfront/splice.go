@@ -12,6 +12,10 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+// teardownGrace bounds each wait at the end of a session. The copies below end when the peer sends EOF,
+// which is immediate; the bound exists so a peer that never does cannot hold the connection open.
+const teardownGrace = 2 * time.Second
+
 // directTCPIP is the channel payload of "direct-tcpip" (RFC 4254 §7.2), produced by `ssh -L`.
 type directTCPIP struct {
 	Host       string
@@ -70,25 +74,55 @@ func spliceSession(newCh ssh.NewChannel, target *ssh.Client) error {
 	}()
 	go forwardRequests(creqs, tch)
 
+	// A session channel carries two streams per direction: main data (stdout) and extended data of
+	// type 1 (stderr). Copying the channel itself moves only the main stream, so a target's stderr
+	// stays in the multiplexer unread. That is not merely lossy: a read is also what returns the
+	// window to the sender, so once a command has written one window of stderr (64 packets, 2 MiB) it
+	// blocks on its next stderr write and its stdout stops behind it.
+	upstreamStderr := make(chan struct{})
+	go func() {
+		defer close(upstreamStderr)
+		_, _ = io.Copy(tch.Stderr(), cch.Stderr())
+	}()
+
+	downstreamStderr := make(chan struct{})
+	go func() {
+		defer close(downstreamStderr)
+		_, _ = io.Copy(cch.Stderr(), tch.Stderr())
+	}()
+
 	clientDone := make(chan struct{})
 	go func() {
 		defer close(clientDone)
 		_, _ = io.Copy(tch, cch)
+		// EOF covers extended data too (RFC 4254 §5.3), so the client's stderr stream has already
+		// ended when the main copy returns; forward the rest of it before closing our write side,
+		// because a write after CloseWrite is refused.
+		select {
+		case <-upstreamStderr:
+		case <-time.After(teardownGrace):
+		}
 		_ = tch.CloseWrite()
 	}()
 
 	_, _ = io.Copy(cch, tch)
+	// The target's stderr has to be on its way to the client before the client is told the channel
+	// ended, or the last of it arrives after the client has stopped listening.
+	select {
+	case <-downstreamStderr:
+	case <-time.After(teardownGrace):
+	}
 
 	// A target sends exit-status immediately before closing the channel. Deliver it before the client
 	// sees EOF, or the client reports "remote command exited without exit status".
 	select {
 	case <-upstreamDone:
-	case <-time.After(2 * time.Second):
+	case <-time.After(teardownGrace):
 	}
 	_ = cch.CloseWrite()
 	select {
 	case <-clientDone:
-	case <-time.After(2 * time.Second):
+	case <-time.After(teardownGrace):
 	}
 	_ = tch.Close()
 	_ = cch.Close()

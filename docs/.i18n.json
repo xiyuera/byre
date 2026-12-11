@@ -1,7 +1,7 @@
 {
   "./README.zh-CN.md": {"source": "./README.md", "digest": "3a6a81017ebf587bff6832eaa5762c2106165215cbacbd04aaabae5b28f91457"},
   "./docs/agent-ssh-build-failed.zh.md": {"source": "./docs/agent-ssh-build-failed.md", "digest": "7d04ae7da9215abf46fa20164a9adec173f42319d0bf5930b7fe81dd40f3bf16"},
-  "./docs/byre-exec.zh.md": {"source": "./docs/byre-exec.md", "digest": "5f5bfed11fffd453c3a545016835084e7845e1eea6cbcf7381e37a4f85f14db2"},
+  "./docs/byre-exec.zh.md": {"source": "./docs/byre-exec.md", "digest": "c61ac9ace3d263c41c1a5a0827572bc12587d20288306b41c0f2f4cb68289c92"},
   "./docs/code-of-conduct.zh.md": {"source": "./docs/code-of-conduct.md", "digest": "5636cf7e6a09d8f70842ff3a8bad5f46314fbc2bc354187dda0deaa6b5329fcf"},
   "./docs/contributing.zh.md": {"source": "./docs/contributing.md", "digest": "80a86297e9da79e85df62a75c16065412d46c4b1320b15447a9e99d1162f1c89"},
   "./docs/documentation-index.zh.md": {"source": "./docs/documentation-index.md", "digest": "db00eb7e69072fce255ebef0dd64ab2a09b8d8bc3401651a156ff367a9ad4314"},

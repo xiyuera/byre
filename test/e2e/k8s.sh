@@ -14,6 +14,8 @@
 #   AC5  gateway restarted -> lease adopted                  (0.5: cold start instead of rebuild)
 #   AC6  pod recreated -> new host key accepted              (0.8.7: whole profile locked out)
 #   AC7  expiry -> clock measured from use, not from boot    (0.8.3: 4.5-day-idle sandbox survived 24h ttl)
+#   AC8  a command's stderr reaches the client               (0.8.x: dropped at the splice, so a failing
+#                                                            build arrived as "non-zero exit, no output")
 #
 # Requires: kubectl, a pullable sandbox image (ssh + the pool key), and a byre binary.
 # Env: BYRE_BIN (default: build from this tree), BYRE_E2E_IMAGE, BYRE_E2E_NS.
@@ -162,6 +164,20 @@ C=$(sshx "$WORK/two" hostname)
 check "second identity lands on an instance" "yes" "$([ -n "$C" ] && echo yes || echo no)"
 if [ -z "$A" ] || [ -z "$C" ]; then skip "identities are isolated" "a connection failed"; else
     check "identities are isolated" "different" "$([ "$A" != "$C" ] && echo different || echo same)"; fi
+
+# ---------------------------------------------------------------- AC8
+# A session channel has two streams. The gateway used to copy only the main one, so a command's stderr
+# was dropped between the pod and the client: `make`/`go test`/`gcc` failures arrived as "non-zero
+# exit, no output", which is the one shape of failure an agent cannot diagnose. stdout and stderr are
+# captured to separate files here because the point is that they stay separate.
+echo "== AC8: a command's stderr reaches the client"
+# `-o LogLevel=ERROR` is not cosmetic: a fresh runner has never seen this host, and the client's
+# "Warning: Permanently added ..." goes to stderr, which is exactly the capture this check reads.
+ssh -T -p "$PORT" -i "$WORK/one" -o StrictHostKeyChecking=no -o IdentitiesOnly=yes \
+    -o BatchMode=yes -o ConnectTimeout=90 -o LogLevel=ERROR \
+    sandbox@127.0.0.1 'echo e 1>&2' > "$WORK/ac8.out" 2> "$WORK/ac8.err" || true
+check "the command's stderr reaches the client" "e" "$(tr -d '\r\n' < "$WORK/ac8.err")"
+check "stdout stays empty for a stderr-only command" "" "$(tr -d '\r\n' < "$WORK/ac8.out")"
 
 # ---------------------------------------------------------------- AC4
 echo "== AC4: -L reaches the instance"
