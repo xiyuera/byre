@@ -179,6 +179,16 @@
     "long_heading": 16,
     "swallowed": []
   },
+  "docs/handbook/concurrency.zh.md": {
+    "han": 944,
+    "bold": 0.0,
+    "dash": 2.12,
+    "avg_sentence": 21.0,
+    "long_sentences": 0,
+    "description": 60,
+    "long_heading": 23,
+    "swallowed": []
+  },
   "docs/handbook/operations.zh.md": {
     "han": 4294,
     "bold": 5.59,
