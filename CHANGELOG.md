@@ -7,6 +7,92 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs-internal/release.md](docs-internal/release.md) for the rule and the mechanics.
 
+## [1.1.0] - 2026-12-17
+
+A client binary that makes exit codes mean something, a sandbox image a first run no longer has to
+build, and the defect that kept a failing build's stderr from ever reaching the client.
+
+Three things a user notices:
+
+- **`byre-cli exec -- <cmd>`** (#133). One connection, one lease, one command. The command's own
+  exit status is forwarded verbatim across 0–255, `255` included; byre-cli's own failures use `125`,
+  and bad usage exits `2`. That is the distinction OpenSSH cannot make, where `255` is both "the
+  command exited 255" and "the connection failed". Shipped as a second binary beside the gateway for
+  `linux/amd64` and `linux/arm64`, with no `-X` stamp (its identity is the tag it ships under).
+- **A prebuilt quickstart sandbox image** (#132). `ghcr.io/xiyuera/byre-sandbox:latest`, built for
+  `linux/amd64` and `linux/arm64` by `.github/workflows/quickstart-image.yml`. It is keyless on
+  purpose: `authorized_keys` is empty and the pool key is still generated on your machine, so the
+  image is a base `run.sh` adds one `COPY` layer to. If the pull fails, `run.sh` falls back to the
+  from-scratch build it always did, which cannot make a first run worse than before.
+- **stderr reaches the client.** `internal/sshfront/splice.go` copied only the session channel's main
+  stream; extended data (stderr) was never read, so it was dropped whole and a command that wrote one
+  window of stderr (64 packets, ~2 MiB) blocked on its next write and stalled its stdout behind it.
+  #134 forwards both streams in both directions and orders teardown so the last bytes and the exit
+  status arrive before the client sees EOF.
+
+### Added
+
+- **`byre-cli exec -- <cmd>`** (#133): a thin SSH client that opens one connection, is handed one
+  lease, runs one command, streams stdout and stderr back in separate streams, forwards stdin, and
+  exits with the command's status. No queue, no concurrency limit, no retry, no ttl negotiation, no
+  pty, no client-side state. Flags `-g/--gateway`, `-p/--port`, `-i/--key`, `-u/--user`,
+  `--known-hosts`, `--insecure`, `--config`, with environment variables `BYRE_GATEWAY`, `BYRE_PORT`,
+  `BYRE_KEY`, `BYRE_USER` and `~/.config/byre/config.toml` beneath them. Host keys are checked
+  (`accept-new` in `known_hosts`) unless `--insecure` is passed. Released as
+  `byre-cli-v1.1.0-linux-amd64` and `-arm64`; `make dist` builds both binaries per architecture and
+  records them in `build-info.txt`.
+- **Prebuilt sandbox image `ghcr.io/xiyuera/byre-sandbox:latest`** (#132), multi-arch
+  (`linux/amd64,linux/arm64`), published on `v*` tags and on `workflow_dispatch`. Keyless: the image
+  bakes no key of its own. `examples/quickstart/run.sh` pulls it and layers the pool public key on
+  top; when the pull fails it builds the sandbox from scratch as before. `BYRE_SANDBOX_BASE`
+  overrides the image reference.
+- **`docs/handbook/concurrency.md`** and its Chinese page (#136): what happens when many clients
+  arrive at once. No queue, no concurrency limit, no retry; the two warm-pool knobs
+  (`lease.pool_size`, gateway-side, honoured as written when `0`, vs `SandboxWarmPool.replicas`,
+  owned by the sandbox controller) as the only capacity control; client-go's default 5 QPS / burst 10
+  limiter and why the two Kubernetes polls do not share an interval (`waitForPod` 1 s,
+  `waitForClaim` 250 ms); a table of every time bound (ready timeout, ttl, grace, reaper and warmer
+  intervals, dial and handshake); and a symptom table (`no capacity`, `closed by remote host`,
+  timeouts, the client-go rate-limit error) with what to do about each.
+- **`docs/byre-exec.md`** and its Chinese page (#133): when to reach for `byre-cli` and when plain
+  `ssh` is the better tool (ControlMaster reuse, an interactive shell, port forwarding, ssh-agent
+  or a passphrase-protected key, `scp`/`rsync`).
+- **Other documentation pages**: `docs/agent-ssh-build-failed.md` (#126), a symptom-first page for
+  "the build failed and the artifact is missing" when each SSH command lands on a different machine;
+  `docs/run-claude-code-on-a-lease.md` (#129), pointing Claude Code and Codex at a leased instance
+  through `~/.ssh/config`; the limits pages now explain why the instance is destroyed instead of
+  suspended (#131) and that a per-identity home directory survives while processes do not (#130).
+- **Unit tests for the splice and the host-key policy**: `internal/sshfront/splice_stderr_test.go`
+  (#134) covers both stderr directions, exit status surviving stderr traffic, and large stderr not
+  stalling; `internal/sshfront/hostkey_session_test.go` (#138) covers a managed host whose key
+  rotates under the same address.
+
+### Fixed
+
+- **A command's stderr was dropped at the gateway** (#134). `spliceSession` copied the session
+  channel itself, which moves only the main data stream; extended data of type 1 was left unread in
+  the multiplexer. A failing `make`, `go test` or Python script therefore arrived as "non-zero exit,
+  no output", and a command that wrote ~2 MiB of stderr blocked on its next write. Both directions
+  now forward stderr, and teardown waits (bounded at 2 s each) for the stderr copies to finish before
+  `CloseWrite` so the last bytes and the exit status precede EOF. Covered in e2e as AC8.
+- **The e2e gate now covers a same-name instance restart with a rotated host key** (#138). `k8s.sh`
+  gained `AC6-same-name` (a stub `SandboxClaim` CRD plus a local sshd whose host key rotates under a
+  fixed address: the same identity reconnects, the same claim is reused, and `known_hosts` carries
+  only the new line) and `AC6-negative` became a real assertion instead of a skip (a
+  hand-provisioned host whose key changes is still refused, and its `known_hosts` entry is not
+  replaced). `test/e2e/sandbox.Dockerfile` now generates its host key at container start rather than
+  baking one in, so the rotation check exercises something.
+- **Documentation that contradicted the source** (#135, #136, #126): `lease.grace: 0s` is kept as
+  written and is not replaced by the 60 s default; `lease.pool_size: 0` is honoured as written and
+  means no warm capacity; the `workloads` readiness poll is 1 s, not 250 ms; `limits.md` no longer
+  claims there is "no automated end-to-end gate" (the `e2e` job of `ci.yml` runs `test/e2e/k8s.sh` on
+  `kind`, and reports a skip where there is no container runtime); `make` in an empty tree exits 2,
+  not 0, which corrects both the jump-host comparison and the symptom page.
+- **The docs site and its index pages**: absolute `hreflang` links, `sitemap` `lastmod` from git
+  rather than the build clock, page titles and meta descriptions rewritten to say what each page
+  answers, the site served from its own address on the standard ports, and a publishing gate
+  asserting that internal decision records stay out of `docs_dir`.
+
 ## [1.0.0] - 2026-12-04
 
 The first version that promises something, and the first one that can be checked against that promise by
