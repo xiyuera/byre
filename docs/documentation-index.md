@@ -21,6 +21,7 @@ provisioning shapes differ. This page is the map for everything past that point.
 |---|---|
 | [Architecture](handbook/architecture.md) | how the pieces fit — identity, lease, pool, backends, readiness — and why the four obvious repairs fail |
 | [Backends](handbook/backends.md) | the four provisions in detail: which one to pick, every field, the readiness rule, failure behaviour, and the `command` contract |
+| [Concurrency](handbook/concurrency.md) | no queue, no concurrency limit, no retry: what the warm pool sizes, the Kubernetes API budget behind the polls, and the symptom table |
 | [Operations](handbook/operations.md) | running it: first install, the grant that is not in the overlay, host-key rotation, metrics, flags, upgrading, uninstall |
 | [Troubleshooting](handbook/troubleshooting.md) | what each failure looks like from the client and from the gateway log, and what to check first |
 
@@ -54,6 +55,6 @@ Start with [Architecture](handbook/architecture.md) if you are reading the code,
 
 ## Translation status
 
-The home page, Quick start, Kubernetes, Architecture, Limits, Why not a jump host and this page have a
+The home page, Quick start, Kubernetes, Architecture, Concurrency, Limits, Why not a jump host and this page have a
 Chinese version under `/zh/`. Everything else falls back to English rather than 404ing — a page that
 exists in one language is never a broken link in the other.

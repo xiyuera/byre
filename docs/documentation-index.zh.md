@@ -20,6 +20,7 @@ title: "文档索引：每个页面回答什么问题，从哪一页读起"
 |---|---|
 | [架构](handbook/architecture.md) | 各个部件怎么拼起来——identity、lease、池、backend、就绪判据——以及四种看起来显然的修法为什么都不成立 |
 | [backend 详解](handbook/backends.md) | 四种 provision 的细节：该选哪种、每个字段、就绪判据、失败行为，以及 `command` 的契约 |
+| [并发](handbook/concurrency.md) | 没有队列、没有并发上限、没有重试：热池该设多大、轮询背后的 Kubernetes API 配额，以及症状对照表 |
 | [运维](handbook/operations.md) | 怎么跑：首次安装、不在 overlay 里的那条授权、host key 轮换、metrics、命令行参数、升级、卸载 |
 | [排错](handbook/troubleshooting.md) | 每种故障在客户端和网关日志里分别长什么样，先查什么 |
 
@@ -51,5 +52,5 @@ title: "文档索引：每个页面回答什么问题，从哪一页读起"
 
 ## 翻译状态
 
-首页、快速开始、Kubernetes、架构、限制、为什么不是跳板机以及本页在 `/zh/` 下有中文版。其余页面回落
+首页、快速开始、Kubernetes、架构、并发、限制、为什么不是跳板机以及本页在 `/zh/` 下有中文版。其余页面回落
 英文原文，不是 404——一个页面只存在于一种语言时，另一种语言里不会出现坏链接。

@@ -100,17 +100,20 @@ PR #2587 both document their own `Suspend`/`Resume` terminating and recreating t
 those words — and the row that keeps a process alive has to state the node-affinity cost in the same
 sentence, not in a footnote.
 
-## `grace: 0s` does not mean "no grace"
+## An explicit `grace: 0s` is kept as written {#grace-zero}
 
-`ApplyDefaults` replaces an explicit zero with 60 s, and there is no way to disable it. `pool_size: 0`, by
-contrast, does mean what it says: no warm capacity.
+Omitting `lease.grace` gives the 60 s default; writing `grace: 0s` keeps a zero reconnect window, so a
+disconnect ends the lease share. `lease.pool_size: 0` works the same way: it means no warm capacity.
+[Concurrency](handbook/concurrency.md#time-bounds) has every default in one table.
 
-## First connections can lose a race with an empty pool
+## First connections can lose a race with an empty pool {#first-connections-race}
 
 With `claims` and a warm pool that has been drained, several identities connecting at once can outrun the
 controller: the claim exists before the pod is `Ready`, and a connection arriving in that window is closed
 (`Connection ... closed by remote host`). The lease is created anyway, so retrying a second later succeeds.
 Raising `SandboxWarmPool.replicas` above your expected concurrent first connections avoids it.
+[Concurrency](handbook/concurrency.md#warm-pool) is the full page: what else closes a connection under
+load, how the two pool knobs differ, and how `ready_timeout` bounds an attempt that cannot get one.
 
 ## Node choice is not byre's decision
 
@@ -123,6 +126,8 @@ matters to you.
 
 Multi-replica consistency, dynamic backend balancing, multi-tenancy, a UI.
 Anything specific to one product belongs in an integration example, not in the gateway.
+Per-identity quotas and billing are not here either: they belong to a scheduler, not a transport
+([Concurrency](handbook/concurrency.md#semantics)).
 
 **A per-identity home directory is implemented, with a cost.** `volumes:` gives each identity a claim
 named after its stable name, so rotating a key reattaches the same home rather than losing it. It rules

@@ -78,13 +78,13 @@ byre 实现的是中间那行，就停在这里。第一行看起来便宜，直
 它必须用这些词说清自己是哪一行——而那一行如果能让进程活着，就必须在同一句话里说出节点亲和性的代价，
 不能塞进脚注。
 
-## `grace: 0s` 不代表「没有 grace」
+## 显式写 `grace: 0s` 就按 0 处理 {#grace-zero}
 
-`ApplyDefaults` 把显式的零值换成 60 秒，而且没有办法关掉。相比之下，`pool_size: 0` 就是字面意思：没有热容量。
+不写 `lease.grace` 才有 60 秒默认值；写了 `grace: 0s` 就是零重连窗口，断开即结束 lease 共享。`lease.pool_size: 0` 同理：它表示没有热容量。所有默认值收在[并发](handbook/concurrency.md#time-bounds)那一页的表里。
 
-## 池空时首次连接可能抢跑
+## 池空时首次连接可能抢跑 {#first-connections-race}
 
-用 `claims` 且热池被抽干时，几个 identity 同时连接可能跑在 controller 前面：claim 已存在但 pod 还没 `Ready`，落在这个窗口里的连接会被关掉（`Connection ... closed by remote host`）。lease 照样会被创建，所以一秒后重试就成功。把 `SandboxWarmPool.replicas` 提到你预期的并发首次连接数之上可以避免这件事。
+用 `claims` 且热池被抽干时，几个 identity 同时连接可能跑在 controller 前面：claim 已存在但 pod 还没 `Ready`，落在这个窗口里的连接会被关掉（`Connection ... closed by remote host`）。lease 照样会被创建，所以一秒后重试就成功。把 `SandboxWarmPool.replicas` 提到你预期的并发首次连接数之上可以避免这件事。[并发](handbook/concurrency.md#warm-pool)是完整的一页：还有哪些情况会在负载下关闭连接、两个池旋钮分别归谁管，以及拿不到 instance 时 `ready_timeout` 怎么给这次尝试收尾。
 
 ## 落在哪个节点不是 byre 的决定
 
@@ -93,6 +93,7 @@ byre 实现的是中间那行，就停在这里。第一行看起来便宜，直
 ## v1 里没有的
 
 多副本一致性、动态 backend 均衡、多租户、UI。任何特定于某个产品的东西属于一个集成示例，不属于网关。
+按 identity 计配额和计费也不在这里：那属于调度器，不属于传输层（见[并发](handbook/concurrency.md#semantics)）。
 
 每个 identity 一个 home 目录是实现了的，但有代价。`volumes:` 给每个 identity 一个以它稳定名字命名的 claim，所以换密钥之后重新挂上的是同一个 home，而不是丢掉。它会让那个 backend 用不上热池：池里的 pod 在身份已知之前就建好了，而 pod 的卷在创建时就固定了。失去热池就是这个代价，见[路线图](roadmap.md)。
 

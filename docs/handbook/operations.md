@@ -390,7 +390,7 @@ moment of rollback, and re-enabling the store picks them up again.
 - `byre_persist_errors_total` climbing without recoveries means writes are failing outright.
 - An instance in `lease fail` counts separately from one that is merely unreachable.
 
-## Tunables
+## Tunables {#tunables}
 
 | key | default | guidance |
 |---|---|---|

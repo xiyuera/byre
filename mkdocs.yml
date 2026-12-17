@@ -138,6 +138,7 @@ plugins:
             Handbook: 手册
             Architecture: 架构
             Backends in detail: backend 详解
+            Concurrency: 并发与容量
             Operations: 运维
             Troubleshooting: 排错
             Examples: 示例
@@ -196,6 +197,7 @@ nav:
   - Handbook:
       - Architecture: handbook/architecture.md
       - Backends in detail: handbook/backends.md
+      - Concurrency: handbook/concurrency.md
       - Operations: handbook/operations.md
       - Troubleshooting: handbook/troubleshooting.md
   - Examples:
