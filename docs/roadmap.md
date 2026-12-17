@@ -181,15 +181,26 @@ accumulates when only the top of it is maintained.
 - A web UI. The audience is automation; a UI would add an auth surface larger than the product.
 - Per-identity quotas and billing. Belongs to a scheduler, not to a transport.
 - Reimplementing SSH in a browser or a custom protocol. Standard SSH is the contract.
+- A file-backed lease store. A non-Kubernetes deployment that has to survive a restart already has two
+  ways: `lease.store: crd` takes a kubeconfig even when every backend is `endpoints`/`command`, and the
+  `command` backend carries `annotations.byre.io/identity` in `list` so startup adopts it (ADR-0009).
+  A local file would add locking rules for a guarantee the project does not make across writers
+  (ADR-0010).
 
 ## Open, and named as open
 
-- **No automated end-to-end gate.** The cluster runs are executed by hand and recorded under
-  `docs/acceptance/`. A test that spins a real cluster, kills an instance mid-session and asserts the client
-  survives is the single highest-value thing this project does not have: every severe defect so far — v0.6's
-  stale FQDN, v0.8's in-memory clock, v0.8.7's host key — was found by a human noticing that a profile had
-  lost its terminal, not by CI.
+- **The e2e gate skips where there is no container runtime.** CI runs `test/e2e/k8s.sh` on `kind` in
+  `.github/workflows/ci.yml`; the Gitea runner is job pods with no docker daemon and reports a skip. The
+  gate covers the lease lifecycle and a pod replaced under a live lease.
 - **A second replica is safe; routing is not replica-aware.** v0.7 elects one writer and forwards new
   connections, but an open SSH session stays on the pod that started it. `limits.md` states why that is the
   boundary rather than a bug.
 - **Instance-killed-mid-session and clock-jump injection remain untested** (carried since v0.2).
+- **A same-name instance restart is tested only at the unit level.** `hostkey_rotate_test.go` covers a
+  managed host whose key changes under the same name, and `k8s.sh` AC6 covers a pod deleted and replaced
+  under a new name. A pod restarted in place (same name, new host key) is the shape neither exercises.
+- **Concurrency has no single page.** There is no queue, no concurrency limit and no retry; the warm
+  pool is the only capacity control and `SandboxWarmPool.replicas` belongs above the expected number of
+  concurrent first connections. Those facts, the client-go 5 QPS / burst 10 limit behind the 1 s
+  `waitForPod` poll, and the symptom table (`no capacity`, `closed by remote host`, `ready_timeout`) are
+  spread across `limits.md`, `handbook/backends.md` and source comments.

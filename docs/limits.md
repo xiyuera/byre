@@ -34,11 +34,17 @@ with a warning — a deliberate leak in place of a destructive cleanup, so an un
 capacity behind rather than destroying live leases. Printing the annotation in `acquire` but not in `list`
 (or the reverse) gives an instance that is listed but never matched to the identity that reconnects.
 
-## No automated end-to-end gate
+## The automated end-to-end gate, and where it stops
 
-The cluster runs were executed and recorded by hand. The harness is
-`BYRE_CFG=config.yaml BYRE_KEY=<client key> test/e2e/run.sh [--ttl-ok]`; it asserts against a gateway that
-is already running, and without those two variables it exits 2. A `kind`-based CI run is a roadmap item.
+The harness is `BYRE_CFG=config.yaml BYRE_KEY=<client key> test/e2e/run.sh [--ttl-ok]`; it asserts
+against a gateway that is already running, and without those two variables it exits 2. The `e2e` job of
+`.github/workflows/ci.yml` runs the Kubernetes variant (`test/e2e/k8s.sh`) on `kind`: it creates pods
+through the `workloads` backend and deletes one under a live lease. Two checks are marked N/A there
+(adoption needs a restarted gateway; the unmanaged-host negative needs a hand-provisioned sshd).
+
+The job reports a skip on a runner without a container runtime — the Gitea runner is job pods with no
+docker daemon — so a green Gitea run does not mean the cluster half ran. An instance killed mid-session
+and clock-jump injection remain untested (carried since v0.2).
 
 ## `endpoints` does not survive a restart
 

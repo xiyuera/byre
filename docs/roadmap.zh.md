@@ -147,12 +147,22 @@ volumes 在创建时就固定了——这是取舍，不是障碍。这一条此
 - 一个 web UI。受众是自动化；一个 UI 会带来比产品本身更大的认证面。
 - Per-identity 的配额和计费。那属于调度器，不属于一个传输层。
 - 在浏览器里或用一个自定义协议重实现 SSH。标准 SSH 就是那个契约。
+- 文件级 lease store。一个必须熬过重启的非 Kubernetes 部署已经有两条路：即使所有 backend 都是
+  `endpoints`/`command`，`lease.store: crd` 也接受 kubeconfig；`command` backend 的 `list` 在
+  `annotations.byre.io/identity` 里带着归属，启动时据此 adopt（ADR-0009）。本地文件只会为项目并不
+  在多个写者之间承诺的保证（ADR-0010）引入锁的规则。
 
 ## 待解，且明说是待解
 
-- **没有自动化的端到端闸门。** 集群运行是手工执行并记录在 `docs/acceptance/` 下的。一个真的起集群、在会话
-  中途杀掉实例、并断言客户端活下来的测试，是这个项目没有的东西里价值最高的一件：至今每一个严重缺陷——v0.6 的
-  旧 FQDN、v0.8 的内存时钟、v0.8.7 的 host key——都是人注意到某个 profile 掉了终端才发现的，不是 CI 发现的。
+- **没有容器运行时的 runner 上，e2e 闸门会跳过。** CI 在 `.github/workflows/ci.yml` 里用 `kind` 跑
+  `test/e2e/k8s.sh`；Gitea runner 是没有 docker daemon 的 job pod，报 skip。闸门覆盖租约生命周期，
+  以及在活租约下被替换的 pod。
 - **第二个 replica 是安全的；路由还不知道 replica 的存在。** v0.7 选出一个写者并转发新连接，但一个已开的 SSH
   会话留在启动它的那个 pod 上。`limits.md` 说明了为什么那是边界而不是缺陷。
 - **「会话进行中实例被杀」与「时钟跳变注入」仍未测**（自 v0.2 起挂着）。
+- **同名实例重启只在单测层面测过。** `hostkey_rotate_test.go` 涵盖托管主机在同一名字下换 key，
+  `k8s.sh` 的 AC6 涵盖被删掉、以新名字替换的 pod。原地重启（同名、新 host key）是两者都没覆盖的形态。
+- **并发没有单独一页。** 没有队列、没有并发上限、没有重试；热池是唯一的容量控制，
+  `SandboxWarmPool.replicas` 应高于预期的并发首连数。这些事实、`waitForPod` 的 1 秒轮询背后的
+  client-go 5 QPS / burst 10 上限，以及症状表（`no capacity`、`closed by remote host`、
+  `ready_timeout`），散在 `limits.md`、`handbook/backends.md` 和源码注释里。

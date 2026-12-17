@@ -540,8 +540,9 @@ make e2e CONFIG=config.yaml KEY=path/to/client_key          # 等价
 ```
 
 没有 `BYRE_CFG` 和 `BYRE_KEY`（或 `CONFIG`/`KEY`）时，脚本打印 `No target given` 并以 2
-退出——这就是单独 `make e2e` 的全部内容。基于 `kind` 的模式在 `docs/roadmap.md` 里有
-计划；它需要容器运行时来构建并载入镜像，所以目前还没有东西调用它。
+退出——这就是单独 `make e2e` 的全部内容。`kind` 变体是 `test/e2e/k8s.sh`，由
+`.github/workflows/ci.yml` 的 `e2e` job 在有容器运行时的 runner 上跑；Gitea runner 没有，
+报 skip。
 
 它针对一个已在运行的 gateway 断言：跨重连是同一个 instance、`-L` 能到
 instance 自己 sshd 的 22 端口、以及 adoption 和 pool 计数器。因为这个 `:22`，endpoint

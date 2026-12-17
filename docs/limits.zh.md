@@ -23,9 +23,15 @@ lease 表可以搬出进程——`lease.store: crd` 把它放在 etcd 里的一�
 
 重启时，它接管 `list` 报告里带 `annotations.byre.io/identity` 的 instance，其余的带着一条警告保留下来——这是刻意选择泄漏而不是做破坏性清理，这样没写 annotation 的 lister 会留下热容量，而不是销毁存活的 lease。在 `acquire` 里打印了 annotation 但 `list` 里没有（或者反过来），会得到一个被列出来却永远匹配不上重连 identity 的 instance。
 
-## 没有自动化的端到端闸门
+## 自动化的端到端闸门，以及它停在哪
 
-那些集群实跑是手工执行并记录的。harness 是 `BYRE_CFG=config.yaml BYRE_KEY=<客户端密钥> test/e2e/run.sh [--ttl-ok]`；它对着一个已经在跑的网关断言，缺这两个变量时以退出码 2 结束。基于 `kind` 的 CI 实跑是路线图里的一项。
+harness 是 `BYRE_CFG=config.yaml BYRE_KEY=<客户端密钥> test/e2e/run.sh [--ttl-ok]`；它对着一个已经在跑的
+网关断言，缺这两个变量时以退出码 2 结束。`.github/workflows/ci.yml` 的 `e2e` job 在 `kind` 上跑
+Kubernetes 变体（`test/e2e/k8s.sh`）：通过 `workloads` backend 创建 pod，并在一个活租约下删掉其中一个。
+有两项检查在那里标 N/A（adoption 需要重启过的网关；非托管主机的反例需要手工供给的 sshd）。
+
+没有容器运行时的 runner 上这个 job 报 skip（Gitea runner 是 job pod，没有 docker daemon），所以
+Gitea 上绿了不代表集群那一半跑过。会话进行中实例被杀、时钟跳变注入仍未测（自 v0.2 起挂着）。
 
 ## `endpoints` 扛不住重启
 

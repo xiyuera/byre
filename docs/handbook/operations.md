@@ -555,8 +555,9 @@ make e2e CONFIG=config.yaml KEY=path/to/client_key          # identical
 ```
 
 Without `BYRE_CFG` and `BYRE_KEY` (or `CONFIG`/`KEY`) the script prints `No target given` and exits 2 —
-that is the whole content of `make e2e` on its own. A `kind`-based mode is planned in `docs/roadmap.md`;
-it needs a container runtime to build and load the image, so nothing calls it yet.
+that is the whole content of `make e2e` on its own. The `kind`-based variant is `test/e2e/k8s.sh`, which
+the `e2e` job of `.github/workflows/ci.yml` runs on a runner with a container runtime; the Gitea runner
+has none and reports a skip.
 
 It asserts against a gateway that is already running: same instance across reconnects, `-L` reaching the
 instance's own sshd on its port 22, and the adoption and pool counters. Because of that `:22`, a lab whose
