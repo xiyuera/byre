@@ -148,10 +148,16 @@ for pair in "Gitea|$GITEA_URL/api/v1/repos/byre/byre/git/refs/tags/$VERSION" \
   if [ "$label" = "Gitea" ]; then
     got=$(curl -sS --cacert "${GITEA_CA:-/opt/data/home/.config/certs/git-xiyuera.crt}" \
           -H "Authorization: token $GITEA_TOKEN" "$url" 2>/dev/null \
-          | python3 -c "import json,sys; d=json.load(sys.stdin); print((d.get('object') or {}).get('sha',''))" 2>/dev/null)
+          | python3 -c "import json,sys
+d=json.load(sys.stdin)
+if isinstance(d,list): d=d[0] if d else {}
+print((d.get('object') or {}).get('sha',''))" 2>/dev/null)
   else
     got=$(curl -sS -H "Authorization: token $GH_TOKEN" "$url" 2>/dev/null \
-          | python3 -c "import json,sys; d=json.load(sys.stdin); print((d.get('object') or {}).get('sha',''))" 2>/dev/null)
+          | python3 -c "import json,sys
+d=json.load(sys.stdin)
+if isinstance(d,list): d=d[0] if d else {}
+print((d.get('object') or {}).get('sha',''))" 2>/dev/null)
   fi
   WANT=$(git rev-parse "$VERSION")
   [ "$got" = "$WANT" ] || die "$label has tag object '${got:-<missing>}', expected $WANT"
