@@ -200,7 +200,8 @@ EOF
 
 k create namespace "$NS" >/dev/null 2>&1 || k get namespace "$NS" >/dev/null
 HAVE_CLAIM_CRD=0
-if k apply -f "$WORK/claim-crd.yaml" >/dev/null 2>&1 && k get crd sandboxclaims.e2e.byre.test >/dev/null 2>&1; then
+if k apply -f "$WORK/claim-crd.yaml" >/dev/null 2>&1 && \
+   k wait --for=condition=Established crd/sandboxclaims.e2e.byre.test --timeout=60s >/dev/null 2>&1; then
     HAVE_CLAIM_CRD=1
 fi
 
