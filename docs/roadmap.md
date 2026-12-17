@@ -1,5 +1,6 @@
 ---
 title: "Roadmap: what byre plans to ship next, ordered by value"
+description: "What byre plans to work on next, ordered by value: done, open and deliberately not planned, with the reason for each."
 ---
 
 # Roadmap

@@ -1,5 +1,6 @@
 ---
 title: "Static endpoints: byre in front of machines that are always on"
+description: "byre in front of machines that are always on: the static endpoints config, what each host must provide, and the limits."
 ---
 
 # Example: static endpoints (no orchestrator at all)

@@ -1,5 +1,6 @@
 ---
 title: "行为准则：在 issue 和 review 里我们怎么对待彼此"
+description: "在 issue、review 和 pull request 里我们怎么对待彼此：Contributor Covenant 的通俗说明，以及遇到问题去哪里提出。"
 ---
 
 # Contributor Covenant 行为准则

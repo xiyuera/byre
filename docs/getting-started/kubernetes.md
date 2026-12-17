@@ -1,5 +1,5 @@
 ---
-title: "Kubernetes: sandboxes created on demand for agents"
+title: "Kubernetes sandbox: on demand, adopted across restarts"
 description: "Run byre on Kubernetes: SandboxTemplate, warm pool, claims backend, RBAC and the ByreLease CRD. Sandboxes created on demand and adopted across restarts."
 ---
 

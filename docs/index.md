@@ -84,7 +84,7 @@ released.
 
 ## Status
 
-1.0. Identity, lease, warm pool and adoption across restarts are verified on a real cluster; of the
+1.1. Identity, lease, warm pool and adoption across restarts are verified on a real cluster; of the
 four provisioning shapes only `claims` has a cluster run. An automated end-to-end gate runs on every
 change in CI — it exercises the lease lifecycle against a throwaway cluster, with two checks marked
 N/A (one needs an unmanaged sshd host, one needs CRD-backed storage).

@@ -1,5 +1,5 @@
 ---
-title: "Agent SSH: build failed, then `no such file` — every command ran on a different machine"
+title: "Agent SSH: build failed, then `no such file`"
 description: "Four SSH commands upload, build and copy back. The build fails and scp reports no such file, because each connection was handed a different instance."
 ---
 

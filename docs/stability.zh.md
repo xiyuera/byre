@@ -1,5 +1,6 @@
 ---
 title: "稳定性：byre 1.0 承诺什么"
+description: "byre 1.0 承诺什么：配置键、CLI 表面、ByreLease 字段和线上协议，哪些是 minor 版本不能破坏的，以及 1.0 之前还缺什么。"
 ---
 
 # 1.0 承诺什么
