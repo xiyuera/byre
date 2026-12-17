@@ -25,21 +25,11 @@ RUN chown sandbox:sandbox /home/sandbox/.ssh/authorized_keys \
  && chmod 600 /home/sandbox/.ssh/authorized_keys
 
 # Host key under the user's own home: /etc is root-owned and a 0600 file there is unreadable to this
-# process without DAC_OVERRIDE.
+# process without DAC_OVERRIDE. It is generated at container start, not baked into the image: AC6
+# asserts that a replacement pod's *new* host key is accepted, and a key baked at build time would
+# make every pod present the same key so the test passed without exercising rotation.
 USER 1000:1000
-RUN ssh-keygen -t ed25519 -N '' -f /home/sandbox/etc/ssh_host_ed25519_key -q \
- && chmod 600 /home/sandbox/etc/ssh_host_ed25519_key
 
 EXPOSE 2222
 # -D no daemon, -e log to stderr. Port 2222 because binding 22 needs CAP_NET_BIND_SERVICE.
-CMD ["/usr/sbin/sshd", "-D", "-e", \
-     "-p", "2222", \
-     "-h", "/home/sandbox/etc/ssh_host_ed25519_key", \
-     "-o", "PidFile=/home/sandbox/etc/sshd.pid", \
-     "-o", "PermitRootLogin=no", \
-     "-o", "PasswordAuthentication=no", \
-     "-o", "PubkeyAuthentication=yes", \
-     "-o", "AllowUsers=sandbox", \
-     "-o", "UsePAM=no", \
-     "-o", "PrintMotd=no", \
-     "-o", "AllowTcpForwarding=yes"]
+CMD ["/bin/sh", "-c", "rm -f /home/sandbox/etc/ssh_host_ed25519_key /home/sandbox/etc/ssh_host_ed25519_key.pub && ssh-keygen -t ed25519 -N '' -f /home/sandbox/etc/ssh_host_ed25519_key -q && exec /usr/sbin/sshd -D -e -p 2222 -h /home/sandbox/etc/ssh_host_ed25519_key -o PidFile=/home/sandbox/etc/sshd.pid -o PermitRootLogin=no -o PasswordAuthentication=no -o PubkeyAuthentication=yes -o AllowUsers=sandbox -o UsePAM=no -o PrintMotd=no -o AllowTcpForwarding=yes"]

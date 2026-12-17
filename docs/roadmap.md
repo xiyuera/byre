@@ -191,11 +191,16 @@ accumulates when only the top of it is maintained.
 
 - **The e2e gate skips where there is no container runtime.** CI runs `test/e2e/k8s.sh` on `kind` in
   `.github/workflows/ci.yml`; the Gitea runner is job pods with no docker daemon and reports a skip. The
-  gate covers the lease lifecycle and a pod replaced under a live lease.
+  gate covers the lease lifecycle, a pod replaced under a live lease, a hand-provisioned host that must
+  keep refusing a changed key, and a managed host whose address stays fixed while its host key rotates.
 - **A second replica is safe; routing is not replica-aware.** v0.7 elects one writer and forwards new
   connections, but an open SSH session stays on the pod that started it. `limits.md` states why that is the
   boundary rather than a bug.
 - **Instance-killed-mid-session and clock-jump injection remain untested** (carried since v0.2).
-- **A same-name instance restart is tested only at the unit level.** `hostkey_rotate_test.go` covers a
-  managed host whose key changes under the same name, and `k8s.sh` AC6 covers a pod deleted and replaced
-  under a new name. A pod restarted in place (same name, new host key) is the shape neither exercises.
+- **The same-name e2e uses a stub claims controller, not the real Sandbox controller.** `k8s.sh`
+  AC6-same-name pins `status.sandbox.serviceFQDN` to a local sshd and rotates that sshd's host key, so
+  byre's managed-rotation path runs end to end (connect, same instance reused, stale known_hosts line
+  replaced). Whether a cluster's controller keeps the pod name across a restart is the controller's
+  contract — the Sandbox controller names the Pod after the Sandbox and recreates it under that name
+  when only the Pod is deleted — and is not asserted here without installing it. The unit test
+  `hostkey_rotate_test.go` stays the fast check for the callback itself.
