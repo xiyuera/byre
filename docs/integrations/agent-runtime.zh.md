@@ -1,5 +1,6 @@
 ---
 title: "agent runtime 集成：在一条租约上做增量文件同步"
+description: "一个 agent runtime 集成：在一条租约上做增量文件同步（客户端做了什么、假设了什么、哪些留给 byre），以及为什么用一条租约。"
 ---
 
 # 集成：一个带增量文件同步的 agent runtime

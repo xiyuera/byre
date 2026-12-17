@@ -1,5 +1,6 @@
 ---
-title: "Docker starter kit: agent sandboxes without a Kubernetes cluster"
+title: "Docker starter kit: agent sandboxes without Kubernetes"
+description: "byre without Kubernetes: one gateway process, sandbox containers started over Docker, the config file and the commands."
 ---
 
 # Docker starter kit

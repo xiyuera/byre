@@ -1,5 +1,6 @@
 ---
 title: "集成：把 byre 接进 agent runtime 与 CI 流水线"
+description: "把 byre 接进 agent runtime 或 CI 作业的产品相关笔记——单独放这里，核心文档保持通用；含一个带增量文件同步的完整集成。"
 ---
 
 # 集成

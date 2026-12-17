@@ -1,5 +1,6 @@
 ---
 title: "Examples: six runnable byre recipes, one per provisioning shape"
+description: "Runnable byre examples, one per provisioning shape: endpoints, workloads, claims and command, plus the starter kits."
 ---
 
 # Examples

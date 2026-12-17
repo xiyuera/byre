@@ -1,5 +1,6 @@
 ---
 title: "Integrations: wiring byre into an agent runtime or a CI job"
+description: "Notes for wiring byre into an agent runtime or a CI job, kept out of the core docs so the generic parts stay generic."
 ---
 
 # Integrations

@@ -1,5 +1,6 @@
 ---
 title: "Reading an instance's identity: which agent owns this sandbox"
+description: "Which agent owns a sandbox: the byre.io/identity annotation, the labels byre writes on the pod, and how to read them."
 ---
 
 # Reading an instance's identity from the cluster

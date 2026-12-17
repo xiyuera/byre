@@ -1,5 +1,5 @@
 ---
-title: "byre exec: run one command in a lease, with exit codes that mean something"
+title: "byre exec: one command per lease, trustworthy exit codes"
 description: "byre-cli wraps ssh. One connection, one lease, one command; exit codes forwarded, and 255 means the command failed rather than the transport."
 ---
 

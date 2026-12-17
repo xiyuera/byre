@@ -1,5 +1,6 @@
 ---
 title: "Agent runtime integration: incremental file sync over one lease"
+description: "An agent runtime integration: incremental file sync over one lease — what the client does, assumes, and leaves to byre."
 ---
 
 # Integration: an agent runtime with incremental file sync

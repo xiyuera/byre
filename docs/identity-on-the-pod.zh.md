@@ -1,5 +1,6 @@
 ---
 title: "从集群读沙箱身份：这个实例现在属于哪个 agent"
+description: "这个沙箱现在属于哪个 agent：byre.io/identity 注解、byre 写在 pod 上的标签，以及怎么从集群里读出来；附 kubectl 命令。"
 ---
 
 # 从集群里读出一个 instance 的 identity

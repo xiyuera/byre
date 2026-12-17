@@ -1,5 +1,6 @@
 ---
 title: "Stability: what byre 1.0 promises"
+description: "What byre 1.0 promises: the config keys, CLI surface, ByreLease fields and wire protocol a minor release will not break."
 ---
 
 # What 1.0 promises

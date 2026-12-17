@@ -1,5 +1,6 @@
 ---
 title: "Contributing: build byre, run the tests, and send a patch"
+description: "Build byre from source, run the unit tests and the e2e gate, sign off your commit, and send a patch that passes review."
 ---
 
 # Contributing

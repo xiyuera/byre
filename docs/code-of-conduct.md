@@ -1,5 +1,6 @@
 ---
 title: "Code of conduct: how we work together in issues and reviews"
+description: "How we treat each other in issues, reviews and pull requests: the Contributor Covenant in plain text, and where to raise a concern."
 ---
 
 # Contributor Covenant Code of Conduct

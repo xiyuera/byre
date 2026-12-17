@@ -1,5 +1,6 @@
 ---
-title: "Documentation index: every byre page, and where to start reading"
+title: "Documentation index: every byre page and where to start"
+description: "A map of every byre page: which page answers which question, and where to start reading depending on what you need."
 ---
 
 # Documentation index

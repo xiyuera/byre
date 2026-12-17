@@ -1,5 +1,6 @@
 ---
 title: "Any image that speaks SSH: the workloads backend, end to end"
+description: "The workloads backend end to end: byre starts a pod from an image you name, waits for SSH, leases it to you and deletes it."
 ---
 
 # Example: any image that speaks SSH (`provision: workloads`)

@@ -1,5 +1,5 @@
 ---
-title: "Claude Code or Codex over SSH: one host entry, one leased instance"
+title: "Claude Code or Codex over SSH: one host, one leased instance"
 description: "Claude Code Desktop and Codex reach a remote host over SSH. byre is the other end, and one key gets the same instance back on every reconnect."
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: "并发与容量：没有队列，只有热池在管"
-description: "byre 不排队也不重试：拥塞时连接为什么被关、热池该设多大，以及轮询就绪背后那条 Kubernetes API 配额。"
+description: "byre 不排队也不重试：拥塞时连接为什么被关掉、热池该怎么设大小、轮询就绪背后的 Kubernetes API 配额，附按症状查的对照表。"
 ---
 
 # 并发

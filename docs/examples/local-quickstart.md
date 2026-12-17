@@ -1,5 +1,6 @@
 ---
 title: "Local quickstart: run byre on one machine, no cluster needed"
+description: "The five-minute quickstart as one file: a complete config for provision: endpoints on a host you already have."
 ---
 
 # Example: the Quick start on one machine, no cluster
