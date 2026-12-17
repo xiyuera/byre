@@ -31,6 +31,9 @@ curl -s :8099/metrics | grep '^byre_'                  # the only counters that 
 | `/healthz` green but every session gets 403 | missing cross-namespace grant | `auth can-i patch … --as system:serviceaccount:…` |
 | `/readyz` stays 503 | the gateway cannot provision: pool empty and the last fill failed | grep `pool warm failed` and `byre_pool_fill_errors_total`; fix the create path before blaming the probe |
 
+Capacity-side symptoms — `no capacity`, the drained-pool race, `ready_timeout` and the client-go
+rate-limit error — are pulled together in [Concurrency](concurrency.md#symptoms).
+
 ## The client cannot authenticate
 
 ```
@@ -113,9 +116,10 @@ curl -s :8099/metrics | grep -E '^byre_leases_(active|idle)'
 
 If `byre_leases_idle` stays above zero well past `ttl` + `grace` + 30 s:
 
-- an explicit `grace: 0s` does not mean "no grace": `ApplyDefaults` replaces a zero with 60 s, and nothing
-  turns that off. (`pool_size: 0` is different since v0.1.3: it is honoured as written.) The logs print the
-  effective values at startup — read the `configuration accepted` line before assuming yours took effect;
+- the window is `ttl` + `grace`, and the reaper adds up to one 30 s tick on top. Omitting `grace` gives
+  the 60 s default; an explicit `grace: 0s` is kept as written, so a disconnect ends the lease share
+  immediately. The logs print the effective values at startup — read the `configuration accepted` line
+  before assuming yours took effect;
 - a channel can be held open by a client that is not sending anything; `byre_leases_active` says whether
   something is still attached;
 - for `endpoints`, a lease that was never released is invisible after a restart, because ownership lived

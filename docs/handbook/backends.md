@@ -48,7 +48,7 @@ can say, in one place:
 | `host_key` | no | empty — generated on first start | path to the gateway's own host key, the one clients pin; left empty, a restart changes the key and every client with `strict` checking fails |
 | `lease.ttl` | no | `360s` | idle time before an instance is reclaimed; must exceed the client's own idle timeout |
 | `lease.grace` | no | `60s` | the reconnect window after a disconnect, inside which the same identity still gets its instance |
-| `lease.pool_size` | no | `2` | warm instances, for drivers that implement `Create` only; an explicit `0` is read as "absent" and becomes 2, so there is no zero-sized pool |
+| `lease.pool_size` | no | `2` | warm instances, for drivers that implement `Create` only; an explicit `0` is honoured as written — no warm capacity, every acquire provisions on demand |
 | `backends[]` | yes | — | one or more provision blocks — `name`, `provision`, the shape's fields, `ssh` |
 | `identities[]` | yes | — | who may acquire: `fingerprint` (required, normalised), `backend` (required, must name a block above), `aliases` (optional, log labels only, never routing) |
 
@@ -86,9 +86,12 @@ amendment).
 | provision | readiness | interval | timeout |
 |---|---|---|---|
 | `endpoints` | none — the endpoint is used as printed | — | — |
-| `workloads` | pod has a `podIP` **and** `PodReady`, phase not `Failed` | 250 ms | `provider.ready_timeout` (120s) |
+| `workloads` | pod has a `podIP` **and** `PodReady`, phase not `Failed` | 1 s | `provider.ready_timeout` (120s) |
 | `claims` | complete SSH banner (`SSH-2.` line, CRLF-terminated) on the first address that answers | 250 ms | `provider.ready_timeout` (120s) |
 | `command` | none — `addr` is used as printed | — | `command.timeout` applies to the program |
+
+`workloads` polls at 1 s, not 250 ms, to stay inside client-go's default 5 QPS / burst 10 limiter;
+[Concurrency](concurrency.md#api-budget) explains the budget.
 
 For `claims`, the candidates are tried in this order: the path in `provider.endpoint_field` (default
 `status.sandbox.serviceFQDN`), then every entry of `status.sandbox.podIPs`. A bare host is normalised
@@ -109,7 +112,8 @@ to `host:22`.
 
 Nothing is created, nothing is destroyed. `Acquire` returns the endpoint already held by that identity,
 otherwise the next free one in round-robin order. Capacity is `len(endpoints)`; beyond it, `Acquire`
-returns `no capacity`, which the client sees as a failed session open.
+returns `no capacity`. The gateway logs that error and closes the connection, so the client sees a
+failed session open ([Concurrency](concurrency.md#symptoms)).
 
 **No pool.** The driver does not implement `Create`, so `pool_size` has no effect and
 `byre_pool_warm{backend="lab"}` stays 0.
@@ -325,7 +329,7 @@ print `"annotations":{"byre.io/identity":"<fingerprint>"}` in both `acquire` and
 that reconnects gets its instance back. Without a `list`, instances your program creates outlive the
 gateway and nothing in byre notices them again — your runbook owns the cleanup.
 
-## Failure behaviour, by shape
+## Failure behaviour, by shape {#failure-behaviour-by-shape}
 
 | failure | what the client sees | what the gateway does |
 |---|---|---|

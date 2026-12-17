@@ -142,7 +142,7 @@ key's, not the pool key's.
 | `SandboxClaim` | byre creates one per identity and deletes it when the lease ends. |
 | RBAC `Role` | lets byre create/get/list/watch/delete `sandboxclaims` only — not the template, not the pool. |
 
-## Sizing
+## Sizing {#sizing}
 
 Each sandbox is a real pod. The pool is the thing that surprises people:
 

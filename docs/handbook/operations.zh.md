@@ -382,7 +382,7 @@ lease:
 - `byre_persist_errors_total` 持续上升而没有恢复，说明写入直接失败。
 - 处于 `lease fail` 的 instance 与仅仅不可达的 instance 分开计数。
 
-## 可调项
+## 可调项 {#tunables}
 
 | 键 | 默认值 | 说明 |
 |---|---|---|

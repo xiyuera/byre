@@ -129,7 +129,7 @@ ssh -o StrictHostKeyChecking=no -p 2222 -i ~/.ssh/id_ed25519 sandbox@127.0.0.1 h
 | `SandboxClaim` | byre 为每个 identity 创建一个，lease 结束时删掉。 |
 | RBAC `Role` | 只让 byre 对 `sandboxclaims` 做 create/get/list/watch/delete——不包括 template，也不包括 pool。 |
 
-## 容量
+## 容量 {#sizing}
 
 每个 sandbox 都是一个真的 pod。让人意外的是池：
 

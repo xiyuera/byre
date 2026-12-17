@@ -176,7 +176,7 @@ fixed at creation time — which is the trade, not a blocker. This entry used to
 planned" with an `**Implemented**` marker in it, which is the kind of contradiction a page like this
 accumulates when only the top of it is maintained.
 
-## Deliberately not planned
+## Deliberately not planned {#deliberately-not-planned}
 
 - A web UI. The audience is automation; a UI would add an auth surface larger than the product.
 - Per-identity quotas and billing. Belongs to a scheduler, not to a transport.
@@ -199,8 +199,3 @@ accumulates when only the top of it is maintained.
 - **A same-name instance restart is tested only at the unit level.** `hostkey_rotate_test.go` covers a
   managed host whose key changes under the same name, and `k8s.sh` AC6 covers a pod deleted and replaced
   under a new name. A pod restarted in place (same name, new host key) is the shape neither exercises.
-- **Concurrency has no single page.** There is no queue, no concurrency limit and no retry; the warm
-  pool is the only capacity control and `SandboxWarmPool.replicas` belongs above the expected number of
-  concurrent first connections. Those facts, the client-go 5 QPS / burst 10 limit behind the 1 s
-  `waitForPod` poll, and the symptom table (`no capacity`, `closed by remote host`, `ready_timeout`) are
-  spread across `limits.md`, `handbook/backends.md` and source comments.

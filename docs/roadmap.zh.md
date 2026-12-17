@@ -142,7 +142,7 @@ key 变了才被读作「pod 被重建了」并替换旧行。操作员手工供
 volumes 在创建时就固定了——这是取舍，不是障碍。这一条此前一直挂在「刻意不做的」下面，里面还带着一个
 `**已实现**` 的标记，而那种自相矛盾正是一个这样的页面在只有开头被维护时会积累下来的东西。
 
-## 刻意不做的
+## 刻意不做的 {#deliberately-not-planned}
 
 - 一个 web UI。受众是自动化；一个 UI 会带来比产品本身更大的认证面。
 - Per-identity 的配额和计费。那属于调度器，不属于一个传输层。
@@ -162,7 +162,3 @@ volumes 在创建时就固定了——这是取舍，不是障碍。这一条此
 - **「会话进行中实例被杀」与「时钟跳变注入」仍未测**（自 v0.2 起挂着）。
 - **同名实例重启只在单测层面测过。** `hostkey_rotate_test.go` 涵盖托管主机在同一名字下换 key，
   `k8s.sh` 的 AC6 涵盖被删掉、以新名字替换的 pod。原地重启（同名、新 host key）是两者都没覆盖的形态。
-- **并发没有单独一页。** 没有队列、没有并发上限、没有重试；热池是唯一的容量控制，
-  `SandboxWarmPool.replicas` 应高于预期的并发首连数。这些事实、`waitForPod` 的 1 秒轮询背后的
-  client-go 5 QPS / burst 10 上限，以及症状表（`no capacity`、`closed by remote host`、
-  `ready_timeout`），散在 `limits.md`、`handbook/backends.md` 和源码注释里。

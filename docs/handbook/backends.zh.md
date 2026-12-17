@@ -46,7 +46,7 @@ backends:
 | `host_key` | 否 | 空 —— 首次启动时生成 | gateway 自己的 host key 路径，客户端 pin 的就是它；留空则重启会换 key，所有用 `strict` 校验的客户端都会失败 |
 | `lease.ttl` | 否 | `360s` | instance 被回收前的空闲时间；必须大于客户端自己的空闲超时 |
 | `lease.grace` | 否 | `60s` | 断开后的重连窗口，窗口内同一个 identity 仍能拿回它的 instance |
-| `lease.pool_size` | 否 | `2` | 热 instance 数量，只对实现了 `Create` 的 driver 有效；显式写 `0` 会被读成“未设置”并变成 2，所以不存在零大小的 pool |
+| `lease.pool_size` | 否 | `2` | 热 instance 数量，只对实现了 `Create` 的 driver 有效；显式写 `0` 按原样生效——没有热容量，每次 acquire 都按需 provision |
 | `backends[]` | 是 | — | 一个或多个 provision 块 —— `name`、`provision`、该形状的字段、`ssh` |
 | `identities[]` | 是 | — | 谁可以 acquire：`fingerprint`（必填，会做规范化）、`backend`（必填，必须是上面某个块的名字）、`aliases`（可选，只作日志标签，从不参与路由） |
 
@@ -85,9 +85,11 @@ socket 激活的 sshd 在能说话之前就接受连接，而一个发出半个 
 | `provision` | 就绪条件 | 间隔 | 超时 |
 |---|---|---|---|
 | `endpoints` | 无 —— endpoint 按写的那样直接用 | — | — |
-| `workloads` | pod 有 `podIP` **且** `PodReady`，phase 不是 `Failed` | 250 ms | `provider.ready_timeout` (120s) |
+| `workloads` | pod 有 `podIP` **且** `PodReady`，phase 不是 `Failed` | 1 s | `provider.ready_timeout` (120s) |
 | `claims` | 第一个应答的地址上出现完整 SSH banner（`SSH-2.` 行，CRLF 结尾） | 250 ms | `provider.ready_timeout` (120s) |
 | `command` | 无 —— `addr` 按写的那样直接用 | — | `command.timeout` 约束的是程序本身 |
+
+`workloads` 用 1 s、不是 250 ms，是为了留在 client-go 默认的 5 QPS / burst 10 限流器以内；[并发](concurrency.md#api-budget)那页解释这份配额。
 
 对 `claims`，候选地址按这个顺序试：`provider.endpoint_field` 指向的路径（默认
 `status.sandbox.serviceFQDN`），然后 `status.sandbox.podIPs` 的每一项。
@@ -108,7 +110,8 @@ socket 激活的 sshd 在能说话之前就接受连接，而一个发出半个 
 
 不创建任何东西，也不销毁任何东西。`Acquire` 返回该 identity 已持有的 endpoint，
 否则按轮询顺序返回下一个空闲的。容量是 `len(endpoints)`；
-超出后 `Acquire` 返回 `no capacity`，客户端看到的就是一次失败的 session 打开。
+超出后 `Acquire` 返回 `no capacity`。网关记下这个错误并关闭连接，客户端看到的就是一次失败的
+session 打开（[并发](concurrency.md#symptoms)）。
 
 **没有 pool。** driver 未实现 `Create`，所以 `pool_size` 无效，
 `byre_pool_warm{backend="lab"}` 一直是 0。
@@ -294,7 +297,7 @@ printf '{"id":"%s","addr":"%s:22","user":"ci","private_key":"%s"}\n' "$name" "$i
 重连的 identity 就能拿回它的 instance。没有 `list`，
 你的程序创建的 instance 会比 gateway 活得久，byre 里再没有任何东西会注意到它们 —— 清理是你的 runbook 的责任。
 
-## 各形状的失败行为
+## 各形状的失败行为 {#failure-behaviour-by-shape}
 
 | 故障 | 客户端看到什么 | gateway 做什么 |
 |---|---|---|

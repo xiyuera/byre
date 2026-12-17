@@ -29,6 +29,8 @@ curl -s :8099/metrics | grep '^byre_'                  # 存在的全部计数�
 | `/healthz` 正常，但每个 session 都 403 | 缺跨 namespace 的授权 | `auth can-i patch … --as system:serviceaccount:…` |
 | `/readyz` 一直是 503 | gateway 无法 provision：pool 空了，最近一次填充也失败了 | grep `pool warm failed` 和 `byre_pool_fill_errors_total`；先修创建路径，再怀疑探针 |
 
+容量一侧的症状（`no capacity`、热池抽干时的抢跑、`ready_timeout` 和 client-go 限流报错）收在[并发](concurrency.md#symptoms)那一页。
+
 ## 客户端认证不上
 
 ```
@@ -109,7 +111,7 @@ curl -s :8099/metrics | grep -E '^byre_leases_(active|idle)'
 
 如果 `byre_leases_idle` 在远超 `ttl` + `grace` + 30s 之后仍大于零：
 
-- 显式的 `grace: 0s` 并不表示“没有 grace”：`ApplyDefaults` 会把 0 换成 60s，而且没有办法关掉。（`pool_size: 0` 从 v0.1.3 起不同：它按写的生效。）日志在启动时打印生效值 —— 先读 `configuration accepted` 那一行，再假设你的设置生效了；
+- 窗口是 `ttl` + `grace`，reaper 还会再加最多一个 30 秒的 tick。不写 `grace` 才有 60 秒默认值；显式写 `grace: 0s` 就按原样保留，断开即结束 lease 共享。日志在启动时打印生效值 —— 先读 `configuration accepted` 那一行，再假设你的设置生效了；
 - 一个什么都不发的客户端也能把 channel 举着；`byre_leases_active` 说明是否还有东西挂着；
 - 对 `endpoints`，一个从未释放的 lease 在重启后是不可见的，因为归属关系活在已经死掉的那个进程里。
 
