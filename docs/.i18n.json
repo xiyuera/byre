@@ -26,7 +26,7 @@
   "./docs/integrations/README.zh.md": {"source": "./docs/integrations/README.md", "digest": "b67e5ca200d86e06d2b8cb58478fb2ae2c23bf9c294d8b351339b57cf78c31be"},
   "./docs/integrations/agent-runtime.zh.md": {"source": "./docs/integrations/agent-runtime.md", "digest": "3edc7e53c0647aab9bd305df73856c043015a12e5dbe1f2a9569e0fd600fc025"},
   "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "5a64aa5540e518acf2cfcde668ecafb4398b12a0b86d739af04be937cf0f64a9"},
-  "./docs/roadmap.zh.md": {"source": "./docs/roadmap.md", "digest": "ead4d567a3bd740b2eddf3555c3773aef613d6c29615331253aed80ee0b6d023"},
+  "./docs/roadmap.zh.md": {"source": "./docs/roadmap.md", "digest": "3c26a88ba8a6ad59cfce22d76389c0ca0888588ee55f9350bfde1911cb9703e2"},
   "./docs/run-claude-code-on-a-lease.zh.md": {"source": "./docs/run-claude-code-on-a-lease.md", "digest": "d7025546dc8e397dcc83a87c5e9d211b39fa48618b4bf840971febb5535a303e"},
   "./docs/stability.zh.md": {"source": "./docs/stability.md", "digest": "e660bcc81eb2cec1b60c6bdcc41bd2af10efbb0f757012a44e3960e27a46b328"},
   "./docs/why-not-a-jump-host.zh.md": {"source": "./docs/why-not-a-jump-host.md", "digest": "dc73eeb44d3883c0f7921a4be1eac453718237877e941f3d3ece338a13359b1b"},

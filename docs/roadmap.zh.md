@@ -155,10 +155,13 @@ volumes 在创建时就固定了——这是取舍，不是障碍。这一条此
 ## 待解，且明说是待解
 
 - **没有容器运行时的 runner 上，e2e 闸门会跳过。** CI 在 `.github/workflows/ci.yml` 里用 `kind` 跑
-  `test/e2e/k8s.sh`；Gitea runner 是没有 docker daemon 的 job pod，报 skip。闸门覆盖租约生命周期，
-  以及在活租约下被替换的 pod。
+  `test/e2e/k8s.sh`；Gitea runner 是没有 docker daemon 的 job pod，报 skip。闸门覆盖租约生命周期、
+  活租约下被替换的 pod、必须继续拒绝换 key 的手工供给主机，以及地址不变而 host key 轮换的托管主机。
 - **第二个 replica 是安全的；路由还不知道 replica 的存在。** v0.7 选出一个写者并转发新连接，但一个已开的 SSH
   会话留在启动它的那个 pod 上。`limits.md` 说明了为什么那是边界而不是缺陷。
 - **「会话进行中实例被杀」与「时钟跳变注入」仍未测**（自 v0.2 起挂着）。
-- **同名实例重启只在单测层面测过。** `hostkey_rotate_test.go` 涵盖托管主机在同一名字下换 key，
-  `k8s.sh` 的 AC6 涵盖被删掉、以新名字替换的 pod。原地重启（同名、新 host key）是两者都没覆盖的形态。
+- **同名重启的 e2e 用的是桩 claims controller，不是真实的 Sandbox controller。** `k8s.sh` 的
+  AC6-same-name 把 `status.sandbox.serviceFQDN` 钉在本机 sshd 上并轮换它的 host key，于是 byre 的
+  托管轮换路径端到端跑了一遍（连上、复用同一实例、旧的 known_hosts 行被替换）。集群 controller 在重启后
+  是否保持 pod 名字是它自己的契约——Sandbox controller 以 Sandbox 名命名 Pod，只删 Pod 时会以同名重建——
+  不装它的话闸门断言不了。回调本身仍由单测 `hostkey_rotate_test.go` 快速覆盖。

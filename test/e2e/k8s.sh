@@ -13,6 +13,9 @@
 #   AC4  -L reaches the instance                             (the front end is a real sshd front end)
 #   AC5  gateway restarted -> lease adopted                  (0.5: cold start instead of rebuild)
 #   AC6  pod recreated -> new host key accepted              (0.8.7: whole profile locked out)
+#   AC6-negative  a hand-provisioned host still refuses a changed key (accept-new must not become insecure)
+#   AC6-same-name a managed host keeps its address and rotates its key: same identity reconnects and
+#                 known_hosts carries only the new line (the claims backend's restart shape)
 #   AC7  expiry -> clock measured from use, not from boot    (0.8.3: 4.5-day-idle sandbox survived 24h ttl)
 #   AC8  a command's stderr reaches the client               (0.8.x: dropped at the splice, so a failing
 #                                                            build arrived as "non-zero exit, no output")
@@ -30,6 +33,11 @@ NS="${BYRE_E2E_NS:-byre-e2e}"
 IMAGE="${BYRE_E2E_IMAGE:-192.168.33.1:5001/library/byre-test-sandbox:v7}"
 PORT="${BYRE_E2E_PORT:-22222}"
 SSH_PORT=2222   # the instance sshd port; must match ssh.port in the generated config
+# Local sshd ports for AC6-negative (an unmanaged host) and AC6-same-name (a managed claim). Separate
+# from each other because known_hosts is keyed by address, and each case reads that file back.
+SSHD_NEG_PORT="${BYRE_E2E_SSHD_NEG_PORT:-22223}"
+SSHD_SAME_PORT="${BYRE_E2E_SSHD_SAME_PORT:-22224}"
+USER_NOW="$(id -un)"
 METRICS_PORT=8099   # compiled in (cmd/byre/main.go:314); no config key exists
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -46,9 +54,14 @@ skip() { printf '  N/A   %s (%s)\n' "$1" "$2"; na=$((na+1)); }
 say() { printf '  %s\n' "$*"; }
 
 BYRE_PID=""
+SSHD_PID=""
+FILLER_PID=""
 cleanup() {
     [ -n "$BYRE_PID" ] && kill "$BYRE_PID" 2>/dev/null || true
     [ -n "$BYRE_PID" ] && wait "$BYRE_PID" 2>/dev/null || true
+    [ -n "$SSHD_PID" ] && kill "$SSHD_PID" 2>/dev/null || true
+    [ -n "$SSHD_PID" ] && wait "$SSHD_PID" 2>/dev/null || true
+    [ -n "$FILLER_PID" ] && kill "$FILLER_PID" 2>/dev/null || true
     if [ "$KEEP" = "1" ]; then
         echo "  --keep: leaving namespace $NS and $WORK in place"
     else
@@ -66,18 +79,28 @@ say "workdir: $WORK"
 say "building byre"
 ( cd "$ROOT" && go build -o "$BIN" ./cmd/byre )
 
-# Two identities, so AC2 can ask the only question that distinguishes isolation from luck.
-for n in one two; do
+# Four identities: one/two for AC1/AC2, three for the unmanaged static host (AC6-negative), four for
+# the managed claims instance (AC6-same-name).
+for n in one two three four; do
     ssh-keygen -t ed25519 -N '' -C "byre e2e $n" -f "$WORK/$n" -q
 done
 FP1=$(ssh-keygen -lf "$WORK/one.pub" -E sha256 | awk '{print $2}')
 FP2=$(ssh-keygen -lf "$WORK/two.pub" -E sha256 | awk '{print $2}')
+FP3=$(ssh-keygen -lf "$WORK/three.pub" -E sha256 | awk '{print $2}')
+FP4=$(ssh-keygen -lf "$WORK/four.pub" -E sha256 | awk '{print $2}')
 # The pool key must match the one baked into the sandbox image; BYRE_E2E_POOL_KEY supplies it.
 POOL="${BYRE_E2E_POOL_KEY:?set BYRE_E2E_POOL_KEY to the private key whose .pub is in the image}"
 # ssh refuses a key that is group/world readable, and the harness should not depend on the caller
 # having remembered. Copy rather than chmod in place: the input may be someone's real key.
 cp "$POOL" "$WORK/pool_key" && chmod 600 "$WORK/pool_key" && POOL="$WORK/pool_key"
-cache="$WORK/keys"           # byre writes known_hosts here
+# The local sshd cases authorize the same pool key the gateway uses to dial instances.
+POOL_PUB="$WORK/pool_key.pub"
+ssh-keygen -y -f "$POOL" > "$POOL_PUB" && chmod 600 "$POOL_PUB"
+# byre writes known_hosts under $HOME/.ssh/known_hosts. Isolate it so AC6-negative and AC6-same-name can
+# read the file back, and so a test run never edits the runner's own known_hosts.
+BYRE_HOME="$WORK/home"
+mkdir -p "$BYRE_HOME"
+KH="$BYRE_HOME/.ssh/known_hosts"
 
 cat > "$WORK/byre.yaml" <<EOF
 listen: "127.0.0.1:${PORT}"
@@ -106,18 +129,83 @@ backends:
       # The point of AC6: accept-new is trust-on-first-use, and a pod byre created is one byre may
       # recreate with a new host key. A host an operator provisioned by hand must still fail.
       host_key_policy: accept-new
+  - name: e2e-static
+    provision: endpoints
+    endpoints: ["127.0.0.1:${SSHD_NEG_PORT}"]
+    ssh:
+      user: ${USER_NOW}
+      private_key: ${POOL}
+      host_key_policy: accept-new
+  - name: e2e-claims
+    # The claims driver marks its instances ManagedHostKey; AC6-same-name uses a stub SandboxClaim CRD
+    # whose controller side is just a status filler in this script. The address never moves; the
+    # host key does, which is the shape a recreated Sandbox pod has (same name, fresh container).
+    provision: claims
+    namespace: ${NS}
+    kubeconfig: ${KUBECONFIG_PATH}
+    provider:
+      template: e2e-sandbox
+      api_group: e2e.byre.test
+      api_version: v1
+      resource: sandboxclaims
+      object_kind: SandboxClaim
+      endpoint_field: ["status", "sandbox", "serviceFQDN"]
+      ready_timeout: 60s
+    ssh:
+      user: ${USER_NOW}
+      private_key: ${POOL}
+      host_key_policy: accept-new
 
 identities:
   - fingerprint: "${FP1}"
     backend: e2e
   - fingerprint: "${FP2}"
     backend: e2e
+  - fingerprint: "${FP3}"
+    backend: e2e-static
+  - fingerprint: "${FP4}"
+    backend: e2e-claims
+EOF
+
+# A minimal claim API for the e2e-claims backend. byre does not ship any CRD knowledge; installing the
+# CRD before start_byre lets startup discovery/adoption watch it instead of logging a 404.
+cat > "$WORK/claim-crd.yaml" <<'EOF'
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: sandboxclaims.e2e.byre.test
+spec:
+  group: e2e.byre.test
+  names:
+    plural: sandboxclaims
+    singular: sandboxclaim
+    kind: SandboxClaim
+    listKind: SandboxClaimList
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
 EOF
 
 k create namespace "$NS" >/dev/null 2>&1 || k get namespace "$NS" >/dev/null
+HAVE_CLAIM_CRD=0
+if k apply -f "$WORK/claim-crd.yaml" >/dev/null 2>&1 && k get crd sandboxclaims.e2e.byre.test >/dev/null 2>&1; then
+    HAVE_CLAIM_CRD=1
+fi
 
 start_byre() {
-    "$BIN" --config "$WORK/byre.yaml" > "$WORK/byre.log" 2>&1 &
+    HOME="$BYRE_HOME" "$BIN" --config "$WORK/byre.yaml" > "$WORK/byre.log" 2>&1 &
     BYRE_PID=$!
     for _ in $(seq 60); do
         if grep -qi 'listening' "$WORK/byre.log" 2>/dev/null; then return 0; fi
@@ -141,6 +229,62 @@ sshx() { # key, command... -> last line of stdout, or empty
     ssh -p "$PORT" -i "$key" -o StrictHostKeyChecking=no -o IdentitiesOnly=yes \
         -o BatchMode=yes -o ConnectTimeout=90 -o LogLevel=ERROR \
         sandbox@127.0.0.1 "$@" 2>/dev/null | tail -1 || true
+}
+
+# Same client path, for instances whose login user is the runner's own account (the local sshd cases).
+ssh_as() { # user, key, command... -> last line of stdout, or empty
+    local user="$1" key="$2"; shift 2
+    ssh -p "$PORT" -i "$key" -o StrictHostKeyChecking=no -o IdentitiesOnly=yes \
+        -o BatchMode=yes -o ConnectTimeout=90 -o LogLevel=ERROR \
+        "${user}@127.0.0.1" "$@" 2>/dev/null | tail -1 || true
+}
+
+# known_hosts is keyed by the dialled address; a non-22 port is stored as [host]:port.
+kh_host() { printf '[127.0.0.1]:%s' "$1"; }
+kh_lines() { [ -f "$KH" ] && grep -F "$(kh_host "$1") " "$KH" || true; }
+kh_count() { kh_lines "$1" | grep -c . || true; }
+kh_key() { kh_lines "$1" | awk '{print $3}' | head -1; }
+
+# A throwaway sshd on loopback whose host key the test can rotate. Non-root-compatible: no privsep,
+# a port above 1024, and an absolute AuthorizedKeysFile. Root needs PermitRootLogin=yes explicitly.
+start_sshd() { # hostkey port log -> pid in SSHD_PID
+    local hk="$1" port="$2" log="$3"
+    local extra=()
+    if [ "$USER_NOW" = root ]; then extra=(-o PermitRootLogin=yes); else extra=(-o PermitRootLogin=no); fi
+    /usr/sbin/sshd -D -e -f /dev/null -p "$port" -h "$hk" \
+        -o ListenAddress=127.0.0.1 \
+        -o "PidFile=$WORK/sshd-${port}.pid" \
+        -o "AuthorizedKeysFile=$POOL_PUB" \
+        -o PubkeyAuthentication=yes -o PasswordAuthentication=no \
+        -o KbdInteractiveAuthentication=no -o UsePAM=no \
+        -o StrictModes=no -o "AllowUsers=$USER_NOW" -o LogLevel=ERROR "${extra[@]}" \
+        >> "$log" 2>&1 &
+    SSHD_PID=$!
+    local i=0
+    while [ "$i" -lt 60 ]; do
+        if ssh-keyscan -p "$port" -T 1 127.0.0.1 2>/dev/null | grep -q ssh-ed25519; then return 0; fi
+        if ! kill -0 "$SSHD_PID" 2>/dev/null; then
+            say "local sshd on port $port exited: $(tail -2 "$log" 2>/dev/null | tr '\n' ' ')"
+            SSHD_PID=""
+            return 1
+        fi
+        i=$((i+1)); sleep 0.25
+    done
+    say "local sshd on port $port never answered a keyscan"
+    return 1
+}
+stop_sshd() { # port
+    if [ -n "$SSHD_PID" ]; then
+        kill "$SSHD_PID" 2>/dev/null || true
+        wait "$SSHD_PID" 2>/dev/null || true
+        SSHD_PID=""
+    fi
+    local i=0
+    while [ "$i" -lt 40 ]; do
+        if ! (exec 3<>/dev/tcp/127.0.0.1/"$1") 2>/dev/null; then return 0; fi
+        i=$((i+1)); sleep 0.1
+    done
+    return 0
 }
 
 metric() { curl -fsS --max-time 3 "http://127.0.0.1:${METRICS_PORT}/metrics" 2>/dev/null | awk -v k="$1" '$1==k {print $2}'; }
@@ -246,20 +390,36 @@ fi
 # ---------------------------------------------------------------- AC6-negative
 # The fix must not weaken the check for hosts byre does not own. A static-host backend with a changed
 # key has to keep failing; if this ever passes, `accept-new` was turned into `insecure` by accident.
+# The host is a throwaway sshd on loopback whose host key keygen can rotate in place: same address,
+# different key, unmanaged backend. This is the real shape an operator-provisioned host has after a
+# rebuild or an intrusion.
 echo "== AC6-negative: a hand-provisioned host with a changed key is still refused"
-cat > "$WORK/static.yaml" <<EOF
-listen: "127.0.0.1:$((PORT+1))"
-host_key: ${WORK}/hostkey2
-backends:
-  - name: static
-    provision: endpoints
-    endpoints: ["127.0.0.1:22"]
-    ssh: {user: sandbox, private_key: ${POOL}, host_key_policy: accept-new}
-identities:
-  - fingerprint: "${FP1}"
-    backend: static
-EOF
-skip "unmanaged host with a changed key is refused" "covered by hostkey_rotate_test.go; not reproducible against a live sshd here"
+if [ ! -x /usr/sbin/sshd ]; then
+    skip "changed key on a hand-provisioned host is refused" "/usr/sbin/sshd is not installed on this runner"
+else
+    ssh-keygen -t ed25519 -N '' -f "$WORK/neg-a" -q
+    ssh-keygen -t ed25519 -N '' -f "$WORK/neg-b" -q
+    NEG_PUB_A=$(ssh-keygen -y -f "$WORK/neg-a" | awk '{print $2}')
+    if start_sshd "$WORK/neg-a" "$SSHD_NEG_PORT" "$WORK/sshd-neg.log"; then
+        N1=$(ssh_as "$USER_NOW" "$WORK/three" 'echo unmanaged-up')
+        check "hand-provisioned instance answers through accept-new" "unmanaged-up" "$N1"
+        check "its host key was recorded on first contact" "$NEG_PUB_A" "$(kh_key "$SSHD_NEG_PORT")"
+        stop_sshd "$SSHD_NEG_PORT"
+        if start_sshd "$WORK/neg-b" "$SSHD_NEG_PORT" "$WORK/sshd-neg.log"; then
+            N2=$(ssh_as "$USER_NOW" "$WORK/three" 'echo unmanaged-up')
+            check "changed key on a hand-provisioned host is refused" "" "$N2"
+            check "known_hosts did not adopt the changed key for an unmanaged host" \
+                  "$NEG_PUB_A" "$(kh_key "$SSHD_NEG_PORT")"
+            check "no second known_hosts line was written for the unmanaged host" \
+                  "1" "$(kh_count "$SSHD_NEG_PORT")"
+        else
+            skip "changed key on a hand-provisioned host is refused" "could not restart the local sshd"
+        fi
+        stop_sshd "$SSHD_NEG_PORT"
+    else
+        skip "changed key on a hand-provisioned host is refused" "could not start a local sshd"
+    fi
+fi
 
 # ---------------------------------------------------------------- AC5
 echo "== AC5: a restarted gateway adopts the live lease"
@@ -287,6 +447,69 @@ if [ "$HAVE_CRD" = "0" ]; then
 else
     say "ByreLease CRD present; status.lastSeen is the clock this check needs"
     skip "idle clock is durable across restarts" "see docs-internal/acceptance for the measured run"
+fi
+
+# ---------------------------------------------------------------- AC6-same-name
+# A claims instance is a managed host (Kubernetes.instance sets ManagedHostKey). Its controller can
+# replace the pod under the same name — a Sandbox keeps its name and serviceFQDN when only its Pod is
+# recreated — so the address known_hosts pinned stays the same while the new container generates a
+# new host key. That is the branch AC6 does not reach: AC6 replaces the object under a new name, so
+# accept-new sees an unknown host and appends. Here the host is known and the key changed; it must be
+# accepted, and the stale line replaced rather than left beside the new one.
+#
+# The controller is stubbed: one CRD plus a loop that advertises the local sshd's fixed address in
+# status.sandbox.serviceFQDN. The byre side (claims driver, ManagedHostKey, lease reuse, known_hosts)
+# is the real code.
+echo "== AC6-same-name: a managed host keeps its address and rotates its host key"
+if [ "$HAVE_CLAIM_CRD" != "1" ]; then
+    skip "managed host reconnects after its key rotates under the same address" "stub SandboxClaim CRD was not installed"
+elif [ ! -x /usr/sbin/sshd ]; then
+    skip "managed host reconnects after its key rotates under the same address" "/usr/sbin/sshd is not installed on this runner"
+else
+    ssh-keygen -t ed25519 -N '' -f "$WORK/same-a" -q
+    ssh-keygen -t ed25519 -N '' -f "$WORK/same-b" -q
+    SAME_PUB_A=$(ssh-keygen -y -f "$WORK/same-a" | awk '{print $2}')
+    SAME_PUB_B=$(ssh-keygen -y -f "$WORK/same-b" | awk '{print $2}')
+    CLAIM_ADDR="127.0.0.1:${SSHD_SAME_PORT}"
+    (
+        while true; do
+            for c in $(k -n "$NS" get sandboxclaims.e2e.byre.test -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true); do
+                cur=$(k -n "$NS" get sandboxclaims.e2e.byre.test "$c" -o jsonpath='{.status.sandbox.serviceFQDN}' 2>/dev/null || true)
+                if [ "$cur" != "$CLAIM_ADDR" ]; then
+                    k -n "$NS" patch sandboxclaims.e2e.byre.test "$c" --type=merge \
+                        -p "{\"status\":{\"sandbox\":{\"serviceFQDN\":\"${CLAIM_ADDR}\"}}}" >/dev/null 2>&1 || true
+                fi
+            done
+            sleep 0.2
+        done
+    ) &
+    FILLER_PID=$!
+    if start_sshd "$WORK/same-a" "$SSHD_SAME_PORT" "$WORK/sshd-same.log"; then
+        S1=$(ssh_as "$USER_NOW" "$WORK/four" 'echo claims-up')
+        check "managed instance answers through the claims backend" "claims-up" "$S1"
+        CLAIM_BEFORE=$(k -n "$NS" get sandboxclaims.e2e.byre.test -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)
+        check "the claims backend created one claim for the identity" "yes" "$([ -n "$CLAIM_BEFORE" ] && echo yes || echo no)"
+        check "the managed host key was recorded on first contact" "$SAME_PUB_A" "$(kh_key "$SSHD_SAME_PORT")"
+        stop_sshd "$SSHD_SAME_PORT"
+        if start_sshd "$WORK/same-b" "$SSHD_SAME_PORT" "$WORK/sshd-same.log"; then
+            S2=$(ssh_as "$USER_NOW" "$WORK/four" 'echo claims-up')
+            check "same identity reconnects after the host key rotated under the same address" "claims-up" "$S2"
+            CLAIM_AFTER=$(k -n "$NS" get sandboxclaims.e2e.byre.test -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)
+            check "the same instance is reused, not replaced" "$CLAIM_BEFORE" "$CLAIM_AFTER"
+            check "known_hosts carries the new key after the restart" "$SAME_PUB_B" "$(kh_key "$SSHD_SAME_PORT")"
+            if kh_lines "$SSHD_SAME_PORT" | grep -qF "$SAME_PUB_A"; then SAME_OLD=present; else SAME_OLD=gone; fi
+            check "the stale known_hosts line was replaced, not left in place" "gone" "$SAME_OLD"
+            check "exactly one known_hosts line remains for the restarted host" "1" "$(kh_count "$SSHD_SAME_PORT")"
+        else
+            skip "same identity reconnects after the host key rotated under the same address" "could not restart the local sshd"
+        fi
+        stop_sshd "$SSHD_SAME_PORT"
+    else
+        skip "managed instance answers through the claims backend" "could not start a local sshd"
+    fi
+    kill "$FILLER_PID" 2>/dev/null || true
+    wait "$FILLER_PID" 2>/dev/null || true
+    FILLER_PID=""
 fi
 
 # ---------------------------------------------------------------- summary
