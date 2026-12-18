@@ -123,3 +123,6 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 you@127.0.0.1 hostname
 | identity、lease、池、就绪判据到底怎么拼起来 | [架构](../handbook/architecture.md) |
 | 它跑着但不对 | [排错](../handbook/troubleshooting.md) |
 | 让 Claude Code 或 Codex 用它 | [在租约上跑 Claude Code 或 Codex](../run-claude-code-on-a-lease.md) |
+| 从脚本里一条租约跑一条命令 | [byre exec](../byre-exec.md) |
+| 高负载下：无队列、无重试、热池大小 | [并发](../handbook/concurrency.md) |
+| 构建失败、产物不见了 | [Agent SSH：构建失败](../agent-ssh-build-failed.md) |

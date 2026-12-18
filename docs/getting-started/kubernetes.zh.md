@@ -136,3 +136,5 @@ ssh -o StrictHostKeyChecking=no -p 2222 -i ~/.ssh/id_ed25519 sandbox@127.0.0.1 h
 - `SandboxWarmPool.replicas` 的热 pod 是**额外**存在于被租用的 pod 之外的，所以 `replicas: 2` 加上 6 个 identity 最多是 8 个 pod。
 - 热容量是让第一次连接变快的原因。池空的时候，并发的首次连接会和 controller 抢跑：pod 还没 `Ready` 但 claim 已经存在，落在这个窗口里的连接会被关掉。重试就会成功。把 `replicas` 提到你预期的并发首次连接数之上可以避免这件事。
 - 落在哪个节点不是 byre 决定的。如果有些节点明显更快，在 `SandboxTemplate` 上用 `nodeSelector`/`affinity`——否则一个 identity 可能落在慢节点上，并整个 lease 都待在那儿。
+
+同样的形态用 Helm chart 装是 [examples/helm-chart](../examples/helm-chart.md)；装上之后的日常（RBAC、host key 轮换、metrics、升级）在 [handbook/operations](../handbook/operations.md)；一拨首次连接同时进来时热池会怎样，在 [handbook/concurrency](../handbook/concurrency.md)。

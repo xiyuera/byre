@@ -74,12 +74,15 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 | 在 Kubernetes 里按需创建 sandbox | [Kubernetes](getting-started/kubernetes.md) | 是 |
 | 信任它之前先读设计 | [架构](handbook/architecture.md) | — |
 | 想看普通跳板机到底错在哪 | [为什么不是跳板机](why-not-a-jump-host.md) | 否 |
+| 想从脚本里一条租约跑一条命令 | [byre exec](byre-exec.md) | 否 |
+| 想看高负载下的行为：无队列、无重试、热池大小 | [并发](handbook/concurrency.md) | — |
+| 想看每种形态的可跑示例 | [示例](examples/index.md) | 否 |
 | 想一次看全 | [文档索引](documentation-index.md) | — |
 
 ## 状态
 
 1.1。identity、lease、热池、跨重启接管都在真集群上验过，四种 provision 里只有 `claims` 有实跑记录。端到端 gate 已在 CI 里对每次改动运行，覆盖一次性集群上的租约生命周期，其中两项标记 N/A（一项需要非托管的 sshd 主机，一项需要 CRD 存储）。
 
-单副本是硬约束，[限制](limits.md)里写了为什么，以及刻意不做的其他东西。
+单副本是硬约束，[限制](limits.md)里写了为什么，以及刻意不做的其他东西。下一步做什么看[路线图](roadmap.md)，1.x 的 minor 版本不会破坏什么看[稳定性](stability.md)。
 
 Apache-2.0。原名叫 `keypod`，与同名项目无关，许可证不授予商标权。

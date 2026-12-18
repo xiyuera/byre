@@ -88,3 +88,5 @@ bin/
 
 代价要照实说：客户端的任务中途死掉后，byre 仍会占着那台实例直到 `ttl + grace` 走完，也就是一个崩溃的 agent 会把一台机器压在池外一段时间。跳板机没有这个问题，因为它没有这个承诺。其余的在[限制](limits.md)里。
 
+如果保留裸 `ssh` 客户端、同时让协议能把「命令退出 255」和「连接失败」分开，[byre exec](byre-exec.md) 是可选的包装；把一条租约接进 agent runtime、在租约上做增量文件同步的完整做法，在 [agent-runtime 集成](integrations/agent-runtime.md)。
+

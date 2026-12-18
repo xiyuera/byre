@@ -185,3 +185,12 @@ listed in the README's limits rather than hidden here.
 Multi-replica coordination, dynamic backend selection, persistent state, per-identity quotas, UI.
 The annotation scheme and the identity table are shaped so that coordination can be added later without
 changing the client contract.
+
+## Where to read next
+
+- [Concurrency](concurrency.md) — no queue, no retry, the warm-pool knobs and each wait loop's poll.
+- [The roadmap](../roadmap.md) — what is planned next, ordered by value, and what is deliberately absent.
+- [Stability](../stability.md) — what a 1.x minor version will not break.
+- [byre exec](../byre-exec.md) — the optional client that separates a command's exit code from a failed
+  connection.
+- [Run Claude Code or Codex on a lease](../run-claude-code-on-a-lease.md) — an agent runtime driving it.
