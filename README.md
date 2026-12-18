@@ -11,11 +11,12 @@ An agent that syncs a working tree, builds, copies the artefact back and keeps a
 task spread over four SSH connections. byre gives all four the same machine, without the client holding a
 control master open or remembering an identifier: the key it already authenticates with is the address.
 
-> Status: **0.5.0, pre-1.0.** Identity, lease, warm pool and adoption across restarts are verified on a
-> real cluster (`docs/acceptance/`); of the four provisioning shapes only `claims` has a cluster run. Single
-> replica, and no automated end-to-end gate — the cluster runs were executed by hand. The image and
-> `kubectl apply -k` path were executed end to end once (prebuilt variant) and are recorded in
-> `docs/acceptance/2026-11-17-deploy.md`. See [Limits](#limits-and-things-known-to-be-wrong).
+> Status: **1.1.0.** Identity, lease, warm pool and adoption across restarts are verified on a real
+> cluster (`docs-internal/acceptance/`); of the four provisioning shapes only `claims` has a cluster run.
+> An automated end-to-end gate runs in CI — the `e2e` job of `.github/workflows/ci.yml` runs
+> `test/e2e/k8s.sh` on `kind` for every change, with two checks marked N/A (adoption needs a restarted
+> gateway; the unmanaged-host negative needs a hand-provisioned sshd). Single replica. See
+> [Limits](#limits-and-things-known-to-be-wrong).
 
 > Renamed from `keypod` (see `docs/rename-to-byre.md`). Not affiliated with, endorsed by, or derived from
 > any same-named project; the name is a cowshed, and the licence grants no trademark rights.
@@ -405,10 +406,14 @@ identifier SSH already verifies — the public key — and hangs the lease on it
   place of a destructive cleanup, so an un-annotated lister leaves warm capacity behind rather than
   destroying live leases. Printing the annotation in `acquire` but not in `list` (or the reverse) gives an
   instance that is listed but never matched to the identity that reconnects.
-- **No automated end-to-end gate.** The cluster runs in `docs/acceptance/` were executed and recorded by
-  hand. The harness is `BYRE_CFG=config.yaml BYRE_KEY=<client key> test/e2e/run.sh [--ttl-ok]` (or the same
-  through `make e2e CONFIG=… KEY=…`); it asserts against a gateway that is already running, and without
-  those two variables it prints `No target given` and exits 2. The `kind`-based CI run is a roadmap item.
+- **The automated end-to-end gate stops in places.** The harness is
+  `BYRE_CFG=config.yaml BYRE_KEY=<client key> test/e2e/run.sh [--ttl-ok]` (or `make e2e CONFIG=… KEY=…`);
+  the `e2e` job of `.github/workflows/ci.yml` runs the Kubernetes variant (`test/e2e/k8s.sh`) on `kind`
+  for every change: it creates pods through the `workloads` backend and deletes one under a live lease.
+  Two checks are marked N/A there (adoption needs a restarted gateway; the unmanaged-host negative needs
+  a hand-provisioned sshd). The job reports a skip on a runner without a container runtime — the Gitea
+  runner is job pods with no docker daemon — so a green Gitea run does not mean the cluster half ran. An
+  instance killed mid-session and clock-jump injection remain untested.
 - **`endpoints` does not survive a restart.** That driver keeps ownership in memory, so a restarted
   gateway round-robins again and a client that reconnects lands on whichever endpoint is next — measured,
   not inferred. `claims` and `workloads` do survive: the identity is written onto the object.
@@ -425,15 +430,17 @@ identifier SSH already verifies — the public key — and hangs the lease on it
 | [handbook/backends.md](docs/handbook/backends.md) | the four provisions in detail: field tables, readiness, failure behaviour, the `command` contract |
 | [handbook/operations.md](docs/handbook/operations.md) | install, RBAC, host-key rotation, metrics, upgrading, symptoms |
 | [handbook/troubleshooting.md](docs/handbook/troubleshooting.md) | what each failure looks like from the client and from the gateway log |
+| [handbook/concurrency.md](docs/handbook/concurrency.md) | what happens under load: no queue, no retry, the warm-pool knobs and the poll each wait loop does |
+| [byre-exec.md](docs/byre-exec.md) | the optional `byre-cli` wrapper: one command per lease, exit codes that separate the command from the connection |
 | [examples/](examples/) | one runnable configuration per shape, plus `examples/local-quickstart/` — the Quick start above as a file you can copy |
 | [examples/docker-sandbox/](examples/docker-sandbox/README.md) · [examples/kubernetes-sandbox/](examples/kubernetes-sandbox/README.md) | the two starter kits: a complete gateway + sandbox deployment on plain docker, and the same on Kubernetes with a claim-based controller |
 | [charts/byre/](charts/byre/README.md) | the same Kubernetes shape as a Helm chart — defaults install and start, `sandbox.enabled` adds the template and pool |
 | [roadmap.md](docs/roadmap.md) · [adr/](docs-internal/adr/) | what is absent from v1 and in what order it would arrive; the decisions, with the conditions that would reverse them |
-| [acceptance/](docs/acceptance/) · [docs/documentation-index.md](docs/documentation-index.md) | what was verified on a real cluster; the index of everything else |
+| [acceptance/](docs-internal/acceptance/) · [docs/documentation-index.md](docs/documentation-index.md) | what was verified on a real cluster; the index of everything else |
 
 Some of it is English only, and saying so beats a reader discovering it: the four handbook pages,
 `docs-internal/release.md`, `docs-internal/i18n.md`, `docs/integrations/README.md`, `deploy/gitea-runner/README.md`,
-`docs-internal/adr/*` and `docs/acceptance/*`, and the shape and starter-kit examples under `examples/`.
+`docs-internal/adr/*` and `docs-internal/acceptance/*`, and the shape and starter-kit examples under `examples/`.
 `scripts/check-i18n.sh` prints the pages it tracks as `UNTRANSLATED` instead of skipping them; the
 remaining ones are English only by the rule in [`docs-internal/i18n.md`](docs-internal/i18n.md), not by omission.
 

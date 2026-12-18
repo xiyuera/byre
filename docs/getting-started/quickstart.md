@@ -139,3 +139,6 @@ see [Limits](../limits.md).
 | How identity, lease, pool and readiness actually fit together | [Architecture](../handbook/architecture.md) |
 | It is running and does not work | [Troubleshooting](../handbook/troubleshooting.md) |
 | Driving it from Claude Code or Codex | [Run Claude Code or Codex on a lease](../run-claude-code-on-a-lease.md) |
+| One command per lease, from a script | [byre exec](../byre-exec.md) |
+| Load: no queue, no retry, pool sizing | [Concurrency](../handbook/concurrency.md) |
+| The build failed and the artefact is missing | [Agent SSH: build failed](../agent-ssh-build-failed.md) |

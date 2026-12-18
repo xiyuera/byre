@@ -116,3 +116,7 @@ The cost is real and worth stating: byre holds an instance for `ttl + grace` eve
 mid-task, so a crashed agent keeps a machine out of the pool until the clock runs out. A jump host has no
 such problem because it has no such promise. [Limits](limits.md) lists the rest.
 
+If you keep the plain `ssh` client but want the protocol to tell "the command exited 255" apart from
+"the connection failed", [byre exec](byre-exec.md) is the optional wrapper. A full runtime integration —
+incremental file sync over one lease — is in [the agent-runtime example](integrations/agent-runtime.md).
+

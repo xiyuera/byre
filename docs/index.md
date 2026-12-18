@@ -80,6 +80,9 @@ released.
 | Sandboxes created on demand in Kubernetes | [Kubernetes](getting-started/kubernetes.md) | yes |
 | To read the design before trusting it | [Architecture](handbook/architecture.md) | — |
 | To see what a plain jump host gets wrong | [Why not a jump host](why-not-a-jump-host.md) | no |
+| To run one command per lease from a script | [byre exec](byre-exec.md) | no |
+| What load looks like: no queue, no retry, pool sizing | [Concurrency](handbook/concurrency.md) | — |
+| A runnable example per provisioning shape | [Examples](examples/index.md) | no |
 | To see everything at once | [Documentation index](documentation-index.md) | — |
 
 ## Status
@@ -90,7 +93,8 @@ change in CI — it exercises the lease lifecycle against a throwaway cluster, w
 N/A (one needs an unmanaged sshd host, one needs CRD-backed storage).
 
 Single replica is a hard constraint. [Limits](limits.md) lists what is deliberately absent, including
-why.
+why. What lands next is in the [roadmap](roadmap.md); what a 1.x minor version will not break is in
+[stability](stability.md).
 
 Apache-2.0. Renamed from `keypod` — not affiliated with any same-named project, and the licence grants no
 trademark rights.

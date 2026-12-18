@@ -155,3 +155,7 @@ Each sandbox is a real pod. The pool is the thing that surprises people:
 - Node choice is not byre's decision. If some nodes are much faster than others, use
   `nodeSelector`/`affinity` on the `SandboxTemplate` — otherwise an identity can land on a slow node and
   stay there for the whole lease.
+
+Installing the same shape as a Helm chart is [examples/helm-chart.md](../examples/helm-chart.md); day-two
+work (RBAC, host-key rotation, metrics, upgrading) is [handbook/operations.md](../handbook/operations.md);
+what a burst of first connections does to the pool is [handbook/concurrency.md](../handbook/concurrency.md).

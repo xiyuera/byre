@@ -11,10 +11,10 @@ agent 在租约有效期内独占一个实例。
 连接落到同一台机器上，客户端既不用保持 control master，也不用记住任何标识符：它认证时用的那把公钥，就是
 地址。
 
-> 状态：**0.5.0，1.0 之前**。身份、租约、热池、重启后的接管在真实集群上验证过（`docs/acceptance/`）；四种
-> provision 里只有 `claims` 有集群实测。单副本，并且没有自动化端到端门禁——集群实测是人工执行记录的。镜像与
-> `kubectl apply -k` 这条路径真跑通过一次（prebuilt 变体），记录在
-> `docs/acceptance/2026-11-17-deploy.md`。见 [限制](#限制与已知问题)。
+> 状态：**1.1.0**。身份、租约、热池、重启后的接管在真实集群上验证过（`docs-internal/acceptance/`）；四种
+> provision 里只有 `claims` 有集群实测。自动化端到端门禁已在 CI 里跑——`.github/workflows/ci.yml` 的 `e2e` job
+> 对每次改动在 `kind` 上跑 `test/e2e/k8s.sh`，其中两项标记 N/A（接管需要重启过的网关；非托管主机的反例需要
+> 手工准备的 sshd）。单副本。见 [限制](#限制与已知问题)。
 
 > 由 `keypod` 改名而来（见 `docs/rename-to-byre.md`）。与任何同名项目无关，未获其背书，也不派生自它们；
 > 这个名字指牛棚，许可证不授予任何商标权。
@@ -363,10 +363,13 @@ namespace，kustomize 的 `namespace:` 又会一次性改写所有对象——�
   `annotations.byre.io/identity` 的实例，其余保留并告警——这是拿"泄漏"换"不误删"：没有注解的 lister 会留下
   热容量，而不是销毁在用的租约。只在 `acquire` 或只在 `list` 里打印注解，结果是实例能被列出、却永远匹配不上
   重连的那个身份。
-- **没有自动化端到端门禁。** `docs/acceptance/` 里的集群跑是人工执行并记录的。执行器是
+- **自动化端到端闸门有它停的地方。** harness 是
   `BYRE_CFG=config.yaml BYRE_KEY=<客户端钥匙> test/e2e/run.sh [--ttl-ok]`（等价写法
-  `make e2e CONFIG=… KEY=…`）；它对着一个已经在跑的网关做断言，缺这两个变量时打印 `No target given` 并以 2
-  退出。基于 `kind` 的 CI 还是 roadmap 项。
+  `make e2e CONFIG=… KEY=…`）；`.github/workflows/ci.yml` 的 `e2e` job 对每次改动在 `kind` 上跑
+  Kubernetes 变体（`test/e2e/k8s.sh`）：通过 `workloads` backend 创建 pod，并在一个活租约下删掉其中一个。
+  有两项检查在那里标 N/A（adoption 需要重启过的网关；非托管主机的反例需要手工供给的 sshd）。没有容器运行时
+  的 runner 上这个 job 报 skip（Gitea runner 是 job pod，没有 docker daemon），所以 Gitea 上绿了不代表集群
+  那一半跑过。会话进行中实例被杀、时钟跳变注入仍未测。
 - **`endpoints` 活不过重启。** 这个 driver 把归属放在内存里，所以重启后的网关重新轮转，重连的客户端落到
   下一个端点上——这是实测，不是推断。`claims` 与 `workloads` 能活下来：身份被写在对象上。
 - **`grace: 0s` 不等于「不要宽限」。** `ApplyDefaults` 会把显式的 0 换成 60s，这一条仍然没有开关。
@@ -382,14 +385,16 @@ namespace，kustomize 的 `namespace:` 又会一次性改写所有对象——�
 | [handbook/backends.md](docs/handbook/backends.md) | 四种 provision 的细节：字段表、就绪判据、失败行为、`command` 的契约 |
 | [handbook/operations.md](docs/handbook/operations.md) | 安装、RBAC、host key 轮换、metrics、升级、症状 |
 | [handbook/troubleshooting.md](docs/handbook/troubleshooting.md) | 每种故障在客户端和网关日志里分别长什么样 |
+| [handbook/concurrency.md](docs/handbook/concurrency.md) | 高负载下会发生什么：无队列、无重试、热池旋钮，以及每个等待循环的轮询间隔 |
+| [byre-exec.md](docs/byre-exec.md) | 可选的 `byre-cli` 包装：一条租约一条命令，以及把命令退出码和连接失败分开的退出码 |
 | [roadmap.md](docs/roadmap.md) · [adr/](docs-internal/adr/) | v1 明确不做什么、按什么顺序到来；每个决策以及反转它的条件 |
 | [examples/](examples/) | 每种形态一份可跑配置，另有 `examples/local-quickstart/`——把上面的快速开始落成可复制的文件 |
 | [examples/docker-sandbox/](examples/docker-sandbox/README.md) · [examples/kubernetes-sandbox/](examples/kubernetes-sandbox/README.md) | 两套 starter kit：纯 docker 上一套完整的网关+沙箱部署，以及同样的东西在 Kubernetes 上配一个基于 claim 的控制器 |
 | [charts/byre/](charts/byre/README.md) | 同样的 Kubernetes 形态做成 Helm chart——默认值装上就能起，`sandbox.enabled` 加上模板与热池 |
-| [acceptance/](docs/acceptance/) · [docs/documentation-index.md](docs/documentation-index.md) | 真实集群上验证了什么；以及全部文档的索引 |
+| [acceptance/](docs-internal/acceptance/) · [docs/documentation-index.md](docs/documentation-index.md) | 真实集群上验证了什么；以及全部文档的索引 |
 
 其中一部分只有英文，写出来比让读者自己撞上要好：四份 handbook、`docs-internal/release.md`、`docs-internal/i18n.md`、
-`docs/integrations/README.md`、`deploy/gitea-runner/README.md`、`docs-internal/adr/*` 与 `docs/acceptance/*`，
+`docs/integrations/README.md`、`deploy/gitea-runner/README.md`、`docs-internal/adr/*` 与 `docs-internal/acceptance/*`，
 以及 `examples/` 下的形态示例与两套 starter kit。`scripts/check-i18n.sh` 把它追踪的页面打印成 `UNTRANSLATED`
 而不是跳过；其余的是按 [`docs-internal/i18n.md`](docs-internal/i18n.md) 的规则有意只留英文，不是漏了。
 

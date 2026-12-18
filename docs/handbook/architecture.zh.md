@@ -138,3 +138,11 @@ type Backend interface {
 ## 8. v1 的非目标
 
 多副本协调、动态 backend 选择、持久状态、按 identity 的配额、UI。annotation 方案和 identity 表的形状都是为了让协调以后能加上去，而不必改变客户端契约。
+
+## 接着读
+
+- [并发与容量](concurrency.md)：无队列、无重试、热池旋钮，以及每个等待循环的轮询间隔。
+- [路线图](../roadmap.md)：按价值排序的下一步计划，以及刻意不做的东西。
+- [稳定性](../stability.md)：1.x 的 minor 版本不会破坏什么。
+- [byre exec](../byre-exec.md)：可选的客户端，把命令退出码和连接失败分开。
+- [在租约上跑 Claude Code 或 Codex](../run-claude-code-on-a-lease.md)：让 agent runtime 来开它。
