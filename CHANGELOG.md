@@ -7,6 +7,78 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs-internal/release.md](docs-internal/release.md) for the rule and the mechanics.
 
+## [1.2.0] - 2026-12-26
+
+A read-only view of what byre is leasing — on the port the gateway already serves, with a
+`byre status` subcommand and a page at `/ui` that read the same document — plus the release-script
+fix the v1.1.0 cut ran into.
+
+Three things a user notices:
+
+- **`GET :8099/status`** (#143). The `:8099` listener that already answered `/healthz`, `/readyz`
+  and `/metrics` now also returns one JSON document describing the leases byre knows about and
+  each configured backend's instances and warm pool. It is built from the lease table and the
+  `backend.Backend` abstraction instead of Prometheus gauges, so it answers the same way for
+  `claims`, `workloads`, `endpoints` and `command`. Read-only: `POST`, `PUT`, `PATCH` and `DELETE`
+  return `405` (`Allow: GET`), and the handler touches no `ttl`, `grace`, reference count,
+  `LastSeen` or reaper state. With `lease.store: crd` the rows from the store are merged with the
+  replica's in-memory table, so a follower replica reports leases instead of an empty view.
+- **`byre status` and `/ui`** (#144). `byre status` (alias `byre ls`) prints `IDENTITY`, `BACKEND`,
+  `INSTANCE`, `PHASE`, `IDLE`, `TTL` and `LAST_SEEN` as a table, marks rows past the reaper horizon
+  `Leased (stale)`, takes `--json` for the raw document and `--url` / `BYRE_URL` to point it at a
+  gateway or a port-forward; exit status is `0` on success, `1` when the endpoint answers non-200
+  or non-JSON, `2` for bad usage. `GET :8099/ui` is one self-contained HTML page — inline CSS and
+  JavaScript, no external fonts, scripts or CDN links — that fetches `/status` every 10 seconds,
+  highlights `expired` rows in red with a `stale` badge, keeps the last loaded data on screen with
+  a banner when a refresh fails, and has no buttons. The document gained an additive `ttl_seconds`
+  field so both views can show the configured lease TTL.
+- **The release script reads a Gitea tag ref whether it answers a list or an object** (#141).
+  Gitea 28.4 answers `GET /git/refs/tags/<tag>` with a one-element JSON array while the script
+  expected an object; the `AttributeError` was swallowed and the read-back step reported
+  `tag object '<missing>'` for a tag that existed on both forges. The v1.1.0 cut aborted there
+  after the tag had been pushed and the release workflow had already started.
+
+### Added
+
+- **`GET :8099/status`** (#143) on the gateway's existing `:8099` listener — no config key or flag.
+  The document has `collected_at`, `lease_count`, `leases[]` (`identity`, `name`,
+  `fingerprint_prefix`, `backend`, `instance`, `instance_uid`, `address`, `state`, `phase`,
+  `last_seen`, `idle_seconds`, `expired`, `refs`), `backends[]` (`name`, `instances`, `warm_pool`,
+  `pool_target`, optional `error`), `ttl_seconds`, and `store_error` when the lease store cannot be
+  listed. The endpoint has no auth of its own beyond the network path to `:8099` — the same
+  boundary as `/metrics` — so keep `:8099` on the pod network and ClusterIP Service. A backend
+  whose `List` fails carries `error` and omits `instances`; a driver that cannot enumerate and
+  returns an empty result (such as `command` without `command.list`) reports `0` with no `error`
+  field. A store that cannot be listed still answers `200` with whatever the in-memory table
+  holds.
+- **`byre status` CLI** (#144), a plain HTTP client of `GET /status` that takes no Kubernetes
+  credentials: `--json` prints the document verbatim, `--url` accepts either `http://host:8099`
+  or the full `.../status` URL, and `BYRE_URL` sets the default.
+- **`GET :8099/ui`** (#144), a read-only HTML page served from the binary with no external assets
+  and no mutating requests; it needs JavaScript for auto-refresh, and the raw document stays
+  available at `/status`.
+- **`ttl_seconds` in the status document** (#144), so `byre status` and `/ui` can show the TTL
+  without a second config read.
+- **`docs/handbook/operations.md`** and its Chinese page gained "Lease status API" and "Human
+  views: `byre status` and `/ui`" (#143, #144), with the field table, the `lease.store`
+  difference and the `405` contract.
+
+### Fixed
+
+- **The release script read Gitea's tag ref as an object** (#141): both the Gitea and the GitHub
+  read-back now accept a one-element list, so the check no longer reports a tag that exists on
+  both forges as `<missing>`.
+- **`BackendStatus.Instances` comment** (#146): it claimed `Instances` is nil "when the backend
+  cannot list or its `List` call failed". Only the second half is true — a driver with nothing to
+  list returns an empty result and the report carries `"instances": 0` with no `error` field. The
+  handbook already described the behaviour correctly; this aligns the comment with it. Comment
+  only.
+
+### Documentation
+
+- **Per-page meta descriptions and shorter titles** from the Search Console data (#140), and the
+  README now names v1.1.0 and links the pages search engines had not found (#142).
+
 ## [1.1.0] - 2026-12-17
 
 A client binary that makes exit codes mean something, a sandbox image a first run no longer has to
