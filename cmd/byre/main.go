@@ -33,6 +33,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "status" || os.Args[1] == "ls") {
+		os.Exit(runStatusCLI(os.Args[2:], os.Stdout, os.Stderr, os.Getenv))
+	}
+
 	var (
 		cfgPath     = flag.String("config", "config.yaml", "path to configuration file")
 		listen      = flag.String("listen", "", "override listen address (default from config)")
@@ -313,6 +317,7 @@ func main() {
 	})
 	mux.Handle("/metrics", metricsHandler(mgr, backends, front, elector))
 	mux.Handle("GET /status", statusHandler(mgr))
+	mux.Handle("GET /ui", uiHandler())
 	health := &http.Server{Addr: ":8099", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		logger.Info("health endpoint listening", "addr", health.Addr)

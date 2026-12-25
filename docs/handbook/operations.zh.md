@@ -282,14 +282,15 @@ ConfigMap 来退出这条要求。即使带这个参数，省略也会作为警�
 
 ## 健康检查
 
-`:8099` 上有四个路径（只读状态查询 API 见[租约状态查询 API](#lease-status-api)）：
+`:8099` 上有五个路径（只读状态查询 API 见[租约状态查询 API](#lease-status-api)）：
 
 | 端点 | 问题 | 使用者 |
 |---|---|---|
 | `GET :8099/healthz` | 进程活着吗？打印二进制里的 `ok <version>` | livenessProbe |
 | `GET :8099/readyz` | 这个进程能 provision instance 吗？ | readinessProbe |
 | `GET :8099/metrics` | Prometheus 文本 | 抓取 |
-| `GET :8099/status` | 只读的租约与实例 JSON 快照 | 运维人员、观测器 |
+| `GET :8099/status` | 只读的租约与实例 JSON 快照 | 运维人员、观测器、`byre status` |
+| `GET :8099/ui` | 单页 HTML 租约面板，每 10 秒自动刷新 `/status` | 浏览器前的人类用户 |
 
 没有 pool、或至少一个 instance 是热的、或最后一次填充创建了一个时，`/readyz` 为 200；
 否则为 503，其 body 写出 pool 目标、热数量和最后的错误（ADR-0011）。
@@ -382,7 +383,8 @@ curl -s http://<pod-ip-or-service>:8099/status
   ],
   "backends": [
     {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0}
-  ]
+  ],
+  "ttl_seconds": 1800
 }
 ```
 
@@ -401,6 +403,7 @@ curl -s http://<pod-ip-or-service>:8099/status
 | `idle_seconds` | 距 `last_seen` 的秒数（四舍五入到 0.1 秒，最小 0）；`last_seen` 未知时为 0 |
 | `expired` | `refs == 0` 且空闲时长达到或超过 reaper 的 `ttl + grace` 门槛（副本上只来自 store 的行 `refs` 记为 0）；查询本身绝不触发回收或改动 TTL |
 | `refs` | 本副本跟踪到的打开连接数（只来自 store 的行在 follower 上为 0） |
+| `ttl_seconds` | 配置的 lease `ttl`（秒），供 `byre status` 和 `/ui` 显示；过期判定仍按 `ttl + grace` 计算 |
 | `backends[].name` | 配置的 backend 名 |
 | `backends[].instances` | backend 的 `List` 返回的实例数（`endpoints` 下为配置的全部 endpoint 数）；出错或不支持时省略 |
 | `backends[].warm_pool` | byre 热池中当前的热实例数（`endpoints`、`command` 等无池 backend 为 0） |
@@ -410,6 +413,37 @@ curl -s http://<pod-ip-or-service>:8099/status
 `/metrics` 及其 follower 语义不变：follower 仍然导出它自己进程内的 `byre_leases_*` gauge（在
 follower 上为 0）。需要租约视图（而不是进程内计数器）时，请用 `GET /status`，或者查询两个副本后
 按 `identity` 合并。
+
+### 人类视图：`byre status` 与 `/ui` {#human-status-views}
+
+`byre` 二进制自身还提供两个人类直接使用的只读入口：命令行子命令和网页。两者都不需要
+Kubernetes 凭据，只读取 `GET /status` 的数据。
+
+`byre status`（别名 `byre ls`）输出对齐的表格，列有 `IDENTITY`、`BACKEND`、`INSTANCE`、`PHASE`、
+`IDLE`、`TTL` 和 `LAST_SEEN`。已经超过回收门槛的行会在 `PHASE` 列标成 `Leased (stale)`。
+加 `--json` 则原样输出 `GET /status` 返回的 JSON 文档。
+
+```sh
+# gateway 容器内默认连 http://127.0.0.1:8099：
+kubectl exec -n byre-system deploy/byre -- byre status
+kubectl exec -n byre-system deploy/byre -- byre status --json
+
+# 本机通过 port-forward 查看：
+kubectl port-forward -n byre-system svc/byre 8099:8099
+byre status                          # 或：byre status --url http://127.0.0.1:8099
+BYRE_URL=http://127.0.0.1:8099 byre status --json
+```
+
+`--url` 既可以传基础地址（`http://host:8099`），也可以传完整的 `http://host:8099/status`，
+环境变量 `BYRE_URL` 用来改默认值。正常退出码为 0；端点连不上、返回非 200 或返回非 JSON 时为 1；
+参数写错时为 2。
+
+`GET :8099/ui` 返回一个自包含的单页 HTML（内联 CSS 与 JavaScript，不引用外部字体、脚本或 CDN）。
+页面打开时以及之后每 10 秒调用一次 `fetch('/status')`，用与命令行相同的租约列展示数据，把
+`expired`（stale）的行标红并加上 `stale` 徽标。刷新失败时页面保留上一次成功加载的数据并显示错误
+横幅。页面上没有任何操作按钮，也不发送写请求。在本机执行上面的 `kubectl port-forward` 后，用
+浏览器打开 `http://localhost:8099/ui` 即可查看。与 `/status` 和 `/metrics` 一样，`:8099` 本身没有
+鉴权，请只让它留在 Pod 网络和 ClusterIP Service 内。
 
 ## 开启 lease 存储
 

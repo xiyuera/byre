@@ -44,6 +44,7 @@ type StatusReport struct {
 	LeaseCount  int             `json:"lease_count"`
 	Leases      []LeaseStatus   `json:"leases"`
 	Backends    []BackendStatus `json:"backends"`
+	TTLSeconds  float64         `json:"ttl_seconds"`
 	StoreError  string          `json:"store_error,omitempty"`
 }
 
@@ -59,6 +60,7 @@ type statusAccumulator struct {
 func (m *Manager) Status(ctx context.Context) StatusReport {
 	m.mu.Lock()
 	store := m.store
+	ttl := m.ttl
 	horizon := m.ttl + m.grace
 	now := m.now()
 	names := make(map[string]string, len(m.names))
@@ -146,7 +148,9 @@ func (m *Manager) Status(ctx context.Context) StatusReport {
 		merged[ml.identity] = acc
 	}
 
-	return m.finishStatus(ctx, now, horizon, merged, storeErr, fs)
+	rep := m.finishStatus(ctx, now, horizon, merged, storeErr, fs)
+	rep.TTLSeconds = ttl.Seconds()
+	return rep
 }
 
 func (m *Manager) finishStatus(ctx context.Context, now time.Time, horizon time.Duration, merged map[string]statusAccumulator, storeErr string, fs FillState) StatusReport {

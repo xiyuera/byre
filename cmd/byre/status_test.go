@@ -71,6 +71,9 @@ func TestStatusHandlerDistinguishesClaimsAndEndpoints(t *testing.T) {
 	if rep.LeaseCount != 2 || len(rep.Leases) != 2 {
 		t.Fatalf("lease_count=%d rows=%d, want 2", rep.LeaseCount, len(rep.Leases))
 	}
+	if rep.TTLSeconds != 360 {
+		t.Fatalf("ttl_seconds = %v, want 360", rep.TTLSeconds)
+	}
 	byBackend := map[string]lease.LeaseStatus{}
 	for _, row := range rep.Leases {
 		byBackend[row.Backend] = row

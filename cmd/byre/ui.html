@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>byre status</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #171e26;
+    --border: #2a3542;
+    --text: #e6edf3;
+    --muted: #93a1b0;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --stale-bg: rgba(248, 81, 73, 0.12);
+    --stale-border: rgba(248, 81, 73, 0.45);
+    --stale-fg: #ff7b72;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f8fa;
+      --panel: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --ok: #1a7f37;
+      --warn: #9a6700;
+      --stale-bg: #fff0f0;
+      --stale-border: #ffb3ad;
+      --stale-fg: #cf222e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  .subtitle { color: var(--muted); font-size: 13px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; min-width: 140px; }
+  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .card .value { font-size: 24px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #banner { display: none; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; border: 1px solid var(--stale-border); background: var(--stale-bg); color: var(--stale-fg); white-space: pre-wrap; }
+  #banner.visible { display: block; }
+  .table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }
+  tbody tr:last-child td { border-bottom: none; }
+  tr.stale td { background: var(--stale-bg); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); margin-left: 6px; }
+  .pill.stale { color: var(--stale-fg); border-color: var(--stale-border); background: var(--stale-bg); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .empty { color: var(--muted); text-align: center; padding: 24px; }
+  .backends { margin-top: 16px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>byre leases</h1>
+  <span class="subtitle" id="status-line">Loading… (auto-refreshes every 10s, read-only)</span>
+</header>
+
+<div id="banner" role="status"></div>
+
+<div class="cards">
+  <div class="card"><div class="label">Leases</div><div class="value" id="lease-count">–</div></div>
+  <div class="card"><div class="label">Stale (expired)</div><div class="value" id="stale-count">–</div></div>
+  <div class="card"><div class="label">Lease TTL</div><div class="value" id="ttl">–</div></div>
+  <div class="card"><div class="label">Backends</div><div class="value" id="backend-count">–</div></div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Identity</th>
+        <th>Backend</th>
+        <th>Instance</th>
+        <th>Phase</th>
+        <th>Idle</th>
+        <th>TTL</th>
+        <th>Last seen (UTC)</th>
+        <th>Refs</th>
+      </tr>
+    </thead>
+    <tbody id="lease-rows">
+      <tr><td class="empty" colspan="8">Loading…</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="backends" id="backend-summary"></div>
+<noscript><p class="subtitle">JavaScript is required for auto-refresh. The raw JSON is served at <a href="/status">/status</a>.</p></noscript>
+
+<script>
+(function () {
+  var lastRefresh = null;
+
+  function fmtSecs(sec) {
+    if (sec === undefined || sec === null || isNaN(sec)) return '–';
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    if (h > 0) return h + 'h' + m + 'm' + s + 's';
+    if (m > 0) return m + 'm' + s + 's';
+    return s + 's';
+  }
+
+  function cell(text, cls) {
+    var td = document.createElement('td');
+    if (cls) td.className = cls;
+    td.textContent = text;
+    return td;
+  }
+
+  function showBanner(msg) {
+    var b = document.getElementById('banner');
+    if (msg) {
+      b.textContent = msg;
+      b.className = 'visible';
+    } else {
+      b.textContent = '';
+      b.className = '';
+    }
+  }
+
+  function render(rep) {
+    var leases = Array.isArray(rep.leases) ? rep.leases : [];
+    var staleCount = 0;
+    var tbody = document.getElementById('lease-rows');
+    tbody.textContent = '';
+
+    if (leases.length === 0) {
+      var tr = document.createElement('tr');
+      var td = cell('No leases', 'empty');
+      td.colSpan = 8;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    }
+
+    leases.forEach(function (l) {
+      var tr = document.createElement('tr');
+      if (l.expired) {
+        tr.className = 'stale';
+        staleCount++;
+      }
+      tr.appendChild(cell(l.identity || '–', 'mono'));
+      tr.appendChild(cell(l.backend || '–'));
+      tr.appendChild(cell(l.instance || '–', 'mono'));
+      var phaseTd = document.createElement('td');
+      phaseTd.textContent = l.phase || l.state || '–';
+      if (l.expired) {
+        var pill = document.createElement('span');
+        pill.className = 'pill stale';
+        pill.textContent = 'stale';
+        phaseTd.appendChild(pill);
+      }
+      tr.appendChild(phaseTd);
+      tr.appendChild(cell(fmtSecs(l.idle_seconds)));
+      tr.appendChild(cell(fmtSecs(rep.ttl_seconds)));
+      tr.appendChild(cell(l.last_seen || '–', 'mono'));
+      tr.appendChild(cell(String(l.refs || 0)));
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById('lease-count').textContent = String(rep.lease_count !== undefined ? rep.lease_count : leases.length);
+    document.getElementById('stale-count').textContent = String(staleCount);
+    document.getElementById('ttl').textContent = fmtSecs(rep.ttl_seconds);
+
+    var backends = Array.isArray(rep.backends) ? rep.backends : [];
+    document.getElementById('backend-count').textContent = String(backends.length);
+    document.getElementById('backend-summary').textContent = backends.map(function (b) {
+      var parts = [];
+      parts.push('instances=' + (b.instances !== undefined && b.instances !== null ? b.instances : '?'));
+      parts.push('warm_pool=' + (b.warm_pool || 0) + '/' + (b.pool_target || 0));
+      if (b.error) parts.push('error=' + b.error);
+      return b.name + ': ' + parts.join(', ');
+    }).join('   |   ');
+
+    var problems = [];
+    if (rep.store_error) problems.push('store_error: ' + rep.store_error);
+    backends.forEach(function (b) {
+      if (b.error) problems.push('backend ' + b.name + ': ' + b.error);
+    });
+    showBanner(problems.join('\n'));
+  }
+
+  function refresh() {
+    fetch('/status', { cache: 'no-store' })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('GET /status returned HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(function (rep) {
+        lastRefresh = new Date();
+        render(rep);
+        document.getElementById('status-line').textContent =
+          'Updated ' + lastRefresh.toISOString() + ' · auto-refreshes every 10s · read-only';
+      })
+      .catch(function (err) {
+        var prev = lastRefresh ? ' (last data from ' + lastRefresh.toISOString() + ')' : '';
+        document.getElementById('status-line').textContent = 'Refresh failed' + prev;
+        showBanner('Refresh failed: ' + err.message + '\nKeeping last loaded data (if any).');
+      });
+  }
+
+  refresh();
+  setInterval(refresh, 10000);
+})();
+</script>
+</body>
+</html>

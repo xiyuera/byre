@@ -289,14 +289,15 @@ ConfigMap. Even with the flag, the omission is printed as a warning.
 
 ## Health
 
-Four paths exist on `:8099` (see [Lease status API](#lease-status-api)):
+Five paths exist on `:8099` (see [Lease status API](#lease-status-api)):
 
 | endpoint | question | used by |
 |---|---|---|
 | `GET :8099/healthz` | is the process alive? prints `ok <version>` from the binary | livenessProbe |
 | `GET :8099/readyz` | can this process provision instances? | readinessProbe |
 | `GET :8099/metrics` | Prometheus text | scraping |
-| `GET :8099/status` | JSON lease and instance snapshot, read-only | operators, observers |
+| `GET :8099/status` | JSON lease and instance snapshot, read-only | operators, observers, `byre status` |
+| `GET :8099/ui` | single-page HTML lease dashboard, auto-refreshes `/status` every 10s | humans in a browser |
 
 `/readyz` is 200 when there is no pool, or at least one instance is warm, or the last fill created one; it
 is 503 otherwise and its body names the pool target, the warm count and the last error (ADR-0011). The
@@ -394,7 +395,8 @@ still returned.
   ],
   "backends": [
     {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0}
-  ]
+  ],
+  "ttl_seconds": 1800
 }
 ```
 
@@ -413,6 +415,7 @@ still returned.
 | `idle_seconds` | Seconds since `last_seen` (rounded to 0.1s, clamped at 0); 0 when `last_seen` is unknown |
 | `expired` | `refs == 0` and `idle` is at or beyond the reaper horizon `ttl + grace` (store-only rows on a replica report `refs: 0`); the query itself never reaps or modifies TTL |
 | `refs` | Open connections tracked by this replica (0 on followers for store-only rows) |
+| `ttl_seconds` | Configured lease `ttl` in seconds (also shown by `byre status` and `/ui`); stale/expired rows are judged against `ttl + grace` |
 | `backends[].name` | Configured backend name |
 | `backends[].instances` | Number of instances the backend's `List` returned (`endpoints`: total configured endpoints); omitted on error or when unsupported |
 | `backends[].warm_pool` | Warm instances currently in byre's pool (0 for backends without a pool, such as `endpoints` and `command`) |
@@ -422,6 +425,38 @@ still returned.
 `/metrics` and its follower semantics are unchanged: a follower still exports its own process-local
 `byre_leases_*` gauges (which read 0 there). Use `GET /status` — or query both replicas and combine by
 `identity` — when you want the lease view rather than per-process counters.
+
+### Human views: `byre status` and `/ui` {#human-status-views}
+
+The `byre` binary itself also has a read-only CLI subcommand and an HTML page for humans. Neither
+takes Kubernetes credentials, and both read only `GET /status`.
+
+`byre status` (alias `byre ls`) prints an aligned table with `IDENTITY`, `BACKEND`, `INSTANCE`,
+`PHASE`, `IDLE`, `TTL` and `LAST_SEEN` columns. Rows that are already past the reaper horizon are
+marked `Leased (stale)` in `PHASE`. `--json` prints the same JSON document `GET /status` returns.
+
+```sh
+# Inside the gateway container it defaults to http://127.0.0.1:8099:
+kubectl exec -n byre-system deploy/byre -- byre status
+kubectl exec -n byre-system deploy/byre -- byre status --json
+
+# From your workstation via port-forward:
+kubectl port-forward -n byre-system svc/byre 8099:8099
+byre status                          # or: byre status --url http://127.0.0.1:8099
+BYRE_URL=http://127.0.0.1:8099 byre status --json
+```
+
+`--url` accepts either the base URL (`http://host:8099`) or the full endpoint URL
+(`http://host:8099/status`), and `BYRE_URL` sets the default. Exit status is `0` on success, `1`
+when the endpoint cannot be reached or returns non-200 / non-JSON data, and `2` for bad usage.
+
+`GET :8099/ui` serves a self-contained HTML page (inline CSS and JavaScript, no external fonts,
+scripts or CDN links) with summary cards and the same lease columns. It calls `fetch('/status')`
+on load and every 10 seconds, highlights `expired` (stale) rows in red with a `stale` badge, and
+keeps showing the last loaded data with a banner if a refresh fails. It has no buttons and makes
+no mutating requests. To open it from a workstation, run the `kubectl port-forward` above and
+visit `http://localhost:8099/ui` in a browser. Like `/status` and `/metrics`, port `8099` has no
+auth of its own, so keep it on the pod network and ClusterIP Service.
 
 ## Turning on the lease store
 
