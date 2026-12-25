@@ -38,6 +38,7 @@ const (
 	DefaultListen         = ":2222"
 	DefaultTTL            = 360 * time.Second
 	DefaultGrace          = 60 * time.Second
+	DefaultRetiredGrace   = 10 * time.Minute
 	DefaultPoolSize       = 2
 	DefaultSSHPort        = 22
 	DefaultCommandTimeout = 120 * time.Second
@@ -160,6 +161,15 @@ type Lease struct {
 	// questions are independent. Empty means in-cluster credentials. Ignored when a Kubernetes backend
 	// is present, since its client is reused.
 	Kubeconfig string `yaml:"kubeconfig"`
+
+	// RetiredIdentities lists fingerprints (with or without SHA256:) or identities[].name values of
+	// identities that USED to belong to this deployment and may be reclaimed once absent from
+	// identities. Foreign identities (another deployment sharing the namespace) must never be listed.
+	RetiredIdentities []string `yaml:"retired_identities"`
+
+	// RetiredGrace is how long a retired binding is observed before its instance is released and its
+	// lease row deleted. Measured from first observation by the current leader process; default 10m.
+	RetiredGrace Duration `yaml:"retired_grace"`
 }
 
 // HA coordinates replicas. With more than one, the process that holds the election lease is the only one
@@ -459,6 +469,9 @@ func (c *Config) ApplyDefaults() {
 	if !c.Lease.Grace.IsSet() {
 		c.Lease.Grace = NewDuration(DefaultGrace)
 	}
+	if !c.Lease.RetiredGrace.IsSet() {
+		c.Lease.RetiredGrace = NewDuration(DefaultRetiredGrace)
+	}
 	if c.HA.Enabled {
 		if c.HA.LeaseName == "" {
 			c.HA.LeaseName = DefaultHALeaseName
@@ -529,6 +542,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Lease.Grace.Std() < 0 {
 		fail("lease.grace must be >= 0")
+	}
+	if c.Lease.RetiredGrace.Std() < 0 {
+		fail("lease.retired_grace must be >= 0")
 	}
 	if c.Lease.PoolSizeValue() < 0 {
 		fail("lease.pool_size must be >= 0")
@@ -663,6 +679,51 @@ func (c *Config) Validate() error {
 			if err := validatePodAnnotation(key); err != nil {
 				fail("%s (%s): annotations: %v", where, fp, err)
 			}
+		}
+	}
+	// retired_identities is the explicit bridge that distinguishes "this deployment's removed identity"
+	// from "another deployment's identity" in a shared namespace. Fail closed on overlap with the active
+	// set so a config edit cannot turn a live identity's lease into reclaim target.
+	if len(c.Lease.RetiredIdentities) > 0 {
+		activeFP := make(map[string]bool, len(c.Identities))
+		activeName := make(map[string]bool, len(c.Identities))
+		for _, id := range c.Identities {
+			if norm, err := NormalizeFingerprint(id.Fingerprint); err == nil {
+				activeFP[norm] = true
+			}
+			if id.Name != "" {
+				activeName[id.Name] = true
+			}
+		}
+		seenRetired := make(map[string]bool, len(c.Lease.RetiredIdentities))
+		for i, raw := range c.Lease.RetiredIdentities {
+			entry := strings.TrimSpace(raw)
+			if entry == "" {
+				fail("lease.retired_identities[%d]: entry must not be empty", i)
+				continue
+			}
+			if norm, err := NormalizeFingerprint(entry); err == nil {
+				if activeFP[norm] {
+					fail("lease.retired_identities[%d] %q also matches an active identity fingerprint", i, entry)
+				}
+				key := "fp:" + norm
+				if seenRetired[key] {
+					fail("lease.retired_identities[%d] %q is a duplicate entry", i, entry)
+				}
+				seenRetired[key] = true
+				continue
+			}
+			if err := checkClaimLabel(entry); err != nil {
+				fail("lease.retired_identities[%d]: %q is neither a SHA256 fingerprint nor an identity name (max 40 lowercase letters/digits/hyphens)", i, entry)
+			}
+			if activeName[entry] {
+				fail("lease.retired_identities[%d] %q also matches an active identity name", i, entry)
+			}
+			key := "name:" + entry
+			if seenRetired[key] {
+				fail("lease.retired_identities[%d] %q is a duplicate entry", i, entry)
+			}
+			seenRetired[key] = true
 		}
 	}
 	if len(c.Identities) == 0 {

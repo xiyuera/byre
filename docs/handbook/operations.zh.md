@@ -313,6 +313,7 @@ Deployment 绝不能让每个节点上调度两个副本（它本来就是设计
 | `byre_leases_adopted` | counter | 启动时从已有 instance 恢复的 lease |
 | `byre_leases_adopted_pending` | gauge | 尚未被任何连接接手的 adopted lease |
 | `byre_oldest_idle_lease_age_seconds` | gauge | 最老的空闲 lease；超过 `ttl+grace` 还在增长说明 reaper 卡住了 |
+| `byre_store_rows_unmanaged` | gauge | store 里存在、但本进程内存租约表里没有的 lease 行（含 foreign、退役或残留行），由分配租约的 leader 刷新 |
 | `byre_pool_target{backend}` | gauge | 这个 backend 试图维持的热容量（0 = 无 pool） |
 | `byre_pool_warm{backend}` | gauge | 每个 backend 的热 instance；没有 pool 的 driver（`endpoints`、`command`）为 0 |
 | `byre_pool_inflight{backend}` | gauge | 进行中的创建 |
@@ -382,12 +383,57 @@ lease:
 - `byre_persist_errors_total` 持续上升而没有恢复，说明写入直接失败。
 - 处于 `lease fail` 的 instance 与仅仅不可达的 instance 分开计数。
 
+## 回收退役身份 {#retired-identities}
+
+从 `identities` 里移除一个身份后，byre 默认既不 adopt 它，也不让 TTL reaper 碰它。共享同一个
+namespace 的另一套 byre 部署里，那个身份可能正在正常使用，贸然回收会删掉邻居的实例。代价是
+本部署遗留的 `ByreLease` 和实例也不会再被任何自动路径接管。`lease.retired_identities` 就是用来
+显式声明「这个已移除的身份属于本部署，可以回收」的清单；别的部署的指纹或名字绝不能写进来。
+
+```yaml
+lease:
+  store: crd
+  namespace: hermes
+  retired_identities:
+    - "t4bRm4xMhs9CLDWS6IMdimYskWm1ONKo0svRcRSNOwo" # 指纹，带不带 SHA256: 均可
+    - "old-agent-name"                              # 或者写退役身份的 identities[].name（即 spec.name）
+  retired_grace: 10m                                # 默认 10m；写 0s 则在首次观测到的 sweep 即回收
+```
+
+清单项按指纹（匹配 `spec.identity`，忽略 `SHA256:` 前缀和 base64 尾部 `=`）或稳定名称（匹配 CR 的
+`spec.name`）匹配。若某项与现有 `identities` 的任一指纹或名称重合，或者重复出现，配置校验会直接拒绝启动。
+退役身份不会进入 adopt 后的内存租约表，也不经过 TTL reaper，因此 `lease.ttl` 和 `lease.grace` 的语义不变。
+
+启动时的 `Recover` 和 leader 每次 reap sweep（每 30s）都会读取 lease store，并记录每个退役 binding
+第一次被当前 leader 看到的时间。持续可见满 `retired_grace` 后，管理器先调 backend 的 `Release` 释放
+`spec.instance`（claims 模式下即删除 `SandboxClaim`，claim 已不存在也视为释放成功），成功后才删除
+`ByreLease` 行。如果释放失败，或者该行的 backend 已不在配置里（无法释放实例），CR 会保留下来作为找回
+泄漏实例的依据，下一轮 sweep 继续重试。已在内存租约表里的行绝不会被这条路径触碰。grace 计时保存在
+内存里，leader 重启或主备切换后会重新计满 grace，宁可晚删也不误删。
+
+`byre_store_rows_unmanaged` 用来把 store 和内存对账：它统计 store 中存在、但当前进程内存租约表里没有
+对应项的行数。它由分配租约的 leader 在 `Recover` 时和每次 reap sweep 时刷新（未配置 store 时为 0；
+从未当过 leader 的 follower 上为 0）。foreign 的行以及还在 grace 期内的退役行同样计入这个数，所以退役
+回收完成后 gauge 会减掉被清掉的行数，而邻居的行仍会让它保持非零。若某行对应的实例早已消失而 CR 一直
+残留，通常说明它属于一个尚未列入清单的已移除身份。
+
+手工清理残留租约时，绝不要只删 `ByreLease`：CR 只是指针，删掉它不会删 `SandboxClaim`，pod 也不会停。
+一次性手工清理的正确顺序是先删 claim，确认 pod 消失后再删 CR：
+
+```sh
+kubectl -n hermes delete sandboxclaim <claim-name> --wait=false
+kubectl -n hermes get pods -l byre.io/identity=<fingerprint>   # 直到查不到 pod
+kubectl -n hermes delete byrelease <byrelease-name>
+```
+
 ## 可调项 {#tunables}
 
 | 键 | 默认值 | 说明 |
 |---|---|---|
 | `lease.ttl` | `360s` | 必须超过客户端的空闲超时（参考客户端：300s） |
 | `lease.grace` | `60s` | 断开后的重连窗口；吸收 `ControlPersist` 过期 |
+| `lease.retired_identities` | `[]` | 本部署已移除的指纹或 `identities[].name`，允许回收其残留 CR 与实例 |
+| `lease.retired_grace` | `10m` | 回收前列入清单的退役 binding 需持续可见的时长，由当前 leader 计时 |
 | `lease.pool_size` | `2` | 热 instance；空闲时每个占一个 pod 的内存。`0` 是真实取值：没有热容量，每次 acquire 都按需 provision |
 | `provider.ready_timeout` | `120s` | 慢镜像（冷层拉取）时调高 |
 | `provider.run_as_root` | `false` | 工作负载 instance：默认以非 root 运行，丢弃所有 capability，`RuntimeDefault` seccomp；仅当镜像的 entrypoint 确实需要 uid 0 时设为 true |

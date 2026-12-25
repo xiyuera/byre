@@ -320,6 +320,7 @@ The complete metric list:
 | `byre_leases_adopted` | counter | leases recovered from existing instances at startup |
 | `byre_leases_adopted_pending` | gauge | adopted leases no connection has picked up yet |
 | `byre_oldest_idle_lease_age_seconds` | gauge | oldest idle lease; growing past `ttl+grace` means the reaper is stuck |
+| `byre_store_rows_unmanaged` | gauge | lease-store rows with no lease in this process's memory (foreign, retired, or stale rows); refreshed by the allocating leader |
 | `byre_pool_target{backend}` | gauge | warm capacity this backend is trying to hold (0 = no pool) |
 | `byre_pool_warm{backend}` | gauge | warm instances per backend; 0 for drivers without a pool (`endpoints`, `command`) |
 | `byre_pool_inflight{backend}` | gauge | creations in progress |
@@ -390,12 +391,63 @@ moment of rollback, and re-enabling the store picks them up again.
 - `byre_persist_errors_total` climbing without recoveries means writes are failing outright.
 - An instance in `lease fail` counts separately from one that is merely unreachable.
 
+## Reclaiming a retired identity {#retired-identities}
+
+An identity removed from `identities` is deliberately left alone by adoption and by the TTL reaper: in
+a namespace shared with another byre deployment, an identity that is absent here may be live there.
+Because neither path tracks it, its `ByreLease` row and its instance can outlive the removal by weeks.
+Use `lease.retired_identities` to tell this deployment which removed identities were *ours* and may be
+reclaimed. Never put another deployment's fingerprint or name on this list.
+
+```yaml
+lease:
+  store: crd
+  namespace: hermes
+  retired_identities:
+    - "t4bRm4xMhs9CLDWS6IMdimYskWm1ONKo0svRcRSNOwo" # fingerprint, with or without SHA256:
+    - "old-agent-name"                              # or a retired identities[].name (spec.name)
+  retired_grace: 10m                                # default 10m; 0s reclaims on the first sweep
+```
+
+Each entry matches either a fingerprint (`spec.identity`, with or without `SHA256:` and base64 padding)
+or a stable identity name (`spec.name`). Configuration validation refuses to start if an entry also
+matches an active identity's fingerprint or name, or is duplicated. Retired entries never enter the
+adopted table and never go through the TTL reaper, so `lease.ttl` and `lease.grace` keep their meaning.
+
+On startup `Recover` and on every leader reap sweep (every 30s), the manager lists the lease store and
+records the first time it sees each retired binding. Once that binding has been continuously visible to
+the current leader for `retired_grace`, it calls the backend's `Release` for `spec.instance` first (for
+claims that deletes the `SandboxClaim`, and an already-missing claim counts as released) and only then
+deletes the `ByreLease` row. If the release fails or the binding's backend is no longer configured, the
+CR stays as the record of the leaked instance and the next sweep retries. Rows for identities currently
+in the in-memory lease table are never touched. The grace clock lives in memory, so a leader restart or
+failover starts the grace window afresh rather than deleting anything early.
+
+`byre_store_rows_unmanaged` is the gauge for reconciling the store against memory: it counts rows in the
+lease store that have no entry in this process's lease table. It is refreshed by the allocating leader at
+`Recover` and on each reap sweep (0 when no store is configured; followers that have never led report 0).
+Foreign rows and retired rows still inside their grace period also count as unmanaged, so after a reclaim
+the gauge drops by the number of retired rows removed while a neighbour's rows keep it non-zero. A row
+that persists while its instance is already gone is often a stale row for an unlisted removed identity.
+
+Never clean up a leftover lease by deleting only its `ByreLease` object: the CR is a pointer, and deleting
+it neither deletes the `SandboxClaim` nor stops the pod. For a one-off manual cleanup, delete the claim
+first, wait until its pod is gone, and only then delete the CR:
+
+```sh
+kubectl -n hermes delete sandboxclaim <claim-name> --wait=false
+kubectl -n hermes get pods -l byre.io/identity=<fingerprint>   # until empty
+kubectl -n hermes delete byrelease <byrelease-name>
+```
+
 ## Tunables {#tunables}
 
 | key | default | guidance |
 |---|---|---|
 | `lease.ttl` | `360s` | must exceed the client's idle timeout (reference client: 300s) |
 | `lease.grace` | `60s` | reconnect window after a disconnect; absorbs `ControlPersist` expiry |
+| `lease.retired_identities` | `[]` | removed fingerprints or `identities[].name` values of this deployment whose leftover CRs and instances may be reclaimed |
+| `lease.retired_grace` | `10m` | observation window before a listed retired binding is released; measured by the current leader |
 | `lease.pool_size` | `2` | warm instances; each one costs one pod-worth of memory when idle. `0` is a real value: no warm capacity, every acquire provisions on demand |
 | `provider.ready_timeout` | `120s` | raise for slow images (cold layer pulls) |
 | `provider.run_as_root` | `false` | workload instances: by default they run as non-root with all capabilities dropped and `RuntimeDefault` seccomp; set true only for an image whose entrypoint genuinely needs uid 0 |
