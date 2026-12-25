@@ -125,6 +125,7 @@ func main() {
 			"action", "check the identities block -- an empty list, or entries without a fingerprint, disable the ownership boundary")
 	}
 	mgr.SetAllowedIdentities(fingerprints)
+	mgr.SetIdentityNames(identityNames(cfg)) // also used by /status labels when lease.store is memory
 
 	// The lease table moves to a CRD when configured (ADR-0013). This has to happen before Adopt: a
 	// store attached later would leave the first restart restoring from annotations, which is the
@@ -311,6 +312,7 @@ func main() {
 		fmt.Fprintf(w, "ready: pool target %v, warm %v\n", fs.Targets, fs.Warm)
 	})
 	mux.Handle("/metrics", metricsHandler(mgr, backends, front, elector))
+	mux.Handle("GET /status", statusHandler(mgr))
 	health := &http.Server{Addr: ":8099", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		logger.Info("health endpoint listening", "addr", health.Addr)
