@@ -19,7 +19,7 @@ func TestRetiredIdentitiesDefaultsAndExplicitZeroGrace(t *testing.T) {
 	c := baseConfig(t)
 	c.Identities = []Identity{{Fingerprint: goodFP, Name: "active-agent", Backend: "claims"}}
 	retiredBare := strings.TrimPrefix(secondFP(), "SHA256:")
-	c.Lease.RetiredIdentities = []string{retiredBare, "old-agent"}
+	c.Lease.RetiredIdentities = []string{retiredBare}
 	c.ApplyDefaults()
 
 	if err := c.Validate(); err != nil {
@@ -32,7 +32,7 @@ func TestRetiredIdentitiesDefaultsAndExplicitZeroGrace(t *testing.T) {
 	var doc struct {
 		Lease Lease `yaml:"lease"`
 	}
-	if err := yaml.Unmarshal([]byte("lease:\n  retired_identities: [old-agent]\n  retired_grace: 0s\n"), &doc); err != nil {
+	if err := yaml.Unmarshal([]byte("lease:\n  retired_identities: [\""+retiredBare+"\"]\n  retired_grace: 0s\n"), &doc); err != nil {
 		t.Fatalf("yaml.Unmarshal: %v", err)
 	}
 	c2 := baseConfig(t)
@@ -56,8 +56,7 @@ func TestRetiredIdentitiesRejectOverlapAndMalformedEntries(t *testing.T) {
 	}{
 		{"overlap fingerprint without prefix", NewDuration(time.Minute), []string{strings.TrimPrefix(goodFP, "SHA256:")}},
 		{"overlap fingerprint with prefix", NewDuration(time.Minute), []string{goodFP}},
-		{"overlap identity name", NewDuration(time.Minute), []string{"active-agent"}},
-		{"negative grace", NewDuration(-time.Second), []string{"old-agent"}},
+		{"negative grace", NewDuration(-time.Second), []string{strings.TrimPrefix(secondFP(), "SHA256:")}},
 		{"empty entry", NewDuration(time.Minute), []string{"  "}},
 		{"malformed name", NewDuration(time.Minute), []string{"Not_A_Name!"}},
 	}
@@ -76,5 +75,27 @@ func TestRetiredIdentitiesRejectOverlapAndMalformedEntries(t *testing.T) {
 				t.Fatalf("error should mention retired config key, got: %v", err)
 			}
 		})
+	}
+}
+
+// A spec.name is a label the deployment that wrote a row chose, and a neighbour sharing the namespace
+// may have given a different key the same name; a retired entry that is a name would therefore match
+// a foreign row. Only fingerprints are accepted, and the rejection says so.
+func TestRetiredIdentitiesRejectNameEntries(t *testing.T) {
+	for _, name := range []string{"old-agent", "active-agent"} {
+		c := baseConfig(t)
+		c.Identities = []Identity{{Fingerprint: goodFP, Name: "active-agent", Backend: "claims"}}
+		c.Lease.RetiredIdentities = []string{name}
+		c.ApplyDefaults()
+		err := c.Validate()
+		if err == nil {
+			t.Fatalf("Validate accepted retired identity name %q", name)
+		}
+		msg := err.Error()
+		for _, want := range []string{"lease.retired_identities[0]", "not a SHA256 fingerprint", "not unique"} {
+			if !strings.Contains(msg, want) {
+				t.Fatalf("error for %q should say %q, got: %v", name, want, err)
+			}
+		}
 	}
 }

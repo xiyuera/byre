@@ -151,6 +151,9 @@ func TestRetiredIdentityReclaimedAfterGraceAndForeignKept(t *testing.T) {
 	}
 	st.rows["ours-fp"] = StoredBinding{Identity: "ours-fp", Name: "ours", Backend: "lab", Instance: "claim-ours", LastSeen: now}
 	st.rows[retiredFP] = StoredBinding{Identity: retiredFP, Name: "old-dsh", Backend: "lab", Instance: "claim-retired", LastSeen: now}
+	// byname-fp carries the retired NAME "retired-agent" in spec.name, but its fingerprint is not
+	// listed: a name is a label the deployment that wrote the row chose and is not unique in a shared
+	// namespace, so it must never select a row.
 	st.rows["byname-fp"] = StoredBinding{Identity: "byname-fp", Name: "retired-agent", Backend: "lab", Instance: "claim-byname", LastSeen: now}
 	st.rows["foreign-fp"] = StoredBinding{Identity: "foreign-fp", Name: "neighbor", Backend: "lab", Instance: "claim-foreign", LastSeen: now}
 
@@ -160,7 +163,7 @@ func TestRetiredIdentityReclaimedAfterGraceAndForeignKept(t *testing.T) {
 		t.Fatalf("Recover: %v", err)
 	}
 	if got := m.UnmanagedStoreRows(); got != 3 {
-		t.Fatalf("after Recover UnmanagedStoreRows = %d, want 3 (two retired + one foreign)", got)
+		t.Fatalf("after Recover UnmanagedStoreRows = %d, want 3 (retired fp, name-colliding row, foreign)", got)
 	}
 	if rec.has("delete:") || rec.has("release:claim-") {
 		t.Fatalf("retired resources reclaimed before grace elapsed: %v", rec.snapshot())
@@ -170,8 +173,11 @@ func TestRetiredIdentityReclaimedAfterGraceAndForeignKept(t *testing.T) {
 	if _, err := m.Reap(ctx); err != nil {
 		t.Fatalf("Reap at 5m: %v", err)
 	}
-	if st.has(retiredFP) == false || st.has("byname-fp") == false {
-		t.Fatalf("retired rows removed before grace elapsed")
+	if st.has(retiredFP) == false {
+		t.Fatalf("retired row removed before grace elapsed")
+	}
+	if st.has("byname-fp") == false {
+		t.Fatalf("name-colliding row removed before grace elapsed")
 	}
 
 	advance(5 * time.Minute)
@@ -184,26 +190,86 @@ func TestRetiredIdentityReclaimedAfterGraceAndForeignKept(t *testing.T) {
 	if relRetired < 0 || delRetired < 0 || relRetired > delRetired {
 		t.Fatalf("want instance release before lease delete for retired fp, got events %v", rec.snapshot())
 	}
-	relByName := rec.indexOf("release:claim-byname")
-	delByName := rec.indexOf("delete:byname-fp")
-	if relByName < 0 || delByName < 0 || relByName > delByName {
-		t.Fatalf("want name-matched retired row reclaimed instance-first, got events %v", rec.snapshot())
-	}
 
-	if st.has(retiredFP) || st.has("byname-fp") {
-		t.Fatalf("retired lease rows still in store")
+	if st.has(retiredFP) {
+		t.Fatalf("retired lease row still in store")
+	}
+	if !st.has("byname-fp") {
+		t.Fatalf("a row matched by retired NAME was reclaimed; names must not select rows: events=%v", rec.snapshot())
 	}
 	if !st.has("foreign-fp") || !st.has("ours-fp") {
 		t.Fatalf("foreign or active lease row wrongly deleted; remaining: %v", st.rows)
 	}
-	if rec.has("release:claim-foreign") || rec.has("release:claim-ours") {
-		t.Fatalf("foreign or active instance wrongly released: %v", rec.snapshot())
+	if rec.has("release:claim-byname") || rec.has("release:claim-foreign") || rec.has("release:claim-ours") {
+		t.Fatalf("foreign, name-colliding or active instance wrongly released: %v", rec.snapshot())
 	}
 	if m.Lookup("foreign-fp") != nil {
 		t.Fatalf("foreign identity must not be adopted into memory")
 	}
-	if got := m.UnmanagedStoreRows(); got != 1 {
-		t.Fatalf("UnmanagedStoreRows after retired reclaim = %d, want 1 (foreign only)", got)
+	if got := m.UnmanagedStoreRows(); got != 2 {
+		t.Fatalf("UnmanagedStoreRows after retired reclaim = %d, want 2 (name-colliding + foreign)", got)
+	}
+}
+
+// B1 regression: a foreign row whose spec.name equals an entry in the retired list must not be
+// released or deleted. A name is the label the deployment that wrote the row chose; a neighbour
+// sharing the namespace may have given a different key the same name, so only fingerprints select
+// rows. This is the reviewer probe: identity=foreign-fp-2, spec.name=retired-agent, retired list
+// ["retired-agent"], retired_grace=0.
+func TestRetiredNameEntryDoesNotReclaimForeignRowWithSameName(t *testing.T) {
+	m, drv, st, rec, _ := newRetiredManager(t)
+	ctx := context.Background()
+	now := time.Now()
+
+	st.rows["foreign-fp-2"] = StoredBinding{Identity: "foreign-fp-2", Name: "retired-agent", Backend: "lab", Instance: "claim-foreign-2", LastSeen: now}
+	drv.list = []backend.Instance{annotatedIn("claim-foreign-2", "foreign-fp-2")}
+
+	m.SetRetiredIdentities([]string{"retired-agent"}, 0)
+	if _, err := m.Recover(ctx); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
+	if _, err := m.Reap(ctx); err != nil {
+		t.Fatalf("Reap: %v", err)
+	}
+
+	if !st.has("foreign-fp-2") {
+		t.Fatalf("foreign row deleted by a retired NAME entry (events=%v)", rec.snapshot())
+	}
+	if rec.has("release:claim-foreign-2") || rec.has("delete:foreign-fp-2") {
+		t.Fatalf("foreign row touched by a retired NAME entry (events=%v)", rec.snapshot())
+	}
+	if drvIndex(drv.released, "claim-foreign-2") >= 0 {
+		t.Fatalf("foreign instance released by a retired NAME entry (released=%v)", drv.released)
+	}
+}
+
+// S1 guard: a retired row that points at an instance a live in-memory lease currently holds must be
+// left alone. Releasing it would take that live lease's instance away (reviewer probe 2).
+func TestRetiredSweepLeavesInstanceLeasedToLiveIdentity(t *testing.T) {
+	m, drv, st, rec, _ := newRetiredManager(t)
+	ctx := context.Background()
+	now := time.Now()
+
+	st.rows["ours-fp"] = StoredBinding{Identity: "ours-fp", Name: "ours", Backend: "lab", Instance: "claim-shared", LastSeen: now}
+	drv.list = []backend.Instance{annotatedIn("claim-shared", "ours-fp")}
+	st.rows["retired-fp"] = StoredBinding{Identity: "retired-fp", Name: "old", Backend: "lab", Instance: "claim-shared", LastSeen: now}
+
+	m.SetRetiredIdentities([]string{"retired-fp"}, 0)
+	if _, err := m.Recover(ctx); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
+	if _, err := m.Reap(ctx); err != nil {
+		t.Fatalf("Reap: %v", err)
+	}
+
+	if drvIndex(drv.released, "claim-shared") >= 0 || rec.has("release:claim-shared") {
+		t.Fatalf("instance currently leased to an active identity was released (released=%v events=%v)", drv.released, rec.snapshot())
+	}
+	if !st.has("retired-fp") {
+		t.Fatalf("retired row deleted while its instance is leased to a live identity")
+	}
+	if m.Lookup("ours-fp") == nil {
+		t.Fatalf("active lease disappeared from memory")
 	}
 }
 

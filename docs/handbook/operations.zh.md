@@ -507,7 +507,7 @@ lease:
 从 `identities` 里移除一个身份后，byre 默认既不 adopt 它，也不让 TTL reaper 碰它。共享同一个
 namespace 的另一套 byre 部署里，那个身份可能正在正常使用，贸然回收会删掉邻居的实例。代价是
 本部署遗留的 `ByreLease` 和实例也不会再被任何自动路径接管。`lease.retired_identities` 就是用来
-显式声明「这个已移除的身份属于本部署，可以回收」的清单；别的部署的指纹或名字绝不能写进来。
+显式声明「这个已移除的身份属于本部署，可以回收」的清单；别的部署的指纹绝不能写进来，清单项只能是指纹。
 
 ```yaml
 lease:
@@ -515,19 +515,21 @@ lease:
   namespace: hermes
   retired_identities:
     - "t4bRm4xMhs9CLDWS6IMdimYskWm1ONKo0svRcRSNOwo" # 指纹，带不带 SHA256: 均可
-    - "old-agent-name"                              # 或者写退役身份的 identities[].name（即 spec.name）
   retired_grace: 10m                                # 默认 10m；写 0s 则在首次观测到的 sweep 即回收
 ```
 
-清单项按指纹（匹配 `spec.identity`，忽略 `SHA256:` 前缀和 base64 尾部 `=`）或稳定名称（匹配 CR 的
-`spec.name`）匹配。若某项与现有 `identities` 的任一指纹或名称重合，或者重复出现，配置校验会直接拒绝启动。
-退役身份不会进入 adopt 后的内存租约表，也不经过 TTL reaper，因此 `lease.ttl` 和 `lease.grace` 的语义不变。
+每个清单项都是一个指纹（匹配 `spec.identity`，忽略 `SHA256:` 前缀和 base64 尾部 `=`）。不接受名称
+（`spec.name`），配置校验会直接拒绝：`spec.name` 是写下这一行的那套部署自己起的标签，共享 namespace
+的邻居可能把同一个名字给了另一把 key，按名称匹配会回收邻居的行并释放其实例。若某项与现有 `identities`
+的任一指纹重合，或者重复出现，配置校验同样会拒绝启动。退役身份不会进入 adopt 后的内存租约表，也不
+经过 TTL reaper，因此 `lease.ttl` 和 `lease.grace` 的语义不变。
 
 启动时的 `Recover` 和 leader 每次 reap sweep（每 30s）都会读取 lease store，并记录每个退役 binding
 第一次被当前 leader 看到的时间。持续可见满 `retired_grace` 后，管理器先调 backend 的 `Release` 释放
 `spec.instance`（claims 模式下即删除 `SandboxClaim`，claim 已不存在也视为释放成功），成功后才删除
 `ByreLease` 行。如果释放失败，或者该行的 backend 已不在配置里（无法释放实例），CR 会保留下来作为找回
-泄漏实例的依据，下一轮 sweep 继续重试。已在内存租约表里的行绝不会被这条路径触碰。grace 计时保存在
+泄漏实例的依据，下一轮 sweep 继续重试。已在内存租约表里的行绝不会被这条路径触碰；退役行的
+`spec.instance` 若正被某个存活的内存租约占用，也会先跳过，等那个租约结束再回收。grace 计时保存在
 内存里，leader 重启或主备切换后会重新计满 grace，宁可晚删也不误删。
 
 `byre_store_rows_unmanaged` 用来把 store 和内存对账：它统计 store 中存在、但当前进程内存租约表里没有
@@ -551,7 +553,7 @@ kubectl -n hermes delete byrelease <byrelease-name>
 |---|---|---|
 | `lease.ttl` | `360s` | 必须超过客户端的空闲超时（参考客户端：300s） |
 | `lease.grace` | `60s` | 断开后的重连窗口；吸收 `ControlPersist` 过期 |
-| `lease.retired_identities` | `[]` | 本部署已移除的指纹或 `identities[].name`，允许回收其残留 CR 与实例 |
+| `lease.retired_identities` | `[]` | 本部署已移除身份的指纹，允许回收其残留 CR 与实例；不接受名称 |
 | `lease.retired_grace` | `10m` | 回收前列入清单的退役 binding 需持续可见的时长，由当前 leader 计时 |
 | `lease.pool_size` | `2` | 热 instance；空闲时每个占一个 pod 的内存。`0` 是真实取值：没有热容量，每次 acquire 都按需 provision |
 | `provider.ready_timeout` | `120s` | 慢镜像（冷层拉取）时调高 |

@@ -48,7 +48,7 @@ can say, in one place:
 | `host_key` | no | empty — generated on first start | path to the gateway's own host key, the one clients pin; left empty, a restart changes the key and every client with `strict` checking fails |
 | `lease.ttl` | no | `360s` | idle time before an instance is reclaimed; must exceed the client's own idle timeout |
 | `lease.grace` | no | `60s` | the reconnect window after a disconnect, inside which the same identity still gets its instance |
-| `lease.retired_identities` | no | `[]` | fingerprints or `identities[].name` values of this deployment's removed identities whose leftover rows and instances may be reclaimed; must not overlap active identities |
+| `lease.retired_identities` | no | `[]` | fingerprints of this deployment's removed identities whose leftover rows and instances may be reclaimed; must not overlap active identities; names are not accepted because a `spec.name` is not unique in a namespace shared with another deployment |
 | `lease.retired_grace` | no | `10m` | observation window before a listed retired binding is reclaimed, counted by the current leader; `0s` reclaims on the first sweep |
 | `lease.pool_size` | no | `2` | warm instances, for drivers that implement `Create` only; an explicit `0` is honoured as written — no warm capacity, every acquire provisions on demand |
 | `backends[]` | yes | — | one or more provision blocks — `name`, `provision`, the shape's fields, `ssh` |

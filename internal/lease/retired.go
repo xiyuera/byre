@@ -10,9 +10,17 @@ import (
 )
 
 // SetRetiredIdentities configures identities that used to belong to this deployment and may now be
-// reclaimed from the lease store. Entries are fingerprints (with or without the SHA256: label or base64
-// padding) or identities[].name values (matching ByreLease spec.name). grace is the wait between first
-// observing a retired binding and reclaiming it; it defaults from config, not from lease.ttl.
+// reclaimed from the lease store. Entries are fingerprints, with or without the SHA256: label or base64
+// padding. grace is the wait between first observing a retired binding and reclaiming it; it defaults
+// from config, not from lease.ttl.
+//
+// Names are not accepted, and that is a safety property rather than a missing convenience. The lease
+// store is shared with other deployments, and a row's spec.name is the label the deployment that WROTE
+// that row gave its identity -- a neighbour may have used the same label for a different fingerprint.
+// Matching a row by name would therefore reclaim a neighbour's row and release the neighbour's
+// instance, which is exactly the destruction identityAllowed exists to prevent (see
+// SetAllowedIdentities). A fingerprint is the identity's own key, so a row carrying it is the row
+// that identity owns.
 //
 // An identity on this list is still NOT adopted into memory and never enters the TTL reaper. Instead a
 // dedicated store sweep releases its backend instance first and only deletes the ByreLease row after
@@ -43,10 +51,20 @@ func (m *Manager) retiredBindingLocked(b StoredBinding) bool {
 	if len(m.retired) == 0 {
 		return false
 	}
-	if m.retired[normalizeRetiredIdentity(b.Identity)] {
-		return true
+	return m.retired[normalizeRetiredIdentity(b.Identity)]
+}
+
+// instanceInUseLocked reports whether any live in-memory lease currently holds the named instance.
+// Call it with mu held. A retired row can point at an instance another identity holds right now (a
+// rotated key rebuilt onto the same persistent claim), and releasing it would take the live lease's
+// instance away; the retired sweep skips such a row instead.
+func (m *Manager) instanceInUseLocked(instance string) bool {
+	for _, e := range m.byIdentity {
+		if e != nil && e.Instance.ID == instance {
+			return true
+		}
 	}
-	return b.Name != "" && m.retired[b.Name]
+	return false
 }
 
 // UnmanagedStoreRows reports the number of lease-store rows that have no entry in this process's
@@ -99,6 +117,16 @@ func (m *Manager) sweepStore(ctx context.Context, now time.Time) error {
 			_, managed := m.byIdentity[b.Identity]
 			if !isRetired || managed {
 				m.mu.Unlock()
+				continue
+			}
+			// The instance this retired row names may be someone else's live lease right now (a
+			// rotated key rebuilt onto the same persistent claim leaves an old row pointing at the
+			// instance the new identity is using). Releasing it would take that live lease's instance
+			// away, so the row is left for a later sweep.
+			if b.Instance != "" && m.instanceInUseLocked(b.Instance) {
+				m.mu.Unlock()
+				m.log().Warn("retired lease kept: its instance is currently leased in memory to another identity",
+					"identity", shortIdentity(b.Identity), "instance", b.Instance)
 				continue
 			}
 			if m.retiredSince == nil {

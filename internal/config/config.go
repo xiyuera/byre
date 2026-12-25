@@ -162,9 +162,10 @@ type Lease struct {
 	// is present, since its client is reused.
 	Kubeconfig string `yaml:"kubeconfig"`
 
-	// RetiredIdentities lists fingerprints (with or without SHA256:) or identities[].name values of
-	// identities that USED to belong to this deployment and may be reclaimed once absent from
-	// identities. Foreign identities (another deployment sharing the namespace) must never be listed.
+	// RetiredIdentities lists fingerprints (with or without SHA256:) of identities that USED to belong
+	// to this deployment and may be reclaimed once absent from identities. Names are not accepted: a
+	// spec.name is a label the deployment that wrote a row chose, and a neighbour sharing the namespace
+	// may have used the same name for a different key. Foreign identities must never be listed.
 	RetiredIdentities []string `yaml:"retired_identities"`
 
 	// RetiredGrace is how long a retired binding is observed before its instance is released and its
@@ -682,17 +683,16 @@ func (c *Config) Validate() error {
 		}
 	}
 	// retired_identities is the explicit bridge that distinguishes "this deployment's removed identity"
-	// from "another deployment's identity" in a shared namespace. Fail closed on overlap with the active
-	// set so a config edit cannot turn a live identity's lease into reclaim target.
+	// from "another deployment's identity" in a shared namespace. Only fingerprints are accepted: a
+	// spec.name is the label the deployment that WROTE a row gave its identity, and a neighbour sharing
+	// the namespace may have used the same name for a different key, so a name match would reclaim a
+	// neighbour's row and release its instance. Fail closed on overlap with the active set so a config
+	// edit cannot turn a live identity's lease into reclaim target.
 	if len(c.Lease.RetiredIdentities) > 0 {
 		activeFP := make(map[string]bool, len(c.Identities))
-		activeName := make(map[string]bool, len(c.Identities))
 		for _, id := range c.Identities {
 			if norm, err := NormalizeFingerprint(id.Fingerprint); err == nil {
 				activeFP[norm] = true
-			}
-			if id.Name != "" {
-				activeName[id.Name] = true
 			}
 		}
 		seenRetired := make(map[string]bool, len(c.Lease.RetiredIdentities))
@@ -702,24 +702,15 @@ func (c *Config) Validate() error {
 				fail("lease.retired_identities[%d]: entry must not be empty", i)
 				continue
 			}
-			if norm, err := NormalizeFingerprint(entry); err == nil {
-				if activeFP[norm] {
-					fail("lease.retired_identities[%d] %q also matches an active identity fingerprint", i, entry)
-				}
-				key := "fp:" + norm
-				if seenRetired[key] {
-					fail("lease.retired_identities[%d] %q is a duplicate entry", i, entry)
-				}
-				seenRetired[key] = true
+			norm, err := NormalizeFingerprint(entry)
+			if err != nil {
+				fail("lease.retired_identities[%d]: %q is not a SHA256 fingerprint (%v); identity names are not accepted because a spec.name is not unique in a namespace shared with another byre deployment -- list the fingerprint instead", i, entry, err)
 				continue
 			}
-			if err := checkClaimLabel(entry); err != nil {
-				fail("lease.retired_identities[%d]: %q is neither a SHA256 fingerprint nor an identity name (max 40 lowercase letters/digits/hyphens)", i, entry)
+			if activeFP[norm] {
+				fail("lease.retired_identities[%d] %q also matches an active identity fingerprint", i, entry)
 			}
-			if activeName[entry] {
-				fail("lease.retired_identities[%d] %q also matches an active identity name", i, entry)
-			}
-			key := "name:" + entry
+			key := "fp:" + norm
 			if seenRetired[key] {
 				fail("lease.retired_identities[%d] %q is a duplicate entry", i, entry)
 			}
