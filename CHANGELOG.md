@@ -7,6 +7,56 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs-internal/release.md](docs-internal/release.md) for the rule and the mechanics.
 
+## [1.2.1] - 2026-12-26
+
+A controlled way to reclaim the leftover lease rows and instances of identities this deployment
+removed — without re-adopting a neighbour's rows in a shared namespace — plus the store-versus-memory
+gauge that makes those leftovers visible.
+
+One thing a user notices:
+
+- **Opt-in reclamation of retired identities** (#145). An identity removed from `identities` is
+  still deliberately skipped by adoption and by the TTL reaper, because another byre deployment in
+  the same namespace may be using it. That exemption also let our own removed identities leave
+  `ByreLease` rows and backend instances behind indefinitely (observed in production as a 22-day-old
+  lease). Listing a removed identity's fingerprint under `lease.retired_identities` now tells the
+  allocating leader to reclaim its leftover rows after an observation window, while unlisted and
+  foreign identities keep the untouched behaviour.
+
+### Added
+
+- **`lease.retired_identities` and `lease.retired_grace`** (#145). Entries are SHA256 fingerprints
+  only (with or without the `SHA256:` prefix and base64 `=` padding): configuration validation
+  rejects identity names, entries that overlap an active identity's fingerprint, and duplicates.
+  Names are refused because `spec.name` is not unique in a namespace shared with another byre
+  deployment, so matching by name could reclaim a neighbour's row. `retired_grace` defaults to
+  `10m`; an explicit `0s` reclaims on the first sweep. Retired bindings never enter the adopted
+  table or the TTL reaper, so `lease.ttl` and `lease.grace` keep their meaning.
+- **Grace-gated release order and instance-level guard S1** (#145). At `Recover` and on each leader
+  reap sweep (every 30s), the leader records when it first saw each retired binding; once it has
+  been continuously visible to that leader for `retired_grace` (the clock lives in memory and
+  restarts on leader failover), the sweep calls the backend's `Release` for `spec.instance` first
+  and deletes the `ByreLease` row only after `Release` succeeds. If `Release` fails or the backend
+  is no longer configured, the row is kept as evidence and retried on the next sweep. Rows whose
+  identity is currently in the in-memory lease table are never touched, and under guard S1 a
+  retired row is also skipped while its `spec.instance` is held by any live in-memory lease (for
+  example after a key rotation rebuilt onto the same persistent claim).
+- **`byre_store_rows_unmanaged` gauge on `/metrics`** (#145). Counts lease-store rows that have no
+  lease in this process's in-memory table — foreign rows, retired rows still inside their grace
+  window, and stale rows alike — and is refreshed by the allocating leader at `Recover` and on each
+  reap sweep. It reports `0` when no lease store is configured (and on followers that have never
+  led); if listing the store fails, the last known value is kept rather than resetting to `0`.
+
+### Fixed
+
+- **Comments and handbook aligned with the fingerprint-only contract** (#145 review round 2). The
+  first revision's comments and documentation described entries as accepting `identities[].name`
+  as well as fingerprints; after review B1 the code comments and the English/Chinese handbook
+  (`operations.md`, `backends.md` and their `.zh.md` pages) were corrected to state that only
+  fingerprints are accepted and why, and to document guard S1 and the claim-first manual cleanup
+  order (never delete only the `ByreLease` object, which neither deletes the `SandboxClaim` nor
+  stops the pod). No runtime behaviour outside #145 changed.
+
 ## [1.2.0] - 2026-12-26
 
 A read-only view of what byre is leasing — on the port the gateway already serves, with a
