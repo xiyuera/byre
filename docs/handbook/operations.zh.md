@@ -282,13 +282,15 @@ ConfigMap 来退出这条要求。即使带这个参数，省略也会作为警�
 
 ## 健康检查
 
-`:8099` 上有三个路径：
+`:8099` 上有五个路径（只读状态查询 API 见[租约状态查询 API](#lease-status-api)）：
 
 | 端点 | 问题 | 使用者 |
 |---|---|---|
 | `GET :8099/healthz` | 进程活着吗？打印二进制里的 `ok <version>` | livenessProbe |
 | `GET :8099/readyz` | 这个进程能 provision instance 吗？ | readinessProbe |
 | `GET :8099/metrics` | Prometheus 文本 | 抓取 |
+| `GET :8099/status` | 只读的租约与实例 JSON 快照 | 运维人员、观测器、`byre status` |
+| `GET :8099/ui` | 单页 HTML 租约面板，每 10 秒自动刷新 `/status` | 浏览器前的人类用户 |
 
 没有 pool、或至少一个 instance 是热的、或最后一次填充创建了一个时，`/readyz` 为 200；
 否则为 503，其 body 写出 pool 目标、热数量和最后的错误（ADR-0011）。
@@ -326,6 +328,123 @@ Deployment 绝不能让每个节点上调度两个副本（它本来就是设计
 
 告警：用 `byre_pool_warm < byre_pool_target`，**并且只在 `byre_pool_target > 0` 时**——静态
 backend 没有 pool，天真的比较会永远触发。
+
+## 租约状态查询 API {#lease-status-api}
+
+`GET :8099/status` 返回一份 JSON，列出 byre 当前知道的租约以及每个已配置 backend 的实例与热池。
+和 `/metrics` 不同，它通过 `backend.Backend` 抽象和 lease 表构建，不读 Prometheus gauge，也不直接
+读 k8s label，因此对 `claims`、`workloads`、`endpoints` 和 `command` 后端同样适用。
+
+- **端口与监听器**：沿用 gateway 已有的 `:8099` 端口（与 `/healthz`、`/readyz`、`/metrics` 同一个
+  HTTP 服务），没有额外的配置键或命令行参数。随附的 `Service/byre` 也在集群内暴露 `8099` 端口。
+- **只读**：只接受 `GET`。`POST`、`PUT`、`PATCH`、`DELETE` 一律返回 `405 Method Not Allowed`
+  （`Allow: GET`）。该端点不能 acquire 或 release 实例，也不修改 lease 的 `ttl`、`grace`、引用
+  计数、`LastSeen` 或 reaper 状态。
+- **自身无鉴权**：与 `/metrics` 相同，只依赖 `:8099` 的网络可达边界，没有任何额外认证。请把
+  `:8099` 留在 Pod 网络和 ClusterIP Service 内；未经网络访问控制，不要通过公网 LoadBalancer 或
+  Ingress 对外暴露。
+
+```sh
+curl -s http://<pod-ip-or-service>:8099/status
+```
+
+租约行来自哪里取决于 `lease.store`：
+
+- `memory`（默认，未设置 `lease.store`）：当前副本内存中的 lease 表。follower 副本的内存表只包含
+  在本副本上创建的 lease；实例数仍然从各 backend 读取。
+- `crd`（`lease.store: crd`）：lease store 列出的 `ByreLease` 绑定与当前副本内存表的合并结果，
+  因此 follower 副本也能返回完整租约视图，而不是空表。`refs`、`state`、`phase` 以内存中的活跃行
+  为准；空闲时钟取两边较新的 `last_seen`。只要 backend 的 `List` 为对应实例返回了地址，每行的
+  `address` 都会用 `List` 的结果刷新。
+
+如果 lease store 读取失败，接口仍返回 `200` 和内存表里已有的数据（可能是 `leases: []`），并在
+顶层写入 `store_error` 字符串。如果某个 backend 的 `List` 失败，该 backend 的汇总项带上 `error`
+并省略 `instances`；租约行照常返回。
+
+```json
+{
+  "collected_at": "2026-12-26T01:20:00Z",
+  "lease_count": 1,
+  "leases": [
+    {
+      "identity": "eng:WcHWo47zy7eN",
+      "name": "eng",
+      "fingerprint_prefix": "WcHWo47zy7eN",
+      "backend": "sandbox",
+      "instance": "byre-0332de39",
+      "instance_uid": "9b3...",
+      "address": "sandbox-cthkq.hermes.svc:22",
+      "state": "leased",
+      "phase": "Leased",
+      "last_seen": "2026-12-25T17:15:33Z",
+      "idle_seconds": 65,
+      "expired": false,
+      "refs": 0
+    }
+  ],
+  "backends": [
+    {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0}
+  ],
+  "ttl_seconds": 1800
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `identity` | 有 `name` 时为 `<name>:<fingerprint_prefix>`，否则为 `fingerprint_prefix` |
+| `name` | 配置 `identities` 中的稳定名称（未设置时省略） |
+| `fingerprint_prefix` | 去掉 `SHA256:` 前缀后的 base64 指纹的前 12 个字符——**绝不输出完整指纹或公钥** |
+| `backend` | 配置的 backend 名（例如 `sandbox`），与租约所在 backend 一致 |
+| `instance` | backend 实例标识（`claims` 下为 claim 名，`endpoints` 下为 `host:port` 或驱动 ID） |
+| `instance_uid` | 已知的 k8s 对象 UID（未知时省略） |
+| `address` | backend 当前报告的 SSH 地址（优先取 `List` 结果，其次取租约记录） |
+| `state` | lease 生命周期状态：`leased`、`pending` 或 `draining`（来自 store 时取 phase 小写） |
+| `phase` | ByreLease 的 phase 写法：`Leased`、`Pending` 或 `Draining` |
+| `last_seen` | 最后活跃时间（UTC RFC3339）；未知时省略（此时 `idle_seconds` 为 0、`expired` 为 false） |
+| `idle_seconds` | 距 `last_seen` 的秒数（四舍五入到 0.1 秒，最小 0）；`last_seen` 未知时为 0 |
+| `expired` | `refs == 0` 且空闲时长达到或超过 reaper 的 `ttl + grace` 门槛（副本上只来自 store 的行 `refs` 记为 0）；查询本身绝不触发回收或改动 TTL |
+| `refs` | 本副本跟踪到的打开连接数（只来自 store 的行在 follower 上为 0） |
+| `ttl_seconds` | 配置的 lease `ttl`（秒），供 `byre status` 和 `/ui` 显示；过期判定仍按 `ttl + grace` 计算 |
+| `backends[].name` | 配置的 backend 名 |
+| `backends[].instances` | backend 的 `List` 返回的实例数（`endpoints` 下为配置的全部 endpoint 数）；仅在 `List` 返回错误时省略。无法列举而返回空列表的 driver（如未配 `command.list` 的 `command`）报 `0` 且不出现 `error` 字段 |
+| `backends[].warm_pool` | byre 热池中当前的热实例数（`endpoints`、`command` 等无池 backend 为 0） |
+| `backends[].pool_target` | 配置的池大小（`pool_size`），未配置池时为 0 |
+| `backends[].error` / `store_error` | 仅在列对应 backend 或 lease store 失败时出现 |
+
+`/metrics` 及其 follower 语义不变：follower 仍然导出它自己进程内的 `byre_leases_*` gauge（在
+follower 上为 0）。需要租约视图（而不是进程内计数器）时，请用 `GET /status`，或者查询两个副本后
+按 `identity` 合并。
+
+### 人类视图：`byre status` 与 `/ui` {#human-status-views}
+
+`byre` 二进制自身还提供两个人类直接使用的只读入口：命令行子命令和网页。两者都不需要
+Kubernetes 凭据，只读取 `GET /status` 的数据。
+
+`byre status`（别名 `byre ls`）输出对齐的表格，列有 `IDENTITY`、`BACKEND`、`INSTANCE`、`PHASE`、
+`IDLE`、`TTL` 和 `LAST_SEEN`。已经超过回收门槛的行会在 `PHASE` 列标成 `Leased (stale)`。
+加 `--json` 则原样输出 `GET /status` 返回的 JSON 文档。
+
+```sh
+# gateway 容器内默认连 http://127.0.0.1:8099：
+kubectl exec -n byre-system deploy/byre -- byre status
+kubectl exec -n byre-system deploy/byre -- byre status --json
+
+# 本机通过 port-forward 查看：
+kubectl port-forward -n byre-system svc/byre 8099:8099
+byre status                          # 或：byre status --url http://127.0.0.1:8099
+BYRE_URL=http://127.0.0.1:8099 byre status --json
+```
+
+`--url` 既可以传基础地址（`http://host:8099`），也可以传完整的 `http://host:8099/status`，
+环境变量 `BYRE_URL` 用来改默认值。正常退出码为 0；端点连不上、返回非 200 或返回非 JSON 时为 1；
+参数写错时为 2。
+
+`GET :8099/ui` 返回一个自包含的单页 HTML（内联 CSS 与 JavaScript，不引用外部字体、脚本或 CDN）。
+页面打开时以及之后每 10 秒调用一次 `fetch('/status')`，用与命令行相同的租约列展示数据，把
+`expired`（stale）的行标红并加上 `stale` 徽标。刷新失败时页面保留上一次成功加载的数据并显示错误
+横幅。页面上没有任何操作按钮，也不发送写请求。在本机执行上面的 `kubectl port-forward` 后，用
+浏览器打开 `http://localhost:8099/ui` 即可查看。与 `/status` 和 `/metrics` 一样，`:8099` 本身没有
+鉴权，请只让它留在 Pod 网络和 ClusterIP Service 内。
 
 ## 开启 lease 存储
 

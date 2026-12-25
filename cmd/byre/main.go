@@ -33,6 +33,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "status" || os.Args[1] == "ls") {
+		os.Exit(runStatusCLI(os.Args[2:], os.Stdout, os.Stderr, os.Getenv))
+	}
+
 	var (
 		cfgPath     = flag.String("config", "config.yaml", "path to configuration file")
 		listen      = flag.String("listen", "", "override listen address (default from config)")
@@ -125,6 +129,7 @@ func main() {
 			"action", "check the identities block -- an empty list, or entries without a fingerprint, disable the ownership boundary")
 	}
 	mgr.SetAllowedIdentities(fingerprints)
+	mgr.SetIdentityNames(identityNames(cfg)) // also used by /status labels when lease.store is memory
 	mgr.SetRetiredIdentities(cfg.Lease.RetiredIdentities, cfg.Lease.RetiredGrace.Std())
 
 	// The lease table moves to a CRD when configured (ADR-0013). This has to happen before Adopt: a
@@ -312,6 +317,8 @@ func main() {
 		fmt.Fprintf(w, "ready: pool target %v, warm %v\n", fs.Targets, fs.Warm)
 	})
 	mux.Handle("/metrics", metricsHandler(mgr, backends, front, elector))
+	mux.Handle("GET /status", statusHandler(mgr))
+	mux.Handle("GET /ui", uiHandler())
 	health := &http.Server{Addr: ":8099", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		logger.Info("health endpoint listening", "addr", health.Addr)

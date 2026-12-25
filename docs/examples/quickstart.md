@@ -66,8 +66,7 @@ ssh-keygen -t ed25519 -N '' -f /tmp/outsider -q
 ssh -o StrictHostKeyChecking=no -o IdentitiesOnly=yes -p 2222 -i /tmp/outsider sandbox@127.0.0.1 true
 # -> sandbox@127.0.0.1: Permission denied (publickey)
 
-# What the gateway thinks its leases are. There is no API for this: the metrics endpoint is the
-# supported view, and the log lines carry the identity → instance decision.
+# What the gateway thinks its lease is: check the lease log lines for the identity -> instance decisions.
 docker logs byre-quickstart 2>&1 | grep -i lease
 ```
 

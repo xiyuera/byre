@@ -289,13 +289,15 @@ ConfigMap. Even with the flag, the omission is printed as a warning.
 
 ## Health
 
-Three paths exist on `:8099`:
+Five paths exist on `:8099` (see [Lease status API](#lease-status-api)):
 
 | endpoint | question | used by |
 |---|---|---|
 | `GET :8099/healthz` | is the process alive? prints `ok <version>` from the binary | livenessProbe |
 | `GET :8099/readyz` | can this process provision instances? | readinessProbe |
 | `GET :8099/metrics` | Prometheus text | scraping |
+| `GET :8099/status` | JSON lease and instance snapshot, read-only | operators, observers, `byre status` |
+| `GET :8099/ui` | single-page HTML lease dashboard, auto-refreshes `/status` every 10s | humans in a browser |
 
 `/readyz` is 200 when there is no pool, or at least one instance is warm, or the last fill created one; it
 is 503 otherwise and its body names the pool target, the warm count and the last error (ADR-0011). The
@@ -333,6 +335,129 @@ The complete metric list:
 
 Alerting: use `byre_pool_warm < byre_pool_target` **and only when `byre_pool_target > 0`** — a static
 backend has no pool and a naive comparison fires forever.
+
+## Lease status API {#lease-status-api}
+
+`GET :8099/status` returns one JSON document describing the leases byre knows about and the
+instances and warm pools of each configured backend. Unlike `/metrics`, it is built through the
+`backend.Backend` abstraction and the lease table, not from Prometheus gauges or Kubernetes labels,
+so it works for `claims`, `workloads`, `endpoints` and `command` backends alike.
+
+- **Port and listener**: the gateway's existing `:8099` port (the same listener as `/healthz`,
+  `/readyz` and `/metrics`). No config key or flag is needed. The shipped `Service/byre` also
+  exposes port `8099` inside the cluster.
+- **Read-only**: only `GET` is accepted. `POST`, `PUT`, `PATCH` and `DELETE` return `405 Method Not
+  Allowed` (`Allow: GET`). The endpoint cannot acquire or release instances and does not touch lease
+  `ttl`, `grace`, reference counts, `LastSeen` or the reaper.
+- **No auth of its own**: authentication is none beyond what protects the network path to port
+  `8099`, the same boundary as `/metrics`. Keep `:8099` on the pod network and ClusterIP Service;
+  do not publish it on a public LoadBalancer or Ingress without network controls.
+
+```sh
+curl -s http://<pod-ip-or-service>:8099/status
+```
+
+Where the lease rows come from depends on `lease.store`:
+
+- `memory` (the default, `lease.store` unset): the replica's in-memory lease table. A follower
+  replica's own table only holds leases created on that replica; instance counts still come from
+  each backend.
+- `crd` (`lease.store: crd`): the `ByreLease` bindings returned by the lease store merged with this
+  replica's in-memory table. This means a follower replica also reports leases instead of an empty
+  view. Live in-memory rows win for `refs`, `state` and `phase`; whichever source has the later
+  `last_seen` wins for the idle clock. Every row's `address` is refreshed from the backend's `List`
+  when that backend returns an address for the instance.
+
+If the lease store cannot be listed, the handler still answers `200` with whatever the in-memory
+table holds (possibly `leases: []`) and sets the top-level `store_error` string. If a backend's
+`List` fails, that backend's summary entry carries `error` and omits `instances`; the lease rows are
+still returned.
+
+```json
+{
+  "collected_at": "2026-12-26T01:20:00Z",
+  "lease_count": 1,
+  "leases": [
+    {
+      "identity": "eng:WcHWo47zy7eN",
+      "name": "eng",
+      "fingerprint_prefix": "WcHWo47zy7eN",
+      "backend": "sandbox",
+      "instance": "byre-0332de39",
+      "instance_uid": "9b3...",
+      "address": "sandbox-cthkq.hermes.svc:22",
+      "state": "leased",
+      "phase": "Leased",
+      "last_seen": "2026-12-25T17:15:33Z",
+      "idle_seconds": 65,
+      "expired": false,
+      "refs": 0
+    }
+  ],
+  "backends": [
+    {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0}
+  ],
+  "ttl_seconds": 1800
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `identity` | Display label `<name>:<fingerprint_prefix>` when `name` is set, otherwise the prefix alone |
+| `name` | Stable identity name from the config `identities` block (omitted when unset) |
+| `fingerprint_prefix` | First 12 characters of the bare base64 SHA256 fingerprint — **never the full fingerprint or public key** |
+| `backend` | Configured backend name (e.g. `sandbox`), matching `lease.backend` |
+| `instance` | Backend instance identifier (claim name for `claims`, endpoint `host:port` or driver ID otherwise) |
+| `instance_uid` | Kubernetes object UID when known (omitted otherwise) |
+| `address` | Current SSH address reported by the backend (`List` preferred over the lease record) |
+| `state` | Lifecycle state of the lease: `leased`, `pending` or `draining` (`leased`/`draining` from store phase) |
+| `phase` | ByreLease phase spelling: `Leased`, `Pending` or `Draining` |
+| `last_seen` | Last activity time in UTC RFC3339; omitted when unknown (idle_seconds stays 0 and expired false) |
+| `idle_seconds` | Seconds since `last_seen` (rounded to 0.1s, clamped at 0); 0 when `last_seen` is unknown |
+| `expired` | `refs == 0` and `idle` is at or beyond the reaper horizon `ttl + grace` (store-only rows on a replica report `refs: 0`); the query itself never reaps or modifies TTL |
+| `refs` | Open connections tracked by this replica (0 on followers for store-only rows) |
+| `ttl_seconds` | Configured lease `ttl` in seconds (also shown by `byre status` and `/ui`); stale/expired rows are judged against `ttl + grace` |
+| `backends[].name` | Configured backend name |
+| `backends[].instances` | Number of instances the backend's `List` returned (`endpoints`: total configured endpoints); omitted only when `List` returns an error. Drivers that cannot list and return an empty result (such as `command` without `command.list`) report `0` with no `error` field |
+| `backends[].warm_pool` | Warm instances currently in byre's pool (0 for backends without a pool, such as `endpoints` and `command`) |
+| `backends[].pool_target` | Configured pool size (`pool_size`), 0 when no pool is configured |
+| `backends[].error` / `store_error` | Present only when listing that backend or the lease store failed |
+
+`/metrics` and its follower semantics are unchanged: a follower still exports its own process-local
+`byre_leases_*` gauges (which read 0 there). Use `GET /status` — or query both replicas and combine by
+`identity` — when you want the lease view rather than per-process counters.
+
+### Human views: `byre status` and `/ui` {#human-status-views}
+
+The `byre` binary itself also has a read-only CLI subcommand and an HTML page for humans. Neither
+takes Kubernetes credentials, and both read only `GET /status`.
+
+`byre status` (alias `byre ls`) prints an aligned table with `IDENTITY`, `BACKEND`, `INSTANCE`,
+`PHASE`, `IDLE`, `TTL` and `LAST_SEEN` columns. Rows that are already past the reaper horizon are
+marked `Leased (stale)` in `PHASE`. `--json` prints the same JSON document `GET /status` returns.
+
+```sh
+# Inside the gateway container it defaults to http://127.0.0.1:8099:
+kubectl exec -n byre-system deploy/byre -- byre status
+kubectl exec -n byre-system deploy/byre -- byre status --json
+
+# From your workstation via port-forward:
+kubectl port-forward -n byre-system svc/byre 8099:8099
+byre status                          # or: byre status --url http://127.0.0.1:8099
+BYRE_URL=http://127.0.0.1:8099 byre status --json
+```
+
+`--url` accepts either the base URL (`http://host:8099`) or the full endpoint URL
+(`http://host:8099/status`), and `BYRE_URL` sets the default. Exit status is `0` on success, `1`
+when the endpoint cannot be reached or returns non-200 / non-JSON data, and `2` for bad usage.
+
+`GET :8099/ui` serves a self-contained HTML page (inline CSS and JavaScript, no external fonts,
+scripts or CDN links) with summary cards and the same lease columns. It calls `fetch('/status')`
+on load and every 10 seconds, highlights `expired` (stale) rows in red with a `stale` badge, and
+keeps showing the last loaded data with a banner if a refresh fails. It has no buttons and makes
+no mutating requests. To open it from a workstation, run the `kubectl port-forward` above and
+visit `http://localhost:8099/ui` in a browser. Like `/status` and `/metrics`, port `8099` has no
+auth of its own, so keep it on the pod network and ClusterIP Service.
 
 ## Turning on the lease store
 
