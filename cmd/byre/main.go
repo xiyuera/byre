@@ -130,6 +130,7 @@ func main() {
 	}
 	mgr.SetAllowedIdentities(fingerprints)
 	mgr.SetIdentityNames(identityNames(cfg)) // also used by /status labels when lease.store is memory
+	mgr.SetRetiredIdentities(cfg.Lease.RetiredIdentities, cfg.Lease.RetiredGrace.Std())
 
 	// The lease table moves to a CRD when configured (ADR-0013). This has to happen before Adopt: a
 	// store attached later would leave the first restart restoring from annotations, which is the
@@ -469,6 +470,7 @@ byre_instances_reclaimed %d
 	// a second replica could hand the same identity a different instance. A gauge, not a counter,
 	// because the condition heals as soon as a retry succeeds on the next reuse.
 	fmt.Fprintf(w, "# HELP byre_leases_unpersisted Live leases the lease store does not know about; non-zero breaks one-instance-per-identity while more than one replica runs.\n# TYPE byre_leases_unpersisted gauge\nbyre_leases_unpersisted %d\n", mgr.UnpersistedCount())
+	fmt.Fprintf(w, "# HELP byre_store_rows_unmanaged Lease-store rows with no lease in this process's memory, including foreign or not-yet-reclaimed retired rows; maintained by the allocating leader.\n# TYPE byre_store_rows_unmanaged gauge\nbyre_store_rows_unmanaged %d\n", mgr.UnmanagedStoreRows())
 	fmt.Fprintf(w, "# HELP byre_oldest_idle_lease_age_seconds Age of the oldest lease without a connection.\n# TYPE byre_oldest_idle_lease_age_seconds gauge\nbyre_oldest_idle_lease_age_seconds %g\n", mgr.OldestIdleAge().Seconds())
 	fmt.Fprintf(w, "# HELP byre_lease_dead_instance_total Leases dropped because the instance behind them no longer exists.\n# TYPE byre_lease_dead_instance_total counter\nbyre_lease_dead_instance_total %d\n", mgr.DeadInstancesTotal())
 	fmt.Fprintf(w, "# HELP byre_lease_liveness_errors_total Existence checks that could not answer; those leases were kept.\n# TYPE byre_lease_liveness_errors_total counter\nbyre_lease_liveness_errors_total %d\n", mgr.LivenessErrorsTotal())

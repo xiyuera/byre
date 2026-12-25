@@ -177,6 +177,13 @@ type Manager struct {
 	// neighbours' leases -- and once their ttl expires, the reaper releases their instances. That is not
 	// hypothetical, it is how a canary once deleted a production fleet.
 	allowed map[string]bool
+	// retired is the explicit set of identities this deployment once served and may reclaim from the
+	// store (never from the TTL reaper). retiredGrace and retiredSince guard the grace period.
+	retired      map[string]bool
+	retiredGrace time.Duration
+	retiredSince map[string]time.Time
+	// storeRowsUnmanaged mirrors byre_store_rows_unmanaged (store rows with no in-memory lease).
+	storeRowsUnmanaged atomic.Int64
 	// persistErrors counts failed writes to store. A non-zero value means the table and the CR are
 	// out of step -- the number an operator needs before blaming the backend.
 	persistErrors atomic.Int64
@@ -1029,6 +1036,9 @@ func (m *Manager) Reap(ctx context.Context) (int, error) {
 	if err := m.reclaimAnonymous(ctx); err != nil && firstErr == nil {
 		firstErr = err
 	}
+	if err := m.sweepStore(ctx, m.now()); err != nil && firstErr == nil {
+		firstErr = err
+	}
 	return len(draining), firstErr
 }
 
@@ -1242,7 +1252,9 @@ func (m *Manager) Recover(ctx context.Context) (int, error) {
 	m.mu.Unlock()
 	if store == nil {
 		// No store means in memory is the whole truth, which is what Adopt already assumes.
-		return m.adopt(ctx, nil)
+		adopted, err := m.adopt(ctx, nil)
+		_ = m.sweepStore(ctx, m.now())
+		return adopted, err
 	}
 
 	bindings, err := store.List(ctx)
@@ -1291,6 +1303,9 @@ func (m *Manager) Recover(ctx context.Context) (int, error) {
 		}
 		m.log().Info("binding dropped at startup: no live instance matches it",
 			"identity", shortIdentity(identity), "backend", b.Backend, "instance", b.Instance, "phase", b.Phase)
+	}
+	if err := m.sweepStore(ctx, m.now()); err != nil && firstErr == nil {
+		firstErr = err
 	}
 	return adopted, firstErr
 }
