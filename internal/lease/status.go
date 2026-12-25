@@ -28,8 +28,10 @@ type LeaseStatus struct {
 	Refs              int     `json:"refs"`
 }
 
-// BackendStatus summarises one driver's instance inventory and warm pool. Instances is nil when the
-// backend cannot list or its List call failed (Error then explains why).
+// BackendStatus summarises one driver's instance inventory and warm pool. Instances is nil only
+// when the driver's List call failed (Error then explains why). A driver that returns an empty
+// list instead of an error — a `command` backend with no `command.list` — reports 0 instances
+// and no Error.
 type BackendStatus struct {
 	Name       string `json:"name"`
 	Instances  *int   `json:"instances,omitempty"`
