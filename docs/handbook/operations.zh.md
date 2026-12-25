@@ -405,7 +405,7 @@ curl -s http://<pod-ip-or-service>:8099/status
 | `refs` | 本副本跟踪到的打开连接数（只来自 store 的行在 follower 上为 0） |
 | `ttl_seconds` | 配置的 lease `ttl`（秒），供 `byre status` 和 `/ui` 显示；过期判定仍按 `ttl + grace` 计算 |
 | `backends[].name` | 配置的 backend 名 |
-| `backends[].instances` | backend 的 `List` 返回的实例数（`endpoints` 下为配置的全部 endpoint 数）；出错或不支持时省略 |
+| `backends[].instances` | backend 的 `List` 返回的实例数（`endpoints` 下为配置的全部 endpoint 数）；仅在 `List` 返回错误时省略。无法列举而返回空列表的 driver（如未配 `command.list` 的 `command`）报 `0` 且不出现 `error` 字段 |
 | `backends[].warm_pool` | byre 热池中当前的热实例数（`endpoints`、`command` 等无池 backend 为 0） |
 | `backends[].pool_target` | 配置的池大小（`pool_size`），未配置池时为 0 |
 | `backends[].error` / `store_error` | 仅在列对应 backend 或 lease store 失败时出现 |

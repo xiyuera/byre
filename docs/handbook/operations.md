@@ -417,7 +417,7 @@ still returned.
 | `refs` | Open connections tracked by this replica (0 on followers for store-only rows) |
 | `ttl_seconds` | Configured lease `ttl` in seconds (also shown by `byre status` and `/ui`); stale/expired rows are judged against `ttl + grace` |
 | `backends[].name` | Configured backend name |
-| `backends[].instances` | Number of instances the backend's `List` returned (`endpoints`: total configured endpoints); omitted on error or when unsupported |
+| `backends[].instances` | Number of instances the backend's `List` returned (`endpoints`: total configured endpoints); omitted only when `List` returns an error. Drivers that cannot list and return an empty result (such as `command` without `command.list`) report `0` with no `error` field |
 | `backends[].warm_pool` | Warm instances currently in byre's pool (0 for backends without a pool, such as `endpoints` and `command`) |
 | `backends[].pool_target` | Configured pool size (`pool_size`), 0 when no pool is configured |
 | `backends[].error` / `store_error` | Present only when listing that backend or the lease store failed |

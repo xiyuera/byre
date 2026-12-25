@@ -61,8 +61,7 @@ ssh-keygen -t ed25519 -N '' -f /tmp/outsider -q
 ssh -o StrictHostKeyChecking=no -o IdentitiesOnly=yes -p 2222 -i /tmp/outsider sandbox@127.0.0.1 true
 # -> sandbox@127.0.0.1: Permission denied (publickey)
 
-# gateway 认为自己的 lease 是什么样：直接读只读 /status JSON（或查 /metrics、看 lease 日志行）。
-docker exec byre-quickstart wget -qO- http://127.0.0.1:8099/status
+# gateway 认为自己的 lease 是什么样：看 lease 日志行里的 identity -> instance 决策。
 docker logs byre-quickstart 2>&1 | grep -i lease
 ```
 
