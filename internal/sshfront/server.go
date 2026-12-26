@@ -88,6 +88,11 @@ type Server struct {
 	// instance-level fault.
 	unreachable atomic.Int64
 
+	// draining refuses every new accepted connection immediately (without closing the listener or any
+	// connection that is already open). A drained pod must not serve a new session locally, nor forward
+	// it to someone else and keep the client attached to a pod that is about to exit.
+	draining atomic.Bool
+
 	mu     sync.Mutex
 	ln     net.Listener
 	conns  map[net.Conn]struct{} // live client connections, closed by Close
@@ -100,6 +105,24 @@ type Server struct {
 // an address yet, and a dial failure means the leader it points at cannot be reached. The remedies differ.
 func (s *Server) ForwardStats() (forwarded, failed, refused int64) {
 	return s.forwarded.Load(), s.forwardFailed.Load(), s.refused.Load()
+}
+
+// SetDraining turns new-connection refusal on (or off, in tests). Existing connections in s.conns are
+// never touched by it: they run until their client disconnects or Close drops them.
+func (s *Server) SetDraining(v bool) {
+	s.draining.Store(v)
+}
+
+// Draining reports whether new SSH connections are currently refused for drain.
+func (s *Server) Draining() bool { return s.draining.Load() }
+
+// LiveConns is the number of accepted client TCP connections still tracked by this front end (sessions
+// terminated here, forwarded connections, or a connection still in its handshake). It excludes new
+// connections refused by drain because those are closed without being tracked.
+func (s *Server) LiveConns() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return int64(len(s.conns))
 }
 
 // New validates the configuration and prepares host key material.
@@ -182,6 +205,14 @@ func (s *Server) Serve(ctx context.Context) error {
 				return nil
 			}
 			return fmt.Errorf("accept: %w", err)
+		}
+		// Keep accepting while draining rather than closing the listener: an immediate TCP close tells a
+		// client connected straight to this pod's IP to retry (via the Service to a non-drained pod) and
+		// keeps Accept errors reserved for real listener failures. Refused sockets are never tracked, so
+		// they do not hold live_conns above zero.
+		if s.draining.Load() {
+			_ = raw.Close()
+			continue
 		}
 		if !s.track(raw) {
 			// Close() ran between Accept and here: the listener is gone, stop accepting.
@@ -302,6 +333,12 @@ func (s *Server) forwardToLeader(ctx context.Context, raw net.Conn, addr string)
 
 func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 	defer raw.Close()
+
+	// Re-check after track: drain can flip between Accept and the handler goroutine starting. A drained
+	// pod neither terminates a new handshake nor forwards one — it closes immediately.
+	if s.draining.Load() {
+		return
+	}
 
 	if s.cfg.Route != nil {
 		if addr, forward := s.cfg.Route(); forward {

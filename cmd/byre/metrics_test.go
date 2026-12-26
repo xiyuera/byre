@@ -21,6 +21,10 @@ func (s stubUnreachable) UnreachableTotal() int64 { return s.n }
 // The follower half of the interface. Zero here: this test exercises the leader's exposition.
 func (s stubUnreachable) ForwardStats() (int64, int64, int64) { return 0, 0, 0 }
 
+func (s stubUnreachable) LiveConns() int64 { return 0 }
+
+func (s stubUnreachable) Draining() bool { return false }
+
 // TestMetricsReportADeadInstance reads /metrics the way an operator does, after the one event the incident
 // produced in silence: a lease whose instance was deleted.
 //

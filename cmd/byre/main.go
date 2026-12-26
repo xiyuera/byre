@@ -50,6 +50,8 @@ func main() {
 		// shell to run `sleep` with.
 		shutdownDelay = flag.Duration("shutdown-delay", 2*time.Second,
 			"wait after SIGTERM before dropping sessions, so the Service stops routing here first")
+		drainTimeout = flag.Duration("drain-timeout", 30*time.Minute,
+			"max time POST /drain keeps live SSH connections open before closing them (0 disables connection draining)")
 	)
 	flag.Parse()
 
@@ -277,6 +279,54 @@ func main() {
 	// that is still deciding whether this pod is an endpoint stops choosing it.
 	var shuttingDown atomic.Bool
 
+	var stepDown func(context.Context) error
+	if elector != nil {
+		stepDown = elector.StepDown
+	}
+	drain := newDrainController(*drainTimeout,
+		func() { shuttingDown.Store(true) },
+		func() { front.SetDraining(true) },
+		stepDown,
+		front.LiveConns,
+	)
+
+	mux := newHealthMux(mgr, backends, front, elector, &shuttingDown, drain)
+	health := &http.Server{Addr: ":8099", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		logger.Info("health endpoint listening", "addr", health.Addr)
+		if err := health.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("health endpoint failed", "error", err)
+			stop()
+		}
+	}()
+
+	stopHealth := func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = health.Shutdown(shutdownCtx)
+	}
+	closeSessions := func() {
+		stopServing()
+		_ = front.Close()
+	}
+
+	// Two ways in: an ordinary SIGTERM/SIGINT (unchanged behaviour, waits -shutdown-delay), or a drain
+	// that finished its wait (conns==0, timeout reached, or -drain-timeout=0). A SIGTERM arriving
+	// mid-drain keeps draining existing sessions for the rest of -drain-timeout instead of cutting them
+	// after -shutdown-delay; runMainShutdown picks the branch.
+	runMainShutdown(ctx.Done(), drain.done, drain.isDraining, *shutdownDelay, func(delay time.Duration) {
+		if drain.isDraining() {
+			logger.Info("drain finished; shutting down", "live_conns", front.LiveConns(), "drain_timeout", drainTimeout.String())
+		} else {
+			logger.Info("shutting down", "delay", delay.String())
+		}
+		shutdownSequence(delay, func() { shuttingDown.Store(true) }, stopHealth, closeSessions)
+	})
+}
+
+// newHealthMux builds the :8099 mux. Shared with the multi-process drain e2e so that test exercises the
+// exact handlers an operator hits on a pod rather than a lookalike.
+func newHealthMux(mgr *lease.Manager, backends map[string]backend.Backend, front frontEndpoint, elector *leader.Elector, shuttingDown *atomic.Bool, drain *drainController) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -287,6 +337,11 @@ func main() {
 	// with warm capacity configured but no way to create instances must not receive traffic.
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if drain != nil && drain.isDraining() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, "not ready: draining\n")
+			return
+		}
 		if shuttingDown.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			fmt.Fprint(w, "not ready: shutting down\n")
@@ -319,25 +374,10 @@ func main() {
 	mux.Handle("/metrics", metricsHandler(mgr, backends, front, elector))
 	mux.Handle("GET /status", statusHandler(mgr))
 	mux.Handle("GET /ui", uiHandler())
-	health := &http.Server{Addr: ":8099", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() {
-		logger.Info("health endpoint listening", "addr", health.Addr)
-		if err := health.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("health endpoint failed", "error", err)
-			stop()
-		}
-	}()
-
-	<-ctx.Done()
-	logger.Info("shutting down", "delay", shutdownDelay.String())
-	shutdownSequence(*shutdownDelay, func() { shuttingDown.Store(true) }, func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = health.Shutdown(shutdownCtx)
-	}, func() {
-		stopServing()
-		_ = front.Close()
-	})
+	if drain != nil {
+		mux.HandleFunc("POST /drain", drain.handleHTTP)
+	}
+	return mux
 }
 
 // shutdownSequence is everything that happens after the termination signal, in the order that matters:
@@ -393,7 +433,7 @@ func haAddress(configured, listen string) string {
 	return net.JoinHostPort(ip, port)
 }
 
-func metricsHandler(mgr *lease.Manager, backends map[string]backend.Backend, front unreachableCounter, elector *leader.Elector) http.Handler {
+func metricsHandler(mgr *lease.Manager, backends map[string]backend.Backend, front frontEndpoint, elector *leader.Elector) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		writeMetrics(w, mgr, backends, front, elector)
@@ -412,12 +452,19 @@ type unreachableCounter interface {
 	ForwardStats() (forwarded, failed, refused int64)
 }
 
+// frontEndpoint is everything main's HTTP surface asks of the SSH front end.
+type frontEndpoint interface {
+	unreachableCounter
+	LiveConns() int64
+	Draining() bool
+}
+
 // writeMetrics renders the Prometheus text exposition.
 //
 // The last three series are the ones that make a disappeared instance visible. Before them, a lease that
 // pointed at a deleted pod produced no number anywhere: the gateway kept forwarding, the client saw a closed
 // connection, and the only trace was a log line nobody was tailing.
-func writeMetrics(w io.Writer, mgr *lease.Manager, backends map[string]backend.Backend, front unreachableCounter, elector *leader.Elector) {
+func writeMetrics(w io.Writer, mgr *lease.Manager, backends map[string]backend.Backend, front frontEndpoint, elector *leader.Elector) {
 	if elector != nil {
 		// A climbing elected_total on both pods is the signature of a lease that keeps being lost; a
 		// stable one on one pod and zero on the other is a healthy pair.
@@ -451,6 +498,14 @@ func writeMetrics(w io.Writer, mgr *lease.Manager, backends map[string]backend.B
 	sort.Strings(names)
 
 	fmt.Fprint(w, "# HELP byre_up Whether the process is running.\n# TYPE byre_up gauge\nbyre_up 1\n")
+	if front != nil {
+		live := 0
+		if front.Draining() {
+			live = 1
+		}
+		fmt.Fprintf(w, "# HELP byre_draining Whether this replica is draining after POST /drain (new SSH connections refused, leader lease released).\n# TYPE byre_draining gauge\nbyre_draining %d\n", live)
+		fmt.Fprintf(w, "# HELP byre_ssh_live_conns Open client TCP connections tracked by the SSH front end; a drained pod exits once this reaches 0 (or -drain-timeout elapses).\n# TYPE byre_ssh_live_conns gauge\nbyre_ssh_live_conns %d\n", front.LiveConns())
+	}
 	fmt.Fprintf(w, "# HELP byre_build_info Build metadata of this binary.\n# TYPE byre_build_info gauge\n"+
 		"byre_build_info{version=%q,commit=%q,build_date=%q} 1\n",
 		version.Version, version.Commit, version.BuildDate)

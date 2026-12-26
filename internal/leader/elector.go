@@ -23,15 +23,18 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	coordinationv1 "k8s.io/client-go/kubernetes/typed/coordination/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/leaderelection"
 	"k8s.io/client-go/tools/leaderelection/resourcelock"
+	"k8s.io/client-go/util/retry"
 )
 
 // Defaults are the values Kubernetes itself uses for kube-controller-manager. They are deliberately not
@@ -131,8 +134,17 @@ type Elector struct {
 	// elected counts how many times this replica became leader. It is a diagnostic: a value that keeps
 	// climbing on both pods is a sign the Lease is being lost, not that the cluster is healthy.
 	elected atomic.Int64
-	// lostRenewal counts transitions out of leadership.
+	// lostRenewal counts transitions out of leadership. A voluntary StepDown deliberately does not
+	// increment it: an operator drain is not a lease flap.
 	lostRenewal atomic.Int64
+
+	// draining is set by StepDown and never cleared: a drained replica leaves the election for the rest
+	// of its process lifetime and refuses (rather than forwards or serves) new SSH connections.
+	draining atomic.Bool
+
+	runMu     sync.Mutex
+	cancelRun context.CancelFunc
+	coord     coordinationv1.CoordinationV1Interface
 
 	// NewCoordination and RestConfigFn are test seams. Production builds a client from the configuration; a
 	// test supplies a fake so two electors can race against one API server without a cluster. Nil means the
@@ -190,6 +202,20 @@ func (e *Elector) Run(ctx context.Context) error {
 		return fmt.Errorf("leader election client: %w", err)
 	}
 
+	// runCtx is a child of the caller's ctx with its own cancel func so StepDown can end this replica's
+	// participation in the election (and cancel the current term's OnStartedLeading context) without
+	// touching the process lifetime context that keeps health/metrics and existing sessions running.
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	e.runMu.Lock()
+	if e.draining.Load() {
+		e.runMu.Unlock()
+		return nil
+	}
+	e.cancelRun = cancelRun
+	e.coord = coordination
+	e.runMu.Unlock()
+
 	lock := &resourcelock.LeaseLock{
 		LeaseMeta: metav1.ObjectMeta{Name: e.cfg.LeaseName, Namespace: e.cfg.Namespace},
 		Client:    coordination,
@@ -199,7 +225,7 @@ func (e *Elector) Run(ctx context.Context) error {
 	}
 
 	for {
-		if ctx.Err() != nil {
+		if runCtx.Err() != nil {
 			return nil
 		}
 		elector, err := leaderelection.NewLeaderElector(leaderelection.LeaderElectionConfig{
@@ -268,16 +294,16 @@ func (e *Elector) Run(ctx context.Context) error {
 			return fmt.Errorf("leader election: %w", err)
 		}
 
-		elector.Run(ctx)
+		elector.Run(runCtx)
 
-		if ctx.Err() != nil {
+		if runCtx.Err() != nil {
 			return nil
 		}
 		// Run returned without the context ending: the lease was lost and not re-acquired within the
 		// retry budget. Back off one retry period and enter again.
 		e.log.Info("re-entering the election", "after", e.cfg.RetryPeriod)
 		select {
-		case <-ctx.Done():
+		case <-runCtx.Done():
 			return nil
 		case <-time.After(e.cfg.RetryPeriod):
 		}
@@ -312,6 +338,9 @@ func (e *Elector) restConfig() (*rest.Config, error) {
 // predates this feature. Refusing is deliberate: serving it here would be a second writer, and ADR-0010
 // is about how quiet that failure is.
 func (e *Elector) Route() (string, bool) {
+	if e.draining.Load() {
+		return "", true
+	}
 	if e.leading.Load() {
 		return "", false
 	}
@@ -323,6 +352,74 @@ func (e *Elector) Route() (string, bool) {
 
 // IsLeader reports whether this replica currently holds the lease.
 func (e *Elector) IsLeader() bool { return e.leading.Load() }
+
+// StepDown actively gives up leadership without exiting the process or cancelling the context that
+// keeps live SSH sessions and health endpoints alive.
+//
+// Three things happen, in this order:
+//  1. The draining flag is set (Route refuses rather than serving or forwarding) and IsLeader goes false.
+//  2. The election loop's context is cancelled, which stops the client-go renewal loop and cancels the
+//     current term's OnStartedLeading context (recovery, reaping, warming all belong to the next leader).
+//     ReleaseOnCancel stays false in client-go, so the library does not race this explicit release.
+//  3. The Lease object is written with an empty holderIdentity and a 1s leaseDurationSeconds — the same
+//     record client-go's own release() writes. A contender's next tryAcquireOrRenew treats an empty
+//     holderIdentity as immediately acquirable, so hand-off takes one retry period instead of waiting
+//     out leaseDuration (15s by default). Only a Lease still held by *this* replica is touched: if a peer
+//     already holds it, we do not overwrite the peer's record.
+//
+// This replica never re-enters the election after StepDown. Existing live sessions are untouched here;
+// closing them (or not) is the front end's decision during the drain window.
+func (e *Elector) StepDown(ctx context.Context) error {
+	e.draining.Store(true)
+	e.leading.Store(false)
+
+	e.runMu.Lock()
+	cancel := e.cancelRun
+	coord := e.coord
+	e.runMu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if coord == nil {
+		// Run never reached a coordination client, so this replica never acquired a Lease through it.
+		return nil
+	}
+
+	leases := coord.Leases(e.cfg.Namespace)
+	now := metav1.NewMicroTime(time.Now())
+	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		l, err := leases.Get(ctx, e.cfg.LeaseName, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if l.Spec.HolderIdentity == nil || *l.Spec.HolderIdentity != e.holderIdentity() {
+			// Either nobody holds it or someone else already won it: never clear another replica's lease.
+			return nil
+		}
+		empty := ""
+		one := int32(1)
+		l.Spec.HolderIdentity = &empty
+		l.Spec.LeaseDurationSeconds = &one
+		l.Spec.AcquireTime = &now
+		l.Spec.RenewTime = &now
+		_, err = leases.Update(ctx, l, metav1.UpdateOptions{})
+		return err
+	})
+	if err != nil {
+		// Local leadership is already dropped above, so a failed write never causes a second writer; it
+		// only falls back to lease-expiry timing for the next leader.
+		return fmt.Errorf("leader election: release lease on step down: %w", err)
+	}
+	e.log.Info("stepped down leader lease",
+		"identity", e.cfg.Identity,
+		"lease", e.cfg.LeaseName,
+	)
+	return nil
+}
 
 // Stats is for the metrics endpoint: enough to tell "one leader" from "two leaders flapping".
 type Stats struct {

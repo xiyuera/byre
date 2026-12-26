@@ -282,7 +282,7 @@ ConfigMap 来退出这条要求。即使带这个参数，省略也会作为警�
 
 ## 健康检查
 
-`:8099` 上有五个路径（只读状态查询 API 见[租约状态查询 API](#lease-status-api)）：
+`:8099` 上有六个路径（只读状态查询 API 见[租约状态查询 API](#lease-status-api)）：
 
 | 端点 | 问题 | 使用者 |
 |---|---|---|
@@ -291,9 +291,11 @@ ConfigMap 来退出这条要求。即使带这个参数，省略也会作为警�
 | `GET :8099/metrics` | Prometheus 文本 | 抓取 |
 | `GET :8099/status` | 只读的租约与实例 JSON 快照 | 运维人员、观测器、`byre status` |
 | `GET :8099/ui` | 单页 HTML 租约面板，每 10 秒自动刷新 `/status` | 浏览器前的人类用户 |
+| `POST :8099/drain` | 开始排空：`/readyz` 变为 503、拒绝新的 SSH 连接、释放 leader Lease，已有会话继续运行，直到 `byre_ssh_live_conns` 归零或 `-drain-timeout` 到期 | 滚动更新前排空 pod 的运维脚本 |
 
 没有 pool、或至少一个 instance 是热的、或最后一次填充创建了一个时，`/readyz` 为 200；
-否则为 503，其 body 写出 pool 目标、热数量和最后的错误（ADR-0011）。
+否则为 503，其 body 写出 pool 目标、热数量和最后的错误（ADR-0011）。排空期间也为 503
+（`not ready: draining`）。
 随附的 manifest 用 `/healthz` 做 liveness、`/readyz` 做 readiness——无法
 provision 的 rollout 保持红色，而不是在一个坏掉的 pool 背后变绿。`/readyz` 仍然
 *不*说的是：它发出的 instance 可能以只有真实会话才会暴露的方式坏掉（见
@@ -325,6 +327,8 @@ Deployment 绝不能让每个节点上调度两个副本（它本来就是设计
 | `byre_release_errors_total` | counter | 失败的 release 尝试（一次 release 最多可计三次） |
 | `byre_acquire_total{backend,result}` | counter | 按结果统计的 acquire：`reuse`、`pool`、`created`、`error` |
 | `byre_process_resident_memory_bytes` | gauge | 来自 `/proc` 的 RSS；内存上限按这个数判断 |
+| `byre_draining` | gauge | `POST /drain` 之后到进程退出前为 1，其余为 0 |
+| `byre_ssh_live_conns` | gauge | SSH 前端跟踪中的客户端 TCP 连接数；排空中的 pod 在该值归零或 `-drain-timeout` 到期后退出 |
 
 告警：用 `byre_pool_warm < byre_pool_target`，**并且只在 `byre_pool_target > 0` 时**——静态
 backend 没有 pool，天真的比较会永远触发。
@@ -576,6 +580,7 @@ gateway 日志里的 `pool warm failed` 和 `byre_pool_fill_errors_total`。
 | `-listen` | 文件里写的值 | 为一次运行覆盖 `listen`：`-listen 127.0.0.1:2223` |
 | `-check-config` | 关闭 | 校验，打印每一项违规，有任何违规时退出 2 |
 | `-shutdown-delay` | `2s` | SIGTERM 后继续接受这么久再丢弃会话，好让 Service 先停止往这里路由。它住在二进制里，不是 `preStop` hook：预构建镜像是 `FROM scratch`，没有 shell 可以 `sleep` |
+| `-drain-timeout` | `30m` | `POST /drain` 最多保留存活的 SSH 连接多久，到期后关闭。`0` 关闭连接排空：立即关闭会话，等同直接停机 |
 | `-allow-ephemeral-hostkey` | 关闭 | 没有 `host_key` 也能运行（仅测试：指纹每次重启都变） |
 | `-version` | 关闭 | 打印烙进二进制的版本 |
 
@@ -658,11 +663,14 @@ curl -s http://<pod-ip>:8099/metrics | grep byre_leader_
 
 - **已建立的 SSH 会话留在它开始的那个 pod 上。** 选主协调的是*分配*，不是已开会话的路由：连到
   follower 的客户端，整个会话都在 leader 上，所以重启 leader 会结束那个会话。客户端会重连，并因为
-  lease 存在 store 里而重新挂回同一个 instance。
+  lease 存在 store 里而重新挂回同一个 instance。执行 drain 时（见
+  [安全重启或升级](#restarting-or-upgrading-safely)），离场的 pod 在 Lease 移交给同伴的同时继续服务已有会话。
 - **换 leader 期间连接会被拒绝**，最长一个 `lease_duration`（默认 15s），等旧持有者的 readiness 被重新
-  评估、新持有者把自己发布出来。这个窗口有上界，客户端重试就能过去。
+  评估、新持有者把自己发布出来。这个窗口有上界，客户端重试就能过去。`POST /drain` 能缩短它：排空中的
+  leader 写入空的 holder identity 并标记自身排空，同伴约一个 retry period（约 2s）就能接管，不必等
+  lease 过期；排空中的 pod 直接拒绝新连接，而不是把新连接转发出去。
 
-## 安全重启或升级
+## 安全重启或升级 {#restarting-or-upgrading-safely}
 
 1. 新进程先 adopt 存活的 lease，其次销毁无 annotation（陈旧 pool）的对象，然后
    补满 pool。客户端连接着时预期 `byre_leases_adopted` 非零，
@@ -685,13 +693,29 @@ curl -s http://<pod-ip>:8099/metrics | grep byre_leader_
 7. instance 既绑定 object UID 也绑定名字。如果 lease 背后的对象被删除并
    重建，gateway 记录 `stale-binding`，**不会**把替代品交给旧客户端；
    遗留物作为未绑定容量被回收。
-8. **进程退出时每条 SSH 连接都被切断，但不是瞬时的。** 收到 SIGTERM 时进程
-   继续接受 `-shutdown-delay`（默认 2s）——即 Service 停止往这里路由的窗口
-   ——然后关闭监听器和每个存活会话。没有连接交接：一次 rollout 结束每个存活
-   会话，包括 `ssh -L` 隧道。在 `ttl` + `grace` 内重连的客户端落在同一个 instance 上；
-   连接客户端一侧的长时间运行命令则不会存活。因此 pod 在数秒内退出，而不是等完
-   `terminationGracePeriodSeconds`——那是上限，不是预期时长。在可接受的时间窗口里滚动，
-   或者在二进制允许的地方保持进程存活、只换配置。
+8. **普通滚动仍会切断每条 SSH 连接，只是不是瞬时的。** 收到 SIGTERM 时进程继续接受
+   `-shutdown-delay`（默认 2s）——即 Service 停止往这里路由的窗口——然后关闭监听器和每个存活会话。
+   不走 drain 就没有连接交接：普通的 `kubectl rollout restart` 或 `set image` 会结束所有存活会话，
+   包括 `ssh -L` 隧道。因此 pod 在数秒内退出，而不是等完 `terminationGracePeriodSeconds`——那是上限，
+   不是预期时长。
+9. **需要会话跨滚动存活时，先排空再替换 pod。** 对即将替换的 pod 发送 `POST :8099/drain`
+   （例如 `curl -X POST http://<pod-ip>:8099/drain`），它立即返回 202，并在该进程内启动热更流程：
+   - `/readyz` 立刻变为 503，Service 不再往这里派新流量。
+   - 发往该 pod 的新 SSH 连接在握手前就被关闭；排空中的 pod 既不本地服务新连接，也不转发给同伴。
+   - leader 立即释放 Lease（写入空 holder identity），所以同伴或新版本 pod 约一个 retry period
+     （约 2s）内接管，新会话落到新 leader 上。
+   - 已有会话不受影响：命令、新 channel 与 `-L`/`-R` 隧道继续跑在已绑定的 instance 上；只要
+     `byre_ssh_live_conns > 0`，进程就保持运行。
+   - `byre_ssh_live_conns` 归零后进程以 0 退出；否则到 `-drain-timeout`（默认 30m；`0` 表示不做连接
+     排空、立即关闭）时退出。排空期间再收到 SIGTERM（k8s 开始删 pod）不会按 `-shutdown-delay` 切断
+     会话，而是沿用同一份排空预算继续排空。
+   要让滚动更新全程保住会话，Deployment 需设置 `maxSurge: 1`（或更多）、`maxUnavailable: 0`、
+   中断预算 `minAvailable: 1`，并让 `terminationGracePeriodSeconds` 不小于 `-drain-timeout`，这样删除
+   pod 不会在排空预算走完前把它 SIGKILL。排空中的旧 pod 拒绝新会话，新 lease 分配只发生在当前 leader：
+   排空期间需要重连的客户端经 Service 落到新 pod 上。两条边界值得写明：到 `-drain-timeout` 仍未结束的
+   `ssh -L` 隧道或会话会在那时被关闭；新 leader 的 reaper 仍按最后一次 store 刷新时间加 `ttl + grace`
+   计算旧 pod 上仍打开的 lease（默认约 7m），打算超过这个窗口的会话需要调大 `ttl`/`grace` 或缩短
+   `-drain-timeout`。指标 `byre_draining` 与 `byre_ssh_live_conns` 反映排空状态与剩余连接数。
 
 更多症状及识别每一条的日志行：[troubleshooting.md](troubleshooting.md)。
 
@@ -724,7 +748,9 @@ instance 自己 sshd 的 22 端口、以及 adoption 和 pool 计数器。因为
 ## 升级
 
 1. 用新二进制对当前文件跑 `byre -check-config`。
-2. 滚动 Deployment；管理器在启动时 adopt 存活的 instance（ADR-0002 的后果）。
+2. 滚动 Deployment；管理器在启动时 adopt 存活的 instance（ADR-0002 的后果）。需要让存活会话跨滚动
+   保留时，先对每个旧 pod 执行 drain（`POST :8099/drain`），见
+   [安全重启或升级](#restarting-or-upgrading-safely)第 9 条。
 3. 观察 `byre_leases_active + byre_leases_adopted_pending` 回到此前
    `byre_leases_active` 的值；永久下降意味着 adoption 失败，instance 正在仍持有状态的
    客户端下面被重建。

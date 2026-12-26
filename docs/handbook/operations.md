@@ -289,7 +289,7 @@ ConfigMap. Even with the flag, the omission is printed as a warning.
 
 ## Health
 
-Five paths exist on `:8099` (see [Lease status API](#lease-status-api)):
+Six paths exist on `:8099` (see [Lease status API](#lease-status-api)):
 
 | endpoint | question | used by |
 |---|---|---|
@@ -298,9 +298,11 @@ Five paths exist on `:8099` (see [Lease status API](#lease-status-api)):
 | `GET :8099/metrics` | Prometheus text | scraping |
 | `GET :8099/status` | JSON lease and instance snapshot, read-only | operators, observers, `byre status` |
 | `GET :8099/ui` | single-page HTML lease dashboard, auto-refreshes `/status` every 10s | humans in a browser |
+| `POST :8099/drain` | start a drain: `/readyz` goes 503, new SSH connections are refused, the leader Lease is released, and existing sessions keep running until `byre_ssh_live_conns` hits 0 or `-drain-timeout` expires | operators draining a pod before a rollout |
 
 `/readyz` is 200 when there is no pool, or at least one instance is warm, or the last fill created one; it
-is 503 otherwise and its body names the pool target, the warm count and the last error (ADR-0011). The
+is 503 otherwise and its body names the pool target, the warm count and the last error (ADR-0011). It is
+also 503 while draining (`not ready: draining`). The
 bundled manifest uses `/healthz` for liveness and `/readyz` for readiness — a rollout that cannot
 provision stays red instead of going green behind a broken pool. What `/readyz` still does *not* say: the
 instances it hands out may be broken in ways only a real session reveals (see
@@ -332,6 +334,8 @@ The complete metric list:
 | `byre_release_errors_total` | counter | failed release attempts (one release may count up to three) |
 | `byre_acquire_total{backend,result}` | counter | acquisitions by outcome: `reuse`, `pool`, `created`, `error` |
 | `byre_process_resident_memory_bytes` | gauge | RSS from `/proc`; the number the memory limit is judged by |
+| `byre_draining` | gauge | 1 after `POST /drain` until the process exits, 0 otherwise |
+| `byre_ssh_live_conns` | gauge | open client TCP connections tracked by the SSH front end; a drained pod exits once this reaches 0 or `-drain-timeout` elapses |
 
 Alerting: use `byre_pool_warm < byre_pool_target` **and only when `byre_pool_target > 0`** — a static
 backend has no pool and a naive comparison fires forever.
@@ -597,6 +601,7 @@ gateway log for `pool warm failed` and `byre_pool_fill_errors_total`.
 | `-listen` | whatever the file says | overrides `listen` for one run: `-listen 127.0.0.1:2223` |
 | `-check-config` | off | validate, print every violation, exit 2 on any |
 | `-shutdown-delay` | `2s` | keep accepting this long after SIGTERM before dropping sessions, so the Service stops routing here first. It lives in the binary, not a `preStop` hook: the prebuilt image is `FROM scratch` and has no shell to `sleep` with |
+| `-drain-timeout` | `30m` | how long `POST /drain` keeps live SSH connections open before closing them. `0` disables connection draining: the drain returns at once and closes sessions, like an immediate shutdown |
 | `-allow-ephemeral-hostkey` | off | run without `host_key` (tests only: the fingerprint changes on every restart) |
 | `-version` | off | print the version stamped into the binary |
 
@@ -684,10 +689,14 @@ Two behaviours worth knowing:
 - **An open SSH session stays on the pod that started it.** The election coordinates *allocation*, not the
   routing of sessions already open: a client that connected to the follower has its whole session on the
   leader, so restarting the leader ends that session. Clients reconnect and re-attach to the same instance,
-  because the lease survives in the store.
+  because the lease survives in the store. During a drain (see
+  [Restarting or upgrading safely](#restarting-or-upgrading-safely)) the departing pod keeps serving its
+  live sessions while the Lease moves to a peer.
 - **During a leader change, connections can be refused** for up to one `lease_duration` (15s by default)
   while the old holder's readiness is re-evaluated and the new one publishes itself. The window is bounded,
-  and a client retries through it.
+  and a client retries through it. `POST /drain` shortens it: the draining leader writes an empty holder
+  identity and marks itself draining, so a peer takes over in about one retry period (~2s) instead of
+  waiting out the lease, and the draining pod refuses new connections instead of forwarding them.
 
 ## Restarting or upgrading safely
 
@@ -712,14 +721,36 @@ Two behaviours worth knowing:
 7. An instance is bound to an object UID as well as a name. If the object behind a lease was deleted and
    recreated, the gateway logs `stale-binding` and does **not** hand the replacement to the old client; the
    leftover is reclaimed as unbound capacity.
-8. **Every SSH connection is cut when the process exits, but not instantly.** On SIGTERM the process
-   keeps accepting for `-shutdown-delay` (default 2s) — the window in which the Service stops routing
-   here — and then closes the listener and every live session. There is no connection hand-off: a
-   rollout ends every live session, including a `ssh -L` tunnel. Clients that reconnect inside `ttl` +
-   `grace` land on the same instance; long-running commands on the client's side of the connection do
-   not survive it. Pods therefore exit in seconds instead of waiting out `terminationGracePeriodSeconds`,
-   which is the ceiling, not the expected duration. Roll in a window where that is acceptable, or keep
-   the process alive and swap configuration only where the binary allows it.
+8. **A plain rollout still ends every SSH connection, but not instantly.** On SIGTERM the process keeps
+   accepting for `-shutdown-delay` (default 2s) — the window in which the Service stops routing here —
+   and then closes the listener and every live session. Without a drain there is no hand-off: an ordinary
+   `kubectl rollout restart` or `set image` ends every live session, including an `ssh -L` tunnel. Pods
+   therefore exit in seconds instead of waiting out `terminationGracePeriodSeconds`, which is the ceiling,
+   not the expected duration.
+9. **Drain before replacing a pod when sessions must survive the rollout.** `POST :8099/drain` on the pod
+   you are about to replace (for example `curl -X POST http://<pod-ip>:8099/drain`) returns 202 and
+   starts the hot-upgrade sequence in that process:
+   - `/readyz` goes 503 immediately (Service stops sending new traffic here).
+   - New SSH connections to that pod are closed before the handshake; a drained pod neither serves a new
+     connection locally nor forwards it to a peer.
+   - The leader releases the Lease (empty holder identity) at once, so a peer or the new-version pod takes
+     over in about one retry period (~2s) and new sessions land there.
+   - Existing sessions are untouched: commands, extra channels and `-L`/`-R` tunnels keep running on the
+     instance they were bound to. The process stays up while `byre_ssh_live_conns > 0`.
+   - The process exits with 0 once `byre_ssh_live_conns` reaches 0, or after `-drain-timeout`
+     (default 30m; `0` disables connection draining and closes immediately). A SIGTERM arriving during a
+     drain (k8s deleting the pod) does not cut sessions after `-shutdown-delay`: it keeps draining until
+     the same drain budget ends.
+   For a rolling update that keeps every session, run the Deployment with `maxSurge: 1` (or more),
+   `maxUnavailable: 0`, a disruption budget of `minAvailable: 1`, and
+   `terminationGracePeriodSeconds` at least `-drain-timeout` (so a deletion cannot SIGKILL a pod before
+   its drain budget runs out). Draining refuses new sessions on the old pod and new lease allocation only
+   happens on the current leader: a client that reconnects during the drain reaches the new pod through
+   the Service. Two limits worth stating: an `ssh -L` tunnel or session still open at `-drain-timeout`
+   is closed then, and the new leader's reaper ages the old pod's still-open leases by `ttl + grace`
+   from the last store touch (about 7m with defaults), so sessions meant to outlive that window need a
+   larger `ttl`/`grace` or a shorter `-drain-timeout`. Metrics `byre_draining` and
+   `byre_ssh_live_conns` show the drain state and remaining connections.
 
 More symptoms, with the log lines that identify each one: [troubleshooting.md](troubleshooting.md).
 
@@ -752,7 +783,9 @@ those checks — a green `--allow-na` run is not evidence for them.
 ## Upgrading
 
 1. `byre -check-config` with the new binary against the current file.
-2. Roll the Deployment; the manager adopts live instances on startup (ADR-0002 consequences).
+2. Roll the Deployment; the manager adopts live instances on startup (ADR-0002 consequences). If live
+   sessions must survive the rollout, drain each old pod first (`POST :8099/drain`) as described in
+   [Restarting or upgrading safely](#restarting-or-upgrading-safely) item 9.
 3. Watch `byre_leases_active + byre_leases_adopted_pending` return to the previous value of
    `byre_leases_active`; a permanent drop means adoption failed and instances are being recreated under
    clients that still hold state.
