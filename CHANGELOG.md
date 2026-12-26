@@ -7,6 +7,60 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs-internal/release.md](docs-internal/release.md) for the rule and the mechanics.
 
+## [1.3.0] - 2026-12-26
+
+Hot rolling updates without cutting live SSH sessions: an operator-triggered drain on the health
+port steps the old replica down from leadership, refuses new connections and hands existing sessions
+over cleanly to a peer (or the new-version pod).
+
+One thing a user notices:
+
+- **Voluntary drain for rolling updates** (#149). `POST :8099/drain` starts an orderly drain in the
+  running process instead of killing sessions on SIGTERM: the old pod leaves the Service endpoints
+  and stops allocating leases, a peer takes over leadership in about one retry period (~2s), and
+  already-established SSH sessions (commands, extra channels and `-L`/`-R` tunnels) keep running
+  until they close or the drain budget runs out. Existing sessions on the drained pod survive a
+  subsequent `SIGTERM` from Kubernetes as well, bounded by `terminationGracePeriodSeconds`.
+
+### Added
+
+- **`POST :8099/drain` on the `:8099` listener** (#149). Returns `202 Accepted` with body
+  `draining started` (or `drain already in progress` on repeat calls, which never restart the
+  budget). Before the response is returned, `/readyz` switches to `503` (`not ready: draining`) and
+  the SSH front end enters drain mode: the TCP listener stays open so clients get an immediate close
+  to retry through the Service, but every new connection is closed before the handshake — a
+  draining replica neither serves a new session locally nor forwards one to the leader, and refused
+  sockets are not counted as live. The process and health listener stay alive for the whole drain;
+  it exits with `0` once the drain finishes. A follower (non-leader) replica drains too: it marks
+  itself unready and refuses new connections, with step-down skipped when leadership is not held.
+- **Leader step-down (`Elector.StepDown`)** (#149). Drops local leadership and cancels the run loop
+  (so this replica never re-enters leader election for the rest of its process lifetime), then
+  releases the Lease only if `holderIdentity` still matches its own — writing an empty holder
+  identity and `leaseDurationSeconds: 1` — never clearing another replica's lease. The write budget
+  is capped at `min(10s, -drain-timeout)`. A voluntary step-down is not counted as lease loss: it
+  does not increment the elector's internal `lostRenewal` counter. If the
+  Lease write fails, the local drain continues and leadership falls back to normal lease-expiry timing.
+- **`-drain-timeout` flag and drain-aware SIGTERM handling** (#149). `-drain-timeout` (default `30m`)
+  bounds how long the drained process keeps live SSH connections open; `0` disables connection
+  draining and closes immediately. With `timeout > 0` the controller polls `byre_ssh_live_conns`
+  every 500ms and finishes when it reaches 0 or the timeout expires (whichever comes first). A
+  SIGTERM arriving *during* a drain waits for the rest of the drain budget instead of cutting
+  sessions after `-shutdown-delay` (so the pod's `terminationGracePeriodSeconds` is the hard outer
+  ceiling); plain SIGTERM without a drain keeps the historical `-shutdown-delay` behaviour unchanged.
+- **`byre_draining` and `byre_ssh_live_conns` gauges on `/metrics`** (#149). `byre_draining` is `1`
+  once the replica is draining until the process exits and `0` otherwise; `byre_ssh_live_conns`
+  reports the open client TCP connections still tracked by the SSH front end (terminated locally,
+  forwarded, or still in handshake).
+- **Handbook, Kubernetes guidance and tests** (#149). `docs/handbook/operations.md` and
+  `operations.zh.md` (+ `.i18n.json` manifest) document the `/drain` endpoint, metric semantics, the
+  shortened leader-takeover window and the safe-upgrade procedure: `maxSurge: 1` (or more),
+  `maxUnavailable: 0`, PDB `minAvailable: 1` and `terminationGracePeriodSeconds` >= `-drain-timeout`.
+  Two limits are documented explicitly: connections still open at `-drain-timeout` are closed, and
+  the new leader's reaper ages the old pod's still-open leases by `ttl + grace` since the last store
+  touch (~7m with defaults). Covered by leader step-down, SSH drain-refusal and controller unit
+  tests plus a local two-process end-to-end test over a shared HTTP Lease store (no chart or default
+  Deployment argument changes in this release).
+
 ## [1.2.1] - 2026-12-26
 
 A controlled way to reclaim the leftover lease rows and instances of identities this deployment
