@@ -22,6 +22,17 @@ var (
 	ErrInvalidPoolTarget = errors.New("lease: pool target must be between 0 and 100")
 )
 
+// LeaseChangedError is returned when expected_revision does not match the current
+// lease revision. It unwraps to ErrLeaseChanged and carries CurrentRevision for
+// the HTTP 409 details.current_revision field. The current token itself is an
+// opaque hash, safe to return to an authenticated operator.
+type LeaseChangedError struct {
+	CurrentRevision string
+}
+
+func (e *LeaseChangedError) Error() string { return ErrLeaseChanged.Error() }
+func (e *LeaseChangedError) Unwrap() error { return ErrLeaseChanged }
+
 // ReleaseOutcome distinguishes removing the lease row from deleting its backend instance.
 type ReleaseOutcome struct {
 	LeaseRemoved    bool `json:"lease_removed"`
@@ -103,7 +114,7 @@ func (m *Manager) ShortIdentity(identity string) string {
 func checkRevisionLocked(m *Manager, id string, e *Entry, expected string) error {
 	current := leaseRevision(id, e.Instance, e.LastSeen, e.refs, e.state.String())
 	if expected == "" || expected != current || e.state != stateLeased {
-		return ErrLeaseChanged
+		return &LeaseChangedError{CurrentRevision: current}
 	}
 	return nil
 }
@@ -189,7 +200,15 @@ func (m *Manager) RenewLease(ctx context.Context, identity, expectedRevision str
 	m.mu.Unlock()
 
 	if err := m.touchStore(ctx, identity, instID, now); err != nil {
-		return res, err
+		// The in-memory idle clock is already updated and takes effect immediately.
+		// Match the sweep/KeepAlive persistence policy: count the persist failure and
+		// let background persistence retry, rather than reporting a false failure for
+		// a renewal that actually took effect.
+		m.persistErrors.Add(1)
+		if logger := m.Logger(); logger != nil {
+			logger.Warn("renewed lease in memory but could not persist last_seen; background touch will retry",
+				"identity", shortIdentity(identity), "error", err)
+		}
 	}
 	return res, nil
 }

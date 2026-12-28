@@ -2,6 +2,8 @@ package lease
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -131,12 +133,12 @@ func (p *pool) take() (backend.Instance, bool) {
 
 // shrink releases idle instances beyond the target size. Idle means "in `warm`": an instance a client holds is
 // not in this list, so nothing here can destroy capacity that is in use.
-func (p *pool) shrink(ctx context.Context, log *slog.Logger) {
+func (p *pool) shrink(ctx context.Context, log *slog.Logger) error {
 	p.mu.Lock()
 	excess := len(p.warm) - p.size
 	if excess <= 0 {
 		p.mu.Unlock()
-		return
+		return nil
 	}
 	doomed := make([]backend.Instance, excess)
 	copy(doomed, p.warm[:excess])
@@ -144,11 +146,15 @@ func (p *pool) shrink(ctx context.Context, log *slog.Logger) {
 	p.mu.Unlock()
 
 	var released int64
+	var releaseErrs []error
 	for _, in := range doomed {
 		if err := p.driver.Release(ctx, in); err != nil {
+			// Put the unreleased instance back into warm immediately so warm always
+			// reflects capacity that still exists and is still tracked.
 			p.mu.Lock()
 			p.warm = append(p.warm, in)
 			p.mu.Unlock()
+			releaseErrs = append(releaseErrs, fmt.Errorf("release warm instance %s: %w", in.ID, err))
 			metrics.IncReleaseError()
 			if log != nil {
 				log.Warn("could not release surplus pool capacity; it stays tracked",
@@ -167,6 +173,7 @@ func (p *pool) shrink(ctx context.Context, log *slog.Logger) {
 			log.Info("pool shrunk to its target", "released", released, "warm", warm, "size", p.size)
 		}
 	}
+	return errors.Join(releaseErrs...)
 }
 
 // fill reconciles the warm list with the target size: it destroys the surplus first, then creates what is
@@ -180,14 +187,18 @@ func (p *pool) shrink(ctx context.Context, log *slog.Logger) {
 // A failed release is put back: the instance still exists, so dropping the record would turn a failed destroy
 // into an untracked pod.
 func (p *pool) fill(ctx context.Context, log *slog.Logger) error {
-	p.shrink(ctx, log)
+	shrinkErr := p.shrink(ctx, log)
 
 	p.mu.Lock()
 	need := p.size - len(p.warm) - p.inflight
 	if need <= 0 {
 		// Nothing to do — and never subtract: a negative need would permanently shrink the inflight counter.
+		if shrinkErr != nil {
+			p.lastAttempt = time.Now()
+			p.lastErr = shrinkErr
+		}
 		p.mu.Unlock()
-		return nil
+		return shrinkErr
 	}
 	p.inflight += need
 	p.mu.Unlock()
@@ -222,14 +233,17 @@ func (p *pool) fill(ctx context.Context, log *slog.Logger) error {
 	if len(created) > 0 {
 		p.lastSuccess = p.lastAttempt
 	}
-	p.lastErr = firstErr
+	// Aggregate shrink Release failures and Create failures: an admin pool operation
+	// must never report success while warm instances survived a shrink or fill failed.
+	combinedErr := errors.Join(shrinkErr, firstErr)
+	p.lastErr = combinedErr
 	p.mu.Unlock()
 
 	if log != nil {
 		log.Debug("pool filled", "created", len(created), "failed", failures,
 			"warm", warm, "size", size, "elapsed_ms", elapsed.Milliseconds())
 	}
-	return firstErr
+	return combinedErr
 }
 
 // WarmSize reports the number of idle instances held for a backend (tests and metrics).

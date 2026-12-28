@@ -168,3 +168,67 @@ func TestRenewLeaseAndPoolTargetZeroToTwoToZero(t *testing.T) {
 		t.Fatalf("stale renew err=%v", err)
 	}
 }
+
+func TestSetPoolTargetShrinkFailureReturnsErrorAndKeepsWarmTracked(t *testing.T) {
+	m, _, _ := newManager(t)
+	drv := &releaseFailer{}
+	m.SetPool("lab", 0, drv)
+	ctx := context.Background()
+
+	// grow 0 -> 2
+	if err := m.SetPoolTarget(ctx, "lab", 2, 0); err != nil {
+		t.Fatalf("grow 0->2: %v", err)
+	}
+	if fs := m.FillState(); fs.Targets["lab"] != 2 || m.WarmSize("lab") != 2 {
+		t.Fatalf("after grow: target=%d warm=%d", fs.Targets["lab"], m.WarmSize("lab"))
+	}
+	// shrink 2 -> 0 (success)
+	if err := m.SetPoolTarget(ctx, "lab", 0, 2); err != nil {
+		t.Fatalf("shrink 2->0: %v", err)
+	}
+	if m.WarmSize("lab") != 0 {
+		t.Fatalf("after shrink warm=%d, want 0", m.WarmSize("lab"))
+	}
+
+	// grow back to 2 then inject Release failure on shrink 2 -> 0.
+	if err := m.SetPoolTarget(ctx, "lab", 2, 0); err != nil {
+		t.Fatalf("re-grow 0->2: %v", err)
+	}
+	drv.mu.Lock()
+	drv.err = errors.New("backend delete denied")
+	drv.mu.Unlock()
+	err := m.SetPoolTarget(ctx, "lab", 0, 2)
+	if err == nil {
+		t.Fatalf("SetPoolTarget returned success although shrink failed; warm=%d target=%d", m.WarmSize("lab"), m.FillState().Targets["lab"])
+	}
+	if got := m.WarmSize("lab"); got != 2 {
+		t.Fatalf("failed releases were not kept tracked in warm: warm=%d, want 2", got)
+	}
+}
+
+func TestRenewLeaseTouchFailureStillSucceedsInMemoryAndCountsPersistError(t *testing.T) {
+	m, _, clk := newManager(t)
+	st := &fakeStore{}
+	m.SetStore(st)
+	ctx := context.Background()
+	if _, err := m.Acquire(ctx, "fp-touch-fail", "lab"); err != nil {
+		t.Fatal(err)
+	}
+	rev := m.Status(ctx).Leases[0].Revision
+	clk.advance(3 * time.Second)
+	st.mu.Lock()
+	st.touchErr = errors.New("apiserver timeout on Touch")
+	st.mu.Unlock()
+
+	res, err := m.RenewLease(ctx, "fp-touch-fail", rev)
+	if err != nil {
+		t.Fatalf("RenewLease returned error after in-memory touch was applied: %v", err)
+	}
+	e := m.Lookup("fp-touch-fail")
+	if e == nil || !res.LastSeen.Equal(e.LastSeen) || res.Revision != m.Status(ctx).Leases[0].Revision {
+		t.Fatalf("returned renew result %+v disagrees with in-memory lease %+v", res, e)
+	}
+	if got := m.PersistErrors(); got != 1 {
+		t.Fatalf("PersistErrors = %d, want 1", got)
+	}
+}

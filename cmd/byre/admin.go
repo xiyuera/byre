@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -373,7 +374,7 @@ func writeAPIErrorStatus(r *http.Request, w http.ResponseWriter, status int, spe
 
 func statusForErrorCode(code string) int {
 	switch code {
-	case "admin_disabled", "leader_unavailable":
+	case "admin_disabled", "leader_unavailable", "capacity_exhausted":
 		return http.StatusServiceUnavailable
 	case "unauthorized":
 		return http.StatusUnauthorized
@@ -439,6 +440,9 @@ func (s *adminService) runIdempotent(r *http.Request, w http.ResponseWriter, end
 	for {
 		res, state, wait := s.idem.begin(key, fp)
 		switch state {
+		case idemBusy:
+			writeAPIError(r, w, capacityBusySpec("idempotency"))
+			return
 		case idemConflict:
 			writeAPIError(r, w, apiErrorSpec{code: "idempotency_conflict", message: "Idempotency-Key was already used with a different request"})
 			return
@@ -592,10 +596,14 @@ func (s *adminService) releaseOrRebuild(rebuild bool) func(http.ResponseWriter, 
 			meta.identity = info.ShortIdentity
 			meta.backend = info.Backend
 			meta.instance = info.Instance
-			meta.async = true
 
 			subject := map[string]string{"identity": info.ShortIdentity}
-			op := s.ops.create(action, subject)
+			op, err := s.ops.create(action, subject)
+			if err != nil {
+				bs := capacityBusySpec("operation")
+				return 0, nil, &bs
+			}
+			meta.async = true
 			meta.operationID = op.OperationID
 			opID := op.OperationID
 			tokenHash := actorTokenHashPrefix(r.Header.Get("Authorization"))
@@ -658,8 +666,12 @@ func (s *adminService) poolTarget(w http.ResponseWriter, r *http.Request, _ stri
 		if err := s.mgr.ValidatePoolTarget(req.Backend, req.Target, req.ExpectedTarget); err != nil {
 			return 0, nil, mapLeaseError(err)
 		}
+		op, err := s.ops.create("pool_target", map[string]string{"backend": req.Backend})
+		if err != nil {
+			bs := capacityBusySpec("operation")
+			return 0, nil, &bs
+		}
 		meta.async = true
-		op := s.ops.create("pool_target", map[string]string{"backend": req.Backend})
 		meta.operationID = op.OperationID
 		opID := op.OperationID
 		tokenHash := actorTokenHashPrefix(r.Header.Get("Authorization"))
@@ -670,12 +682,19 @@ func (s *adminService) poolTarget(w http.ResponseWriter, r *http.Request, _ stri
 			ctx, cancel := context.WithTimeout(context.Background(), adminWriteTimeout)
 			err := s.mgr.SetPoolTarget(ctx, req.Backend, req.Target, req.ExpectedTarget)
 			cancel()
+			actualTarget, _ := s.mgr.PoolTarget(req.Backend)
+			actualWarm := s.mgr.WarmSize(req.Backend)
 			var opErr *opError
 			if err != nil {
 				se := mapLeaseError(err)
-				opErr = &opError{Code: se.code, Message: se.message, Retryable: se.retryable}
+				opErr = &opError{
+					Code:      se.code,
+					Message:   fmt.Sprintf("pool target adjustment failed (actual target=%d warm=%d): %s", actualTarget, actualWarm, se.message),
+					Retryable: se.retryable,
+					Details:   map[string]any{"target": actualTarget, "warm": actualWarm},
+				}
 			}
-			s.ops.finish(opID, map[string]any{"backend": req.Backend, "target": req.Target}, opErr)
+			s.ops.finish(opID, map[string]any{"backend": req.Backend, "target": actualTarget, "warm": actualWarm}, opErr)
 			outcome, errCode := "success", ""
 			if opErr != nil {
 				outcome, errCode = "error", opErr.Code
@@ -771,7 +790,12 @@ func mapLeaseError(err error) *apiErrorSpec {
 	case errors.Is(err, lease.ErrAmbiguousIdentity):
 		return &apiErrorSpec{status: http.StatusConflict, code: "invalid_request", message: "short identity matches more than one lease"}
 	case errors.Is(err, lease.ErrLeaseChanged):
-		return &apiErrorSpec{code: "lease_changed", message: "lease changed before the operation", retryable: true}
+		spec := &apiErrorSpec{code: "lease_changed", message: "lease changed before the operation", retryable: true}
+		var changed *lease.LeaseChangedError
+		if errors.As(err, &changed) && changed.CurrentRevision != "" {
+			spec.details = map[string]any{"current_revision": changed.CurrentRevision}
+		}
+		return spec
 	case errors.Is(err, lease.ErrActiveConnections):
 		return &apiErrorSpec{code: "active_connections", message: "lease has active SSH connections; use force to interrupt them"}
 	case errors.Is(err, lease.ErrPoolUnsupported):

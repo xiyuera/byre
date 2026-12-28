@@ -3,6 +3,8 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"net/http"
 	"sync"
 	"time"
 )
@@ -11,6 +13,24 @@ const (
 	adminCacheLimit = 256
 	adminCacheTTL   = time.Hour
 )
+
+// errAdminCapacity is returned by operationRegistry.create when all 256 slots hold
+// active (queued/running) operations. The admin layer maps it to HTTP 503 with the
+// stable application code "capacity_exhausted" and retryable:true (the request was
+// not executed and is safe to retry with the same Idempotency-Key).
+var errAdminCapacity = errors.New("admin operation capacity exhausted: all slots are in use by active operations")
+
+// capacityBusySpec is the retryable 503 returned when either the idempotency cache
+// or the operation registry is full of in-flight entries. Code "capacity_exhausted"
+// is deliberately specific: the caller knows nothing ran on its behalf.
+func capacityBusySpec(what string) apiErrorSpec {
+	return apiErrorSpec{
+		status:    http.StatusServiceUnavailable,
+		code:      "capacity_exhausted",
+		message:   what + " capacity is full of in-flight work; nothing was started and the request can be retried",
+		retryable: true,
+	}
+}
 
 type idemResult struct {
 	status int
@@ -24,6 +44,7 @@ const (
 	idemReplay
 	idemConflict
 	idemInFlight
+	idemBusy
 )
 
 type idemEntry struct {
@@ -47,6 +68,8 @@ func newIdempotencyCache() *idempotencyCache {
 	return &idempotencyCache{entries: make(map[string]*idemEntry), now: time.Now}
 }
 
+// pruneLocked removes only expired *ready* entries. In-flight entries are never
+// expired or evicted here: losing one would let a same-key retry execute twice.
 func (c *idempotencyCache) pruneLocked(now time.Time) {
 	kept := c.order[:0]
 	for _, k := range c.order {
@@ -61,11 +84,6 @@ func (c *idempotencyCache) pruneLocked(now time.Time) {
 		kept = append(kept, k)
 	}
 	c.order = kept
-	for len(c.entries) >= adminCacheLimit && len(c.order) > 0 {
-		oldest := c.order[0]
-		c.order = c.order[1:]
-		delete(c.entries, oldest)
-	}
 }
 
 func (c *idempotencyCache) touchOrderLocked(key string) {
@@ -94,25 +112,25 @@ func (c *idempotencyCache) begin(key, fingerprint string) (idemResult, idemState
 		}
 		return idemResult{}, idemInFlight, e.done
 	}
-	e := &idemEntry{fingerprint: fingerprint, done: make(chan struct{}), touched: now}
-	c.entries[key] = e
-	c.touchOrderLocked(key)
-	// Evict LRU idle entries if the cap was reached (prune above skips in-flight).
-	for len(c.entries) > adminCacheLimit {
-		removed := false
-		for i := 0; i < len(c.order); i++ {
-			k := c.order[i]
-			if cand := c.entries[k]; cand.ready {
+	// Make room only by evicting completed LRU entries. In-flight (!ready) slots are
+	// never evicted; if all 256 are executing, report idemBusy before creating work.
+	for len(c.entries) >= adminCacheLimit {
+		evicted := false
+		for i, k := range c.order {
+			if cand, ok := c.entries[k]; ok && cand.ready {
 				delete(c.entries, k)
 				c.order = append(c.order[:i], c.order[i+1:]...)
-				removed = true
+				evicted = true
 				break
 			}
 		}
-		if !removed {
-			break // never evict an in-flight operation's idempotency slot
+		if !evicted {
+			return idemResult{}, idemBusy, nil
 		}
 	}
+	e := &idemEntry{fingerprint: fingerprint, done: make(chan struct{}), touched: now}
+	c.entries[key] = e
+	c.touchOrderLocked(key)
 	return idemResult{}, idemNew, e.done
 }
 
@@ -138,9 +156,10 @@ func (c *idempotencyCache) complete(key string, res idemResult) {
 }
 
 type opError struct {
-	Code      string `json:"code"`
-	Message   string `json:"message"`
-	Retryable bool   `json:"retryable"`
+	Code      string         `json:"code"`
+	Message   string         `json:"message"`
+	Retryable bool           `json:"retryable"`
+	Details   map[string]any `json:"details,omitempty"`
 }
 
 type adminOperation struct {
@@ -180,11 +199,9 @@ func (r *operationRegistry) pruneLocked(now time.Time, enforceCap bool) {
 		if !ok {
 			continue
 		}
-		ref := op.SubmittedAt
-		if op.FinishedAt != nil {
-			ref = *op.FinishedAt
-		}
-		if now.Sub(ref) > adminCacheTTL {
+		// Only finished operations expire; queued/running operations remain queryable forever
+		// while running so a client can never lose track of a write that is still executing.
+		if op.FinishedAt != nil && now.Sub(*op.FinishedAt) > adminCacheTTL {
 			delete(r.ops, id)
 			continue
 		}
@@ -194,17 +211,30 @@ func (r *operationRegistry) pruneLocked(now time.Time, enforceCap bool) {
 	if !enforceCap {
 		return
 	}
-	for len(r.ops) >= adminCacheLimit && len(r.order) > 0 {
-		oldest := r.order[0]
-		r.order = r.order[1:]
-		delete(r.ops, oldest)
+	// Evict oldest *finished* records only; never queued/running.
+	for len(r.ops) >= adminCacheLimit {
+		evicted := false
+		for i, id := range r.order {
+			if op, ok := r.ops[id]; ok && op.FinishedAt != nil {
+				delete(r.ops, id)
+				r.order = append(r.order[:i], r.order[i+1:]...)
+				evicted = true
+				break
+			}
+		}
+		if !evicted {
+			return
+		}
 	}
 }
 
-func (r *operationRegistry) create(action string, subject map[string]string) adminOperation {
+func (r *operationRegistry) create(action string, subject map[string]string) (adminOperation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.pruneLocked(r.now(), true)
+	if len(r.ops) >= adminCacheLimit {
+		return adminOperation{}, errAdminCapacity
+	}
 	op := adminOperation{
 		OperationID: randomTokenID("op_", 8),
 		Action:      action,
@@ -214,7 +244,7 @@ func (r *operationRegistry) create(action string, subject map[string]string) adm
 	}
 	r.ops[op.OperationID] = op
 	r.order = append(r.order, op.OperationID)
-	return op
+	return op, nil
 }
 
 func (r *operationRegistry) start(id string) {
@@ -240,6 +270,14 @@ func (r *operationRegistry) finish(id string, result any, err *opError) {
 			op.Status = "succeeded"
 		}
 		r.ops[id] = op
+		// Completion time orders the finished LRU segment.
+		for i, k := range r.order {
+			if k == id {
+				copy(r.order[i:], r.order[i+1:])
+				r.order[len(r.order)-1] = id
+				break
+			}
+		}
 	}
 }
 

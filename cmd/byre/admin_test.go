@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -604,5 +605,61 @@ func TestStatusExtendedFieldsAndUnsupportedPool(t *testing.T) {
 	r := adminRequest(smux, http.MethodPost, "/api/v1/admin/backends/pool-target", []byte(`{"backend":"static","target":2,"expected_target":0,"confirmation":true}`), testAdminToken, "static-pool-key-123456", "")
 	if r.Code != 409 || errorCode(r) != "unsupported" {
 		t.Fatalf("static pool-target = %d %s, want 409 unsupported", r.Code, r.Body.String())
+	}
+}
+
+func TestAdminPoolShrinkFailureOperationIsBackendErrorNotSucceeded(t *testing.T) {
+	drv := &adminTestBackend{name: "sandbox"}
+	mgr := newAdminTestManager(t, drv)
+	svc := newAdminService(adminConfig{Token: testAdminToken, Manager: mgr, Backends: map[string]backend.Backend{"sandbox": drv}})
+	mux := testMuxForAdmin(t, svc, mgr, map[string]backend.Backend{"sandbox": drv}, nil)
+
+	rec := adminRequest(mux, http.MethodPost, "/api/v1/admin/backends/pool-target", []byte(`{"backend":"sandbox","target":2,"expected_target":0,"confirmation":true}`), testAdminToken, "pool-shrink-grow-0001", "")
+	if rec.Code != 202 {
+		t.Fatalf("grow POST = %d %s", rec.Code, rec.Body.String())
+	}
+	if op := waitAdminOperation(t, mux, decodeRec(t, rec)["operation_id"].(string)); op["status"] != "succeeded" {
+		t.Fatalf("grow op = %+v", op)
+	}
+
+	drv.relMu.Lock()
+	drv.releaseErr = errors.New("backend delete denied")
+	drv.relMu.Unlock()
+	rec = adminRequest(mux, http.MethodPost, "/api/v1/admin/backends/pool-target", []byte(`{"backend":"sandbox","target":0,"expected_target":2,"confirmation":true}`), testAdminToken, "pool-shrink-fail-0002", "")
+	if rec.Code != 202 {
+		t.Fatalf("shrink POST = %d %s", rec.Code, rec.Body.String())
+	}
+	op := waitAdminOperation(t, mux, decodeRec(t, rec)["operation_id"].(string))
+	errObj, _ := op["error"].(map[string]any)
+	details, _ := errObj["details"].(map[string]any)
+	resObj, _ := op["result"].(map[string]any)
+	warmFromDetails, _ := details["warm"].(float64)
+	warmFromResult, _ := resObj["warm"].(float64)
+	if op["status"] == "succeeded" || op["status"] != "failed" || errObj["code"] != "backend_error" {
+		t.Fatalf("shrink failure operation = %+v", op)
+	}
+	if warmFromDetails != 2 || resObj["target"] != float64(0) || warmFromResult != 2 {
+		t.Fatalf("shrink failure did not report actual warm=2 and target=0: details=%v result=%v", details, resObj)
+	}
+	if mgr.WarmSize("sandbox") != 2 {
+		t.Fatalf("manager warm pool no longer tracks unreleased instances: %d", mgr.WarmSize("sandbox"))
+	}
+}
+
+func TestAdminLeaseChangedIncludesCurrentRevisionDetails(t *testing.T) {
+	drv := &adminTestBackend{name: "sandbox"}
+	mgr := newAdminTestManager(t, drv)
+	if _, err := mgr.Acquire(context.Background(), "revdetailsfp012345678901234567", "sandbox"); err != nil {
+		t.Fatal(err)
+	}
+	svc := newAdminService(adminConfig{Token: testAdminToken, Manager: mgr, Backends: map[string]backend.Backend{"sandbox": drv}})
+	mux := testMuxForAdmin(t, svc, mgr, map[string]backend.Backend{"sandbox": drv}, nil)
+	row := testStatusRow(t, mgr, 0)
+	rec := adminRequest(mux, http.MethodPost, "/api/v1/admin/leases/renew", []byte(`{"identity":"`+row.Identity+`","expected_revision":"rev_stale_value"}`), testAdminToken, "rev-details-key-0001", "")
+	body := decodeRec(t, rec)
+	errObj, _ := body["error"].(map[string]any)
+	details, _ := errObj["details"].(map[string]any)
+	if rec.Code != 409 || errObj["code"] != "lease_changed" || details["current_revision"] != row.Revision {
+		t.Fatalf("lease_changed response missing current_revision: %d %s", rec.Code, rec.Body.String())
 	}
 }
