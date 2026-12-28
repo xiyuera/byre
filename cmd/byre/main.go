@@ -63,6 +63,12 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
+	adminToken := os.Getenv("BYRE_ADMIN_TOKEN")
+	if err := validateAdminToken(adminToken); err != nil {
+		logger.Error("invalid admin token configuration", "error", err)
+		os.Exit(2)
+	}
+
 	cfg, err := config.Load(*cfgPath, config.AllowEphemeralHostKey(*allowEphemeral))
 	if err != nil {
 		logger.Error("configuration rejected", "error", err)
@@ -114,6 +120,8 @@ func main() {
 	mgr.SetLogger(logger)
 	for name, drv := range backends {
 		if p, ok := drv.(lease.Pooler); ok {
+			// Register a zero-sized pool even when pool_size=0 so the leader can
+			// scale the warm pool up at runtime via SetPoolTarget.
 			mgr.SetPool(name, poolSize, p)
 		}
 	}
@@ -189,8 +197,8 @@ func main() {
 
 		go mgr.RunReaper(actx, 30*time.Second)
 		go reportOrphanHomes(actx, cfg, backends, logger, 5*time.Minute)
+		go mgr.RunWarmer(actx, 15*time.Second)
 		if poolSize > 0 {
-			go mgr.RunWarmer(actx, 15*time.Second)
 			// Warming is best effort: a cold cluster must not stop the gateway from accepting sessions.
 			go func() {
 				if err := mgr.Warm(actx); err != nil {
@@ -290,7 +298,17 @@ func main() {
 		front.LiveConns,
 	)
 
-	mux := newHealthMux(mgr, backends, front, elector, &shuttingDown, drain)
+	admin := newAdminService(adminConfig{
+		Token:         adminToken,
+		Manager:       mgr,
+		Backends:      backends,
+		Drain:         drain,
+		Elector:       elector,
+		CloseIdentity: func(id string) { front.CloseIdentity(id) },
+		HealthPort:    "8099",
+		Logger:        logger,
+	})
+	mux := newHealthMux(mgr, backends, front, elector, &shuttingDown, drain, admin)
 	health := &http.Server{Addr: ":8099", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		logger.Info("health endpoint listening", "addr", health.Addr)
@@ -326,7 +344,7 @@ func main() {
 
 // newHealthMux builds the :8099 mux. Shared with the multi-process drain e2e so that test exercises the
 // exact handlers an operator hits on a pod rather than a lookalike.
-func newHealthMux(mgr *lease.Manager, backends map[string]backend.Backend, front frontEndpoint, elector *leader.Elector, shuttingDown *atomic.Bool, drain *drainController) *http.ServeMux {
+func newHealthMux(mgr *lease.Manager, backends map[string]backend.Backend, front frontEndpoint, elector *leader.Elector, shuttingDown *atomic.Bool, drain *drainController, adminOpt ...*adminService) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -372,12 +390,30 @@ func newHealthMux(mgr *lease.Manager, backends map[string]backend.Backend, front
 		fmt.Fprintf(w, "ready: pool target %v, warm %v\n", fs.Targets, fs.Warm)
 	})
 	mux.Handle("/metrics", metricsHandler(mgr, backends, front, elector))
-	mux.Handle("GET /status", statusHandler(mgr))
+	drainingFn := func() bool {
+		return (drain != nil && drain.isDraining()) || (front != nil && front.Draining())
+	}
+	roleFn := func() string {
+		if elector == nil {
+			return "standalone"
+		}
+		if elector.Stats().Leading {
+			return "leader"
+		}
+		return "follower"
+	}
+	mux.Handle("GET /status", statusHandler(mgr, statusRuntime{draining: drainingFn, role: roleFn}))
 	mux.Handle("GET /ui", uiHandler())
 	mux.Handle("GET /ui/", uiHandler())
-	if drain != nil {
-		mux.HandleFunc("POST /drain", drain.handleHTTP)
+	var admin *adminService
+	if len(adminOpt) > 0 {
+		admin = adminOpt[0]
 	}
+	if admin == nil {
+		admin = newAdminService(adminConfig{Token: os.Getenv("BYRE_ADMIN_TOKEN"), Manager: mgr, Backends: backends, Drain: drain})
+	}
+	admin.register(mux)
+	mux.Handle("POST /drain", admin.legacyDrainHandler())
 	return mux
 }
 

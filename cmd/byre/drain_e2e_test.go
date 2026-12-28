@@ -100,11 +100,14 @@ func TestTwoProcessDrainIsHotUpgradeForSessions(t *testing.T) {
 		t.Fatalf("before-drain exec = %q, want ran:before-drain", out)
 	}
 
-	// 2. Trigger drain via the operator endpoint.
-	resp, err := http.Post("http://"+old.health+"/drain", "text/plain", nil)
-	if err != nil {
-		t.Fatalf("POST /drain: %v", err)
+	// 2. Trigger drain via the operator endpoint (anonymous is rejected; Bearer token required).
+	if anon, err := http.Post("http://"+old.health+"/drain", "text/plain", nil); err == nil {
+		_ = anon.Body.Close()
+		if anon.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("anonymous POST /drain status = %d, want 401", anon.StatusCode)
+		}
 	}
+	resp := postE2EDrain(t, old.health)
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
@@ -186,10 +189,8 @@ func TestTwoProcessDrainTimeoutClosesLingeringSession(t *testing.T) {
 	defer c.Close()
 	waitMetricValue(t, leaderChild, "byre_ssh_live_conns", 1, 3*time.Second)
 
-	resp, err := http.Post("http://"+leaderChild.health+"/drain", "text/plain", nil)
-	if err != nil {
-		t.Fatalf("POST /drain: %v", err)
-	}
+	resp := postE2EDrain(t, leaderChild.health)
+	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 
 	select {
@@ -200,6 +201,20 @@ func TestTwoProcessDrainTimeoutClosesLingeringSession(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatalf("process still running well past drain-timeout=1s; logs:\n%s", leaderChild.logBuf.String())
 	}
+}
+
+func postE2EDrain(t *testing.T, healthAddr string) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, "http://"+healthAddr+"/drain", nil)
+	if err != nil {
+		t.Fatalf("build drain request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+testAdminToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST /drain: %v", err)
+	}
+	return resp
 }
 
 // --- child helper process ---
@@ -549,6 +564,7 @@ func startE2EChild(t *testing.T, name, apiURL, targetAddr, drainTimeout string) 
 		"BYRE_DRAIN_TARGET="+targetAddr,
 		"BYRE_DRAIN_TIMEOUT="+drainTimeout,
 		"BYRE_DRAIN_CLIENT_PUBS="+pub1+","+pub2,
+		"BYRE_ADMIN_TOKEN="+testAdminToken,
 	)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start child %s: %v", name, err)

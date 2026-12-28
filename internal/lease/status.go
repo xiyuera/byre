@@ -26,6 +26,7 @@ type LeaseStatus struct {
 	IdleSeconds       float64 `json:"idle_seconds"`
 	Expired           bool    `json:"expired"`
 	Refs              int     `json:"refs"`
+	Revision          string  `json:"revision"`
 }
 
 // BackendStatus summarises one driver's instance inventory and warm pool. Instances is nil only
@@ -33,26 +34,31 @@ type LeaseStatus struct {
 // list instead of an error — a `command` backend with no `command.list` — reports 0 instances
 // and no Error.
 type BackendStatus struct {
-	Name       string `json:"name"`
-	Instances  *int   `json:"instances,omitempty"`
-	WarmPool   int    `json:"warm_pool"`
-	PoolTarget int    `json:"pool_target"`
-	Error      string `json:"error,omitempty"`
+	Name         string `json:"name"`
+	Instances    *int   `json:"instances,omitempty"`
+	WarmPool     int    `json:"warm_pool"`
+	PoolTarget   int    `json:"pool_target"`
+	PoolInflight int    `json:"pool_inflight"`
+	Error        string `json:"error,omitempty"`
 }
 
 // StatusReport is the payload served by GET /status.
 type StatusReport struct {
-	CollectedAt time.Time       `json:"collected_at"`
-	LeaseCount  int             `json:"lease_count"`
-	Leases      []LeaseStatus   `json:"leases"`
-	Backends    []BackendStatus `json:"backends"`
-	TTLSeconds  float64         `json:"ttl_seconds"`
-	StoreError  string          `json:"store_error,omitempty"`
+	CollectedAt  time.Time       `json:"collected_at"`
+	LeaseCount   int             `json:"lease_count"`
+	Leases       []LeaseStatus   `json:"leases"`
+	Backends     []BackendStatus `json:"backends"`
+	TTLSeconds   float64         `json:"ttl_seconds"`
+	GraceSeconds float64         `json:"grace_seconds"`
+	Draining     bool            `json:"draining"`
+	Role         string          `json:"role"`
+	StoreError   string          `json:"store_error,omitempty"`
 }
 
 type statusAccumulator struct {
 	row      LeaseStatus
 	lastSeen time.Time
+	revision string
 }
 
 // Status builds a read-only snapshot of the lease table without changing TTLs, connection counts,
@@ -63,6 +69,7 @@ func (m *Manager) Status(ctx context.Context) StatusReport {
 	m.mu.Lock()
 	store := m.store
 	ttl := m.ttl
+	grace := m.grace
 	horizon := m.ttl + m.grace
 	now := m.now()
 	names := make(map[string]string, len(m.names))
@@ -76,12 +83,14 @@ func (m *Manager) Status(ctx context.Context) StatusReport {
 		lastSeen time.Time
 		refs     int
 		state    string
+		revision string
 	}
 	mem := make([]memLease, 0, len(m.byIdentity))
 	for id, e := range m.byIdentity {
 		mem = append(mem, memLease{
 			identity: id, inst: e.Instance, backend: e.Backend,
 			lastSeen: e.LastSeen, refs: e.refs, state: e.state.String(),
+			revision: leaseRevision(id, e.Instance, e.LastSeen, e.refs, e.state.String()),
 		})
 	}
 	m.mu.Unlock()
@@ -110,6 +119,7 @@ func (m *Manager) Status(ctx context.Context) StatusReport {
 						InstanceUID: b.InstanceUID, State: strings.ToLower(phase), Phase: phase,
 					},
 					lastSeen: b.LastSeen,
+					revision: leaseRevision(b.Identity, backend.Instance{ID: b.Instance, UID: b.InstanceUID}, b.LastSeen, 0, strings.ToLower(phase)),
 				}
 			}
 		}
@@ -147,11 +157,14 @@ func (m *Manager) Status(ctx context.Context) StatusReport {
 			acc.lastSeen = ml.lastSeen
 		}
 		acc.row.Refs = ml.refs
+		acc.revision = ml.revision
 		merged[ml.identity] = acc
 	}
 
 	rep := m.finishStatus(ctx, now, horizon, merged, storeErr, fs)
 	rep.TTLSeconds = ttl.Seconds()
+	rep.GraceSeconds = grace.Seconds()
+	rep.Role = "standalone"
 	return rep
 }
 
@@ -166,9 +179,10 @@ func (m *Manager) finishStatus(ctx context.Context, now time.Time, horizon time.
 	for _, name := range namesByBackend {
 		drv := m.backends[name]
 		bs := BackendStatus{
-			Name:       name,
-			WarmPool:   fs.Warm[name],
-			PoolTarget: fs.Targets[name],
+			Name:         name,
+			WarmPool:     fs.Warm[name],
+			PoolTarget:   fs.Targets[name],
+			PoolInflight: fs.Inflight[name],
 		}
 		lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		listed, err := drv.List(lctx)
@@ -206,10 +220,9 @@ func (m *Manager) finishStatus(ctx context.Context, now time.Time, horizon time.
 	for id, acc := range merged {
 		row := acc.row
 		row.FingerprintPrefix = fingerprintPrefix(id)
-		if row.Name != "" {
-			row.Identity = row.Name + ":" + row.FingerprintPrefix
-		} else {
-			row.Identity = row.FingerprintPrefix
+		row.Identity = displayIdentity(row.Name, id)
+		if acc.revision != "" {
+			row.Revision = acc.revision
 		}
 		if !acc.lastSeen.IsZero() {
 			row.LastSeen = acc.lastSeen.UTC().Format(time.RFC3339)

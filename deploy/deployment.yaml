@@ -73,6 +73,12 @@ spec:
             - name: POD_IP
               valueFrom:
                 fieldRef: { fieldPath: status.podIP }
+            # Optional management API token. Leave commented for read-only mode (legacy POST /drain
+            # then returns 503 admin_disabled). Create the Secret first (see admin-secret.example.yaml),
+            # then uncomment to set BYRE_ADMIN_TOKEN; never put the token in config.yaml.
+            # - name: BYRE_ADMIN_TOKEN
+            #   valueFrom:
+            #     secretKeyRef: { name: byre-admin, key: token }
           ports:
             - name: ssh
               containerPort: 2222

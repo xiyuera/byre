@@ -7,6 +7,24 @@ A version is cut when there is something a user would notice. There is no calend
 that contains only "some commits happened" is noise, and a fix that affects users should not wait for a
 date. See [docs-internal/release.md](docs-internal/release.md) for the rule and the mechanics.
 
+## [Unreleased]
+
+### Changed (breaking)
+
+- **Management API authentication and structured JSON.** New `BYRE_ADMIN_TOKEN`-protected endpoints live
+  on the existing `:8099` listener under `/api/v1/admin/` (renew, release, rebuild, pool-target, drain,
+  operation polling, and capabilities), guarded by Bearer tokens (UTF-8, at least 32 bytes), per-request
+  `Idempotency-Key` (16–128 characters), optimistic `revision` preconditions on lease writes, and
+  leader-only execution (followers forward to the internal leader address). `/status` gains
+  `grace_seconds`, `draining`, `role`, per-lease `revision`, and `backends[].pool_inflight` without
+  changing existing fields.
+- **`POST /drain` is a breaking change for callers.** Legacy `POST :8099/drain` now requires
+  `Authorization: Bearer <BYRE_ADMIN_TOKEN>` and returns JSON `{"status":"draining","request_id":"..."}`
+  instead of plain-text `draining started`. Anonymous calls return `401 unauthorized` when an admin token
+  is configured, or `503 admin_disabled` when `BYRE_ADMIN_TOKEN` is unset (management stays read-only by
+  default). Operator runbooks must send the Bearer header, e.g.
+  `curl -fsS -X POST -H "Authorization: Bearer $BYRE_ADMIN_TOKEN" http://<pod-ip>:8099/drain`.
+
 ## [1.3.0] - 2026-12-26
 
 Hot rolling updates without cutting live SSH sessions: an operator-triggered drain on the health

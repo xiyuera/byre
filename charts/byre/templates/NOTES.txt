@@ -24,6 +24,20 @@ WARNING: no pool key configured. Either set poolKey.existingSecret, or create th
 {{- end }}
 {{- end }}
 
+{{- if not .Values.admin.existingSecret }}
+
+Read-only management mode: admin.existingSecret is not set. `/status` and `/api/v1/capabilities` stay
+open, and all management writes (including legacy `POST :8099/drain`) return 503 `admin_disabled`.
+To enable them, create a Secret with a UTF-8 token of at least 32 bytes and upgrade with:
+  kubectl -n {{ .Release.Namespace }} create secret generic byre-admin --from-literal=token='<32+ random chars>'
+  --set admin.existingSecret=byre-admin
+{{- else }}
+
+Management API enabled via Secret `{{ .Values.admin.existingSecret }}` (key `{{ .Values.admin.secretKey }}`).
+Send `Authorization: Bearer <token>` and an `Idempotency-Key` on admin POSTs; legacy `POST /drain` also
+requires the Bearer token and now returns JSON `{"status":"draining","request_id":"..."}`.
+{{- end }}
+
 Try it from inside the cluster:
 
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "byre.fullname" . }} 2222:{{ .Values.service.sshPort }}
