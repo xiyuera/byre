@@ -63,7 +63,8 @@ func TestDrainReadinessMetricsOrderAndExitOnZeroConns(t *testing.T) {
 		front.LiveConns,
 	)
 	d.pollInterval = 5 * time.Millisecond
-	mux := newHealthMux(m, map[string]backend.Backend{}, front, nil, &shuttingDown, d)
+	adminSvc := newAdminService(adminConfig{Token: testAdminToken, Manager: m, Backends: map[string]backend.Backend{}, Drain: d})
+	mux := newHealthMux(m, map[string]backend.Backend{}, front, nil, &shuttingDown, d, adminSvc)
 
 	if rec := getPath(mux, "GET", "/readyz"); rec.Code != http.StatusOK {
 		t.Fatalf("pre-drain /readyz = %d, want 200 (body %q)", rec.Code, rec.Body.String())
@@ -80,8 +81,15 @@ func TestDrainReadinessMetricsOrderAndExitOnZeroConns(t *testing.T) {
 		t.Fatal("GET /drain started a drain")
 	}
 
+	postDrain := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/drain", nil)
+		req.Header.Set("Authorization", "Bearer "+testAdminToken)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
 	start := time.Now()
-	if rec := getPath(mux, "POST", "/drain"); rec.Code != http.StatusAccepted {
+	if rec := postDrain(); rec.Code != http.StatusAccepted {
 		t.Fatalf("POST /drain = %d, want 202", rec.Code)
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
@@ -122,7 +130,7 @@ func TestDrainReadinessMetricsOrderAndExitOnZeroConns(t *testing.T) {
 	}
 
 	// A second POST is idempotent: 202 and no second lease step-down.
-	_ = getPath(mux, "POST", "/drain")
+	_ = postDrain()
 	mu.Lock()
 	calls := stepCalls
 	mu.Unlock()
