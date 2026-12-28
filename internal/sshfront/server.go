@@ -93,11 +93,12 @@ type Server struct {
 	// it to someone else and keep the client attached to a pod that is about to exit.
 	draining atomic.Bool
 
-	mu     sync.Mutex
-	ln     net.Listener
-	conns  map[net.Conn]struct{} // live client connections, closed by Close
-	closed bool
-	connWG sync.WaitGroup
+	mu         sync.Mutex
+	ln         net.Listener
+	conns      map[net.Conn]struct{} // live client connections, closed by Close
+	identities map[net.Conn]string   // authenticated internal identity per live connection
+	closed     bool
+	connWG     sync.WaitGroup
 }
 
 // ForwardStats reports the follower role for the metrics endpoint. They are separate from the unreachable
@@ -239,6 +240,9 @@ func (s *Server) track(raw net.Conn) bool {
 	if s.conns == nil {
 		s.conns = make(map[net.Conn]struct{})
 	}
+	if s.identities == nil {
+		s.identities = make(map[net.Conn]string)
+	}
 	s.conns[raw] = struct{}{}
 	return true
 }
@@ -246,7 +250,25 @@ func (s *Server) track(raw net.Conn) bool {
 func (s *Server) untrack(raw net.Conn) {
 	s.mu.Lock()
 	delete(s.conns, raw)
+	delete(s.identities, raw)
 	s.mu.Unlock()
+}
+
+// CloseIdentity closes every tracked client connection authenticated as fullIdentity
+// and returns how many connections were closed. It never closes other identities.
+func (s *Server) CloseIdentity(fullIdentity string) int {
+	s.mu.Lock()
+	var targets []net.Conn
+	for c, id := range s.identities {
+		if id == fullIdentity {
+			targets = append(targets, c)
+		}
+	}
+	s.mu.Unlock()
+	for _, c := range targets {
+		_ = c.Close()
+	}
+	return len(targets)
 }
 
 // Close stops the listener, drops every live client connection and waits for the handlers to finish.
@@ -355,6 +377,11 @@ func (s *Server) handleConn(ctx context.Context, raw net.Conn) {
 	defer conn.Close()
 
 	fp := conn.Permissions.Extensions[ExtIdentity]
+	s.mu.Lock()
+	if _, tracked := s.conns[raw]; tracked && s.identities != nil {
+		s.identities[raw] = fp
+	}
+	s.mu.Unlock()
 	backendName := conn.Permissions.Extensions[ExtBackend]
 	short := ShortIdentity(fp)
 

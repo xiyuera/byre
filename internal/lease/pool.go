@@ -42,9 +42,10 @@ type pool struct {
 	lastErr     error
 }
 
-// SetPool enables warm capacity for a backend. size == 0 disables it.
+// SetPool enables warm capacity for a backend. size == 0 registers an empty,
+// adjustable pool that can be scaled up later by SetPoolTarget.
 func (m *Manager) SetPool(backendName string, size int, driver Pooler) {
-	if size <= 0 || driver == nil {
+	if size < 0 || driver == nil {
 		return
 	}
 	m.mu.Lock()
