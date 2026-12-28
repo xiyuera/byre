@@ -99,6 +99,7 @@ hooks:
   - hooks/mermaid.py
   - hooks/sitemap_lastmod.py
   - hooks/hreflang_absolute.py
+  - hooks/web_console_assets.py
 
 plugins:
   - search

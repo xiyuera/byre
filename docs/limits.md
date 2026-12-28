@@ -1,6 +1,6 @@
 ---
 title: "Limits: what byre deliberately does not do"
-description: "What byre deliberately does not do — single replica, no multi-tenant isolation, non-persistent home — and what is known to be broken."
+description: "What byre deliberately does not do — per-pod session ownership across replicas, no multi-tenant isolation, non-persistent home — and what is known to be broken."
 ---
 
 # Limits and things known to be wrong
@@ -10,15 +10,18 @@ major version. They are different questions and the answers are maintained separ
 
 Written down rather than discovered in production. If one of these blocks you, that is worth an issue.
 
-## Single replica
+## Multiple replicas and session ownership
 
-One process holds the lease table, so a second replica would give one identity two instances. The
-multi-replica designs are written down in the [roadmap](roadmap.md); neither is implemented.
+Multiple replicas are supported with leader election (`ha.enabled: true`). The holder of the election
+Lease is the only process that allocates new leases; followers forward allocation to the published
+leader address. Pairing election with `lease.store: crd` keeps `ByreLease` bindings in etcd so a restart
+or a peer replica reads the same lease table rather than adopting from scratch.
 
-The lease table can be moved out of the process — `lease.store: crd` keeps it in a `ByreLease` object in
-etcd, which is what makes a restart re-adopt live leases instead of starting clean. That is durability, not
-concurrency: it is still one writer. The preconditions a second replica would have to satisfy are in
-ADR-0010.
+The boundary that remains is **session ownership**: an established SSH connection is served by the pod
+that accepted it (or to which it was routed) and cannot migrate to another process. Restarting that pod
+without draining ends its live sessions, while a voluntary drain (`POST /drain`, v1.3.0) lets a peer take
+over new allocations in about two seconds and keeps existing sessions running until they close or
+`-drain-timeout` expires.
 
 ## `/healthz` does not mean "I can hand out an instance"
 
@@ -122,10 +125,12 @@ whole lease — byre does not reschedule. Measured on a mixed cluster: the same 
 fast nodes and 10.5 s on the slow ones. Use `nodeSelector` or `affinity` on the `SandboxTemplate` if that
 matters to you.
 
-## Not in v1
+## Deliberately out of scope
 
-Multi-replica consistency, dynamic backend balancing, multi-tenancy, a UI.
-Anything specific to one product belongs in an integration example, not in the gateway.
+Dynamic backend balancing and multi-tenancy. Anything specific to one product belongs in an integration
+example, not in the gateway. A web console for operating leases and backends is documented in
+[Operations](handbook/operations.md#human-status-views); reimplementing SSH inside a browser remains out
+of scope.
 Per-identity quotas and billing are not here either: they belong to a scheduler, not a transport
 ([Concurrency](handbook/concurrency.md#semantics)).
 

@@ -137,7 +137,7 @@ type Backend interface {
 
 ## 8. v1 的非目标
 
-多副本协调、动态 backend 选择、持久状态、按 identity 的配额、UI。annotation 方案和 identity 表的形状都是为了让协调以后能加上去，而不必改变客户端契约。
+动态 backend 选择、超出挂载卷范围的跨实例持久状态，以及按 identity 的配额。多副本 leader election 和运维 Web 控制台现在已经有了，并且都没有改动 SSH 客户端契约。annotation 方案和 identity 表的形状让协调逻辑不依赖客户端寻址实例的方式。
 
 ## 接着读
 

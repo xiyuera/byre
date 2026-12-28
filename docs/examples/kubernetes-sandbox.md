@@ -8,7 +8,7 @@ description: "The complete Kubernetes recipe for byre: template, warm pool, clai
 byre in front of a Kubernetes-native sandbox controller. The gateway turns "this SSH key
 connected" into "create/extend/release one claim for it"; the controller does the rest.
 
-The controller used here is [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox)
+The controller used here is `kubernetes-sigs/agent-sandbox`
 (`extensions.agents.x-k8s.io/v1beta1`). byre does not implement it and does not depend on it
 in code — the CRD group, version, kind and endpoint field are all configuration, so a
 different controller with the same shape works with no rebuild.

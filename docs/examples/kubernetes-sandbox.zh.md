@@ -7,7 +7,7 @@ description: "Kubernetes 上的完整配方：SandboxTemplate、热池、claims�
 
 byre 站在一个 Kubernetes 原生的 sandbox controller 前面。gateway 把"这把 SSH 密钥连上来了"变成"为它 create/extend/release 一个 claim"；剩下的 controller 做。
 
-这里用的 controller 是 [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox)
+这里用的 controller 是 `kubernetes-sigs/agent-sandbox`
 （`extensions.agents.x-k8s.io/v1beta1`）。byre 不实现它，代码里也不依赖它 —— CRD 的 group、version、
 kind 和 endpoint 字段全是配置，所以另一个形状相同的 controller 不用重新编译就能用。
 

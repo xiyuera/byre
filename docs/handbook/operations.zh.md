@@ -282,16 +282,18 @@ ConfigMap 来退出这条要求。即使带这个参数，省略也会作为警�
 
 ## 健康检查
 
-`:8099` 上有六个路径（只读状态查询 API 见[租约状态查询 API](#lease-status-api)）：
+`:8099` 上提供以下端点（详见[租约状态查询 API](#lease-status-api)与[管理鉴权与管理 API](#management-api)）：
 
 | 端点 | 问题 | 使用者 |
 |---|---|---|
 | `GET :8099/healthz` | 进程活着吗？打印二进制里的 `ok <version>` | livenessProbe |
 | `GET :8099/readyz` | 这个进程能 provision instance 吗？ | readinessProbe |
 | `GET :8099/metrics` | Prometheus 文本 | 抓取 |
-| `GET :8099/status` | 只读的租约与实例 JSON 快照 | 运维人员、观测器、`byre status` |
-| `GET :8099/ui` | 单页 HTML 租约面板，每 10 秒自动刷新 `/status` | 浏览器前的人类用户 |
-| `POST :8099/drain` | 开始排空：`/readyz` 变为 503、拒绝新的 SSH 连接、释放 leader Lease，已有会话继续运行，直到 `byre_ssh_live_conns` 归零或 `-drain-timeout` 到期 | 滚动更新前排空 pod 的运维脚本 |
+| `GET :8099/status` | 只读的租约与实例 JSON 快照 | 运维人员、观测器、`byre status`、Web 控制台 |
+| `GET :8099/ui/` | React Web 控制台（中英双语、三个视图、默认只读）；`/ui` 以 `301` 跳到这里 | 浏览器前的人类用户 |
+| `GET :8099/api/v1/capabilities` | 公开只读的 `{"admin_enabled":true|false}` | Web 控制台、脚本 |
+| `POST :8099/drain` | 兼容排空入口：执行同样的排空并返回 `202` JSON；必须带 `Authorization: Bearer`（未配置 token 为 503 `admin_disabled`，匿名/错 token 为 401） | 滚动更新前排空 pod 的运维脚本 |
+| `/api/v1/admin/*` | 受 Bearer 保护的管理接口（`renew`、`release`、`rebuild`、`pool-target`、`drain`、`capabilities`、`operations/{id}`）；写接口还要 `Idempotency-Key` | 控制台管理模式、运维脚本 |
 
 没有 pool、或至少一个 instance 是热的、或最后一次填充创建了一个时，`/readyz` 为 200；
 否则为 503，其 body 写出 pool 目标、热数量和最后的错误（ADR-0011）。排空期间也为 503
@@ -303,8 +305,7 @@ provision 的 rollout 保持红色，而不是在一个坏掉的 pool 背后变�
 
 端口是编译进去的：`&http.Server{Addr: ":8099"}` 在 `cmd/byre/main.go:147`，没有配置键也
 没有参数。两个后果：同一台主机上的第二个 gateway 无法启动——它绑定 SSH 监听器，
-记录 `health endpoint failed: listen tcp :8099: bind: address already in use` 然后退出——而
-Deployment 绝不能让每个节点上调度两个副本（它本来就是设计成单副本的）。
+记录 `health endpoint failed: listen tcp :8099: bind: address already in use` 然后退出。共享同一个主机网络命名空间的两个进程不能同时绑定 `:8099`；Kubernetes Pod 各自有独立网络命名空间，多个网关副本不会因为 `:8099` 互相冲突。
 
 完整指标列表：
 
@@ -383,13 +384,17 @@ curl -s http://<pod-ip-or-service>:8099/status
       "last_seen": "2026-12-25T17:15:33Z",
       "idle_seconds": 65,
       "expired": false,
-      "refs": 0
+      "refs": 0,
+      "revision": "3f2a..."
     }
   ],
   "backends": [
-    {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0}
+    {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0, "pool_inflight": 1}
   ],
-  "ttl_seconds": 1800
+  "ttl_seconds": 1800,
+  "grace_seconds": 60,
+  "draining": false,
+  "role": "leader"
 }
 ```
 
@@ -408,25 +413,29 @@ curl -s http://<pod-ip-or-service>:8099/status
 | `idle_seconds` | 距 `last_seen` 的秒数（四舍五入到 0.1 秒，最小 0）；`last_seen` 未知时为 0 |
 | `expired` | `refs == 0` 且空闲时长达到或超过 reaper 的 `ttl + grace` 门槛（副本上只来自 store 的行 `refs` 记为 0）；查询本身绝不触发回收或改动 TTL |
 | `refs` | 本副本跟踪到的打开连接数（只来自 store 的行在 follower 上为 0） |
-| `ttl_seconds` | 配置的 lease `ttl`（秒），供 `byre status` 和 `/ui` 显示；过期判定仍按 `ttl + grace` 计算 |
+| `revision` | 每条租约的不透明 revision 标记；管理写必须把它作为 `expected_revision` 回传，过期写入会以 `409` 拒绝 |
+| `ttl_seconds` | 配置的 lease `ttl`（秒），供 `byre status` 和 `/ui/` 显示；过期判定仍按 `ttl + grace` 计算 |
+| `grace_seconds` | 配置的 `lease.grace`（秒）；reaper 的回收门槛是 `ttl_seconds + grace_seconds` |
+| `draining` | 当前副本是否正在排空 |
+| `role` | 当前副本的角色：`leader`、`follower`，未开启 leader election 时为 `standalone` |
 | `backends[].name` | 配置的 backend 名 |
 | `backends[].instances` | backend 的 `List` 返回的实例数（`endpoints` 下为配置的全部 endpoint 数）；仅在 `List` 返回错误时省略。无法列举而返回空列表的 driver（如未配 `command.list` 的 `command`）报 `0` 且不出现 `error` 字段 |
 | `backends[].warm_pool` | byre 热池中当前的热实例数（`endpoints`、`command` 等无池 backend 为 0） |
 | `backends[].pool_target` | 配置的池大小（`pool_size`），未配置池时为 0 |
+| `backends[].pool_inflight` | 该 backend 当前正在创建中的池实例数 |
 | `backends[].error` / `store_error` | 仅在列对应 backend 或 lease store 失败时出现 |
 
 `/metrics` 及其 follower 语义不变：follower 仍然导出它自己进程内的 `byre_leases_*` gauge（在
 follower 上为 0）。需要租约视图（而不是进程内计数器）时，请用 `GET /status`，或者查询两个副本后
 按 `identity` 合并。
 
-### 人类视图：`byre status` 与 `/ui` {#human-status-views}
+### 人类视图：`byre status` 与 Web 控制台 {#human-status-views}
 
-`byre` 二进制自身还提供两个人类直接使用的只读入口：命令行子命令和网页。两者都不需要
-Kubernetes 凭据，只读取 `GET /status` 的数据。
+`byre` 二进制还提供只读的命令行子命令。它不需要 Kubernetes 凭据，只读取 `GET /status` 的数据。
 
 `byre status`（别名 `byre ls`）输出对齐的表格，列有 `IDENTITY`、`BACKEND`、`INSTANCE`、`PHASE`、
-`IDLE`、`TTL` 和 `LAST_SEEN`。已经超过回收门槛的行会在 `PHASE` 列标成 `Leased (stale)`。
-加 `--json` 则原样输出 `GET /status` 返回的 JSON 文档。
+`IDLE`、`TTL` 和 `LAST_SEEN`。已经超过回收门槛的行会在 `PHASE` 列标成带 `(stale)` 的形式。加 `--json`
+原样输出 `GET /status` 返回的 JSON；`--timeout` 可改 HTTP 超时（默认 `10s`）。
 
 ```sh
 # gateway 容器内默认连 http://127.0.0.1:8099：
@@ -436,21 +445,104 @@ kubectl exec -n byre-system deploy/byre -- byre status --json
 # 本机通过 port-forward 查看：
 kubectl port-forward -n byre-system svc/byre 8099:8099
 byre status                          # 或：byre status --url http://127.0.0.1:8099
-BYRE_URL=http://127.0.0.1:8099 byre status --json
+BYRE_URL=http://127.0.0.1:8099 byre ls --json
 ```
 
-`--url` 既可以传基础地址（`http://host:8099`），也可以传完整的 `http://host:8099/status`，
-环境变量 `BYRE_URL` 用来改默认值。正常退出码为 0；端点连不上、返回非 200 或返回非 JSON 时为 1；
-参数写错时为 2。
+`--url` 既可以传基础地址（`http://host:8099`），也可以传完整的 `http://host:8099/status`，环境变量 `BYRE_URL`
+用来改默认值。正常退出码为 0；端点连不上、返回非 200 或返回非 JSON 时为 1；参数写错时为 2。
 
-`GET :8099/ui` 返回一个自包含的单页 HTML（内联 CSS 与 JavaScript，不引用外部字体、脚本或 CDN）。
-页面打开时以及之后每 10 秒调用一次 `fetch('/status')`，用与命令行相同的租约列展示数据，把
-`expired`（stale）的行标红并加上 `stale` 徽标。刷新失败时页面保留上一次成功加载的数据并显示错误
-横幅。页面上没有任何操作按钮，也不发送写请求。在本机执行上面的 `kubectl port-forward` 后，用
-浏览器打开 `http://localhost:8099/ui` 即可查看。与 `/status` 和 `/metrics` 一样，`:8099` 本身没有
-鉴权，请只让它留在 Pod 网络和 ClusterIP Service 内。
+#### Web 控制台（`/ui/`）{#web-console}
 
-## 开启 lease 存储
+`GET :8099/ui/` 提供从 `cmd/byre/web/dist` 内嵌进二进制的 React 19 Web 控制台（带哈希的静态资源和 favicon 都从
+`/ui/` 下提供，CSP 限定 `script-src 'self'`，不引用外部字体或 CDN）。访问 `/ui` 会以 `301` 跳到 `/ui/`。该
+控制台已合入 `main`，随 v1.3.0 之后的下一个版本进入正式镜像，`v1.3.0` 镜像中还没有。
+
+```sh
+kubectl port-forward -n byre-system svc/byre 8099:8099
+# 浏览器打开 http://localhost:8099/ui/
+```
+
+- 三个 hash 路由视图：Overview（`/ui/#/overview`）、Leases（`/ui/#/leases`）和 Backends（`/ui/#/backends`）。
+  语言默认跟随浏览器（中文或英文），顶栏可切换并把选择记在 `localStorage`。界面是浅色主题。
+- 便于排障的只读视图：汇总卡片、按回收或故障风险排好序的关注列表，以及后端容量面板。静态 `endpoints` 池显示
+  中性的「固定主机池」（英文 `Fixed host pool`）并附说明，表明固定主机池不统计实例数。数据每 10 秒自动刷新，
+  手动暂停或浏览器标签页不可见时不刷新；刷新失败时保留上一次成功的数据并显示错误提示。
+- 租约详情抽屉与深链：点开租约会出现详情抽屉，并把地址写成 `/ui/#/leases?selected=<identity>`；直接打开这个
+  链接会定位到同一条租约（租约已不存在时参数会被清掉）。
+- 默认只读：未进入管理模式时不发送任何修改状态的请求，也没有 byre 自我升级或模板修改按钮。和 `/status`、
+  `/metrics` 一样，`8099` 的只读侧自身不带鉴权，请通过 ClusterIP、Pod 网络或 `kubectl port-forward` 访问。
+
+<img src="/assets/web-console-overview.zh-CN.png" alt="byre Web 控制台概览">
+
+<img src="/assets/web-console-lease-details.zh-CN.png" width="360" alt="租约详情抽屉">
+
+### 控制台里的管理模式
+
+服务端配置了 `BYRE_ADMIN_TOKEN`（即 `admin_enabled` 为 true）后，点「启用管理模式」会要求输入 token，并把它
+存进当前标签页的 `sessionStorage`（退出管理模式会删除该 token 并清掉管理能力的缓存）。管理请求以
+`Authorization: Bearer <token>` 发送。界面上显示哪些按钮取决于 `GET /api/v1/admin/capabilities`：
+
+| 控制台操作 | 调用的 API | 出现条件与确认方式 |
+|---|---|---|
+| 重置空闲计时 | `POST /api/v1/admin/leases/renew` | 带最新 `expected_revision`；更新 `last_seen` |
+| 释放租约 | `POST /api/v1/admin/leases/release` | 输入完整 `identity` 确认；关闭活跃连接并释放实例 |
+| 重建实例 | `POST /api/v1/admin/leases/rebuild` | 仅在该 backend `can_rebuild` 为 true 时显示（`endpoints` 不支持）；输入完整 `identity` |
+| 排空副本 | `POST /api/v1/admin/drain` | 输入 `DRAIN` 确认；触发[安全重启或升级](#restarting-or-upgrading-safely)中的优雅排空 |
+| 调整预热池 target | `POST /api/v1/admin/backends/pool-target` | 仅在后端 `can_edit_pool` 为 true 时可调；带最新 `expected_target` |
+
+每次发写请求前，控制台会先以 `cache: no-store` 重新拉取 `/status` 拿到当前 `revision` 或 `pool_target`，并给
+每个写请求带上 `Idempotency-Key`（16–128 个字符）。租约写请求带 `expected_revision`，释放和重建还要求
+`confirmation` 等于完整 `identity`。release、rebuild 与池 target 调整返回 `202` 和一个 operation 对象，控制台
+通过 `GET /api/v1/admin/operations/{operation_id}` 轮询到终态。遇到 `409`（`lease_changed` 或
+`pool_target_changed`）、后端报错，或写请求/轮询中途断网导致结果不明时，它只会重新拉取 `/status` 并显示「结果
+未确认」横幅，不会自动重发那条 POST。revision 冲突的 `409` 会在 `details.current_revision` 里给出当前版本号。
+
+## 管理鉴权与管理 API {#management-api}
+
+管理鉴权只看 `byred` 的一个环境变量 `BYRE_ADMIN_TOKEN`：
+
+- 必须是至少 32 字节的有效 UTF-8 字符串；如果设置了非空值却不满足条件，`byred` 启动时打印
+  `invalid admin token configuration` 并以退出码 2 退出。
+- 未设置该变量时管理功能关闭，网关严格只读：所有 `/api/v1/admin/*` 请求以及 `POST /drain` 都返回 `503`，
+  错误码为 `admin_disabled`。
+- 配置之后，匿名或错误 token 调用这些端点返回 `401`（`unauthorized`，带 `WWW-Authenticate: Bearer`）。请求必须
+  带 `Authorization: Bearer <token>`。
+- 受保护的写端点还要求 16–128 个可见字符的 `Idempotency-Key`（同一个 key 配不同 body 会返回 `409
+  idempotency_conflict`），以及 `Content-Type: application/json`。相同 key 与相同 body 的重试直接返回首次
+  结果，不会把操作执行第二遍。`GET /api/v1/admin/capabilities` 与 `GET /api/v1/admin/operations/{id}` 只需
+  Bearer 头。
+- 浏览器写请求如果带 `Origin`，其 Host 部分必须与请求 `Host` 一致，否则返回 `403`；不带 `Origin` 的 `curl`
+  命令正常放行。发到 follower 上的写请求会被转发给当前 leader 的内部地址执行。
+
+在 Kubernetes 上配置 token 时，先建 Secret，再把它的值作为 `BYRE_ADMIN_TOKEN` 注入容器：
+
+```sh
+kubectl -n byre-system create secret generic byre-admin --from-literal=token="$(openssl rand -hex 32)"
+```
+
+仓库里的 `deploy/admin-secret.example.yaml` 给出了对应的 Secret 写法（键名为 `token`）。使用 Helm 时，保持
+`admin.existingSecret` 为空即维持只读；或把它设成预先创建的 Secret 名称，并用 `admin.secretKey`（默认 `token`）
+指定键名（见 `charts/byre/values.yaml`），chart 就会把 `BYRE_ADMIN_TOKEN` 注入环境变量，token 本身不会写进
+values 或 ConfigMap。
+
+`:8099` 上的管理相关端点如下：
+
+| 方法与路径 | 鉴权 | 作用 |
+|---|---|---|
+| `GET /api/v1/capabilities` | 无（公开只读） | 返回 `{"admin_enabled":true|false}` |
+| `GET /api/v1/admin/capabilities` | Bearer | 返回 `role` 及每个后端的 `release_behavior`、`can_rebuild`、`can_edit_pool`、`pool_target` |
+| `POST /api/v1/admin/leases/renew` | Bearer + `Idempotency-Key` | JSON `{"identity","expected_revision"}`；同步返回 `200` 与新 `revision`、`last_seen` |
+| `POST /api/v1/admin/leases/release` | Bearer + `Idempotency-Key` | JSON `{"identity","expected_revision","confirmation","force"}`，`confirmation` 须等于 `identity`；返回 `202` operation |
+| `POST /api/v1/admin/leases/rebuild` | Bearer + `Idempotency-Key` | 同上；静态 `endpoints` 后端不支持（报 `unsupported`）；返回 `202` operation |
+| `POST /api/v1/admin/backends/pool-target` | Bearer + `Idempotency-Key` | JSON `{"backend","target","expected_target","confirmation":true}`；返回 `202` operation |
+| `POST /api/v1/admin/drain` | Bearer + `Idempotency-Key` | JSON `{"confirmation":"DRAIN"}`；返回 `202` `{"status":"draining","request_id":"..."}` |
+| `GET /api/v1/admin/operations/{operation_id}` | Bearer | 查询异步操作状态（`queued`、`running`、`succeeded`、`failed`）以及 `result` 或 `error` |
+
+公网只读原则：`/healthz`、`/readyz`、`/metrics`、`/status`、`/ui/` 与 `/api/v1/capabilities` 都不带凭据。请把
+`:8099` 留在 Pod 网络与 ClusterIP Service 内，未经网络策略和访问控制不要用公网 LoadBalancer 或 Ingress 对外暴露。
+Bearer token 保护的是修改操作而不是读取；在不信任的网络里仍应限制谁能连到管理监听端口。
+
+## 开启 lease 存储## 开启 lease 存储
 
 默认情况下 lease 表活在内存里：重启即清空，每个 identity 冷启动，而
 它此前用的 instance 还在运行。设置 `lease.store: crd` 把表搬进 `ByreLease` 对象，
@@ -698,8 +790,16 @@ curl -s http://<pod-ip>:8099/metrics | grep byre_leader_
    不走 drain 就没有连接交接：普通的 `kubectl rollout restart` 或 `set image` 会结束所有存活会话，
    包括 `ssh -L` 隧道。因此 pod 在数秒内退出，而不是等完 `terminationGracePeriodSeconds`——那是上限，
    不是预期时长。
-9. **需要会话跨滚动存活时，先排空再替换 pod。** 对即将替换的 pod 发送 `POST :8099/drain`
-   （例如 `curl -X POST http://<pod-ip>:8099/drain`），它立即返回 202，并在该进程内启动热更流程：
+9. **需要会话跨滚动存活时，先排空再替换 pod。** 对即将替换的 pod 发送 `POST :8099/drain` 时必须带上管理
+   Bearer token（在包含管理 API 的新构建中）：
+
+   ```sh
+   curl -fsS -X POST -H "Authorization: Bearer $BYRE_ADMIN_TOKEN" http://<pod-ip>:8099/drain
+   ```
+
+   它返回 `202` 和 JSON `{"status":"draining","request_id":"..."}`。如果目标进程没有配置
+   `BYRE_ADMIN_TOKEN`，调用会以 `503 admin_disabled` 失败；如果已配置但请求没带或带错 token，则返回
+   `401 unauthorized`，pod 也不会开始排空。拿到 `202` 表示该进程内已启动热更流程：
    - `/readyz` 立刻变为 503，Service 不再往这里派新流量。
    - 发往该 pod 的新 SSH 连接在握手前就被关闭；排空中的 pod 既不本地服务新连接，也不转发给同伴。
    - leader 立即释放 Lease（写入空 holder identity），所以同伴或新版本 pod 约一个 retry period
@@ -750,7 +850,9 @@ instance 自己 sshd 的 22 端口、以及 adoption 和 pool 计数器。因为
 1. 用新二进制对当前文件跑 `byre -check-config`。
 2. 滚动 Deployment；管理器在启动时 adopt 存活的 instance（ADR-0002 的后果）。需要让存活会话跨滚动
    保留时，先对每个旧 pod 执行 drain（`POST :8099/drain`），见
-   [安全重启或升级](#restarting-or-upgrading-safely)第 9 条。
+   [安全重启或升级](#restarting-or-upgrading-safely)第 9 条。注意新版本给 `/drain` 加上了 Bearer 要求
+   （v1.3.0 允许匿名调用）：滚动前先建好管理 Secret 并配置 `BYRE_ADMIN_TOKEN`（或 Helm 的
+   `admin.existingSecret`），同时给所有升级脚本加上 `-H "Authorization: Bearer $BYRE_ADMIN_TOKEN"`。
 3. 观察 `byre_leases_active + byre_leases_adopted_pending` 回到此前
    `byre_leases_active` 的值；永久下降意味着 adoption 失败，instance 正在仍持有状态的
    客户端下面被重建。

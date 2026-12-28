@@ -19,7 +19,7 @@ The SSH gateway for agent sandboxes.
 
 [Start in 30 seconds](getting-started/quickstart.md){ .md-button .md-button--primary }
 [Read the design](handbook/architecture.md){ .md-button }
-[GitHub](https://github.com/xiyuera/byre){ .md-button .md-button--github }
+[Operations](handbook/operations.md){ .md-button }
 
 </div>
 
@@ -85,15 +85,27 @@ released.
 | A runnable example per provisioning shape | [Examples](examples/index.md) | no |
 | To see everything at once | [Documentation index](documentation-index.md) | — |
 
+## Web console
+
+On builds that include the React console (merged on `main`, shipping in the release after v1.3.0), the
+gateway serves a bilingual English/Chinese console at `/ui/` on port `8099`: Overview, Leases and
+Backends views, risk-ordered lease triage, read-only by default, and an optional token-protected
+management mode for renewing, releasing, rebuilding, draining and adjusting warm pools.
+
+<img src="/assets/web-console-overview.en.png" alt="byre web console overview">
+
+See [Operations](handbook/operations.md#human-status-views) for access, screenshots of the detail drawer,
+and management API examples.
+
 ## Status
 
-1.1. Identity, lease, warm pool and adoption across restarts are verified on a real cluster; of the
-four provisioning shapes only `claims` has a cluster run. An automated end-to-end gate runs on every
-change in CI — it exercises the lease lifecycle against a throwaway cluster, with two checks marked
-N/A (one needs an unmanaged sshd host, one needs CRD-backed storage).
-
-Single replica is a hard constraint. [Limits](limits.md) lists what is deliberately absent, including
-why. What lands next is in the [roadmap](roadmap.md); what a 1.x minor version will not break is in
+Latest release: **v1.3.0**, which added voluntary drain for hot rolling upgrades on top of leader
+election and multi-replica forwarding. Identity, lease, warm pool and adoption across restarts have been
+verified on a real cluster, and an automated end-to-end gate runs in CI on changes that touch code (it
+skips on runners without a container runtime). Multi-replica deployment is supported, while an open SSH
+session stays bound to the pod that holds it. [Limits](limits.md) explains that boundary and what is
+deliberately out of scope. The web console and Bearer-protected management API above are not in the
+v1.3.0 image; they ship in the next release after v1.3.0. What a 1.x minor version will not break is in
 [stability](stability.md).
 
 Apache-2.0. Renamed from `keypod` — not affiliated with any same-named project, and the licence grants no

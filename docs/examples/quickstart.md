@@ -85,6 +85,6 @@ The Docker quickstart has no cluster to put a CRD in, so it runs the gateway wit
 `lease.store: memory`. A restart re-provisions every identity, and an instance deleted behind the
 gateway's back keeps its dead address until the ttl expires.
 
-With a cluster, `lease.store: crd` (the shipped default) puts the table in `ByreLease` objects that
+With a cluster, `lease.store: crd` (the Helm chart default; a bare binary config defaults to `memory`) puts the table in `ByreLease` objects that
 survive restarts and are readable with `kubectl get byl`. See
 ADR-0013 for why the table moved and what it cost.

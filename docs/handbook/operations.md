@@ -289,16 +289,18 @@ ConfigMap. Even with the flag, the omission is printed as a warning.
 
 ## Health
 
-Six paths exist on `:8099` (see [Lease status API](#lease-status-api)):
+The `:8099` listener serves the endpoints below (see [Lease status API](#lease-status-api) and [Management API](#management-api)):
 
 | endpoint | question | used by |
 |---|---|---|
 | `GET :8099/healthz` | is the process alive? prints `ok <version>` from the binary | livenessProbe |
 | `GET :8099/readyz` | can this process provision instances? | readinessProbe |
 | `GET :8099/metrics` | Prometheus text | scraping |
-| `GET :8099/status` | JSON lease and instance snapshot, read-only | operators, observers, `byre status` |
-| `GET :8099/ui` | single-page HTML lease dashboard, auto-refreshes `/status` every 10s | humans in a browser |
-| `POST :8099/drain` | start a drain: `/readyz` goes 503, new SSH connections are refused, the leader Lease is released, and existing sessions keep running until `byre_ssh_live_conns` hits 0 or `-drain-timeout` expires | operators draining a pod before a rollout |
+| `GET :8099/status` | JSON lease and instance snapshot, read-only | operators, observers, `byre status`, web console |
+| `GET :8099/ui/` | React web console (English/Chinese, three views, read-only by default); `/ui` redirects `301` here | humans in a browser |
+| `GET :8099/api/v1/capabilities` | public read-only `{"admin_enabled":true|false}` | web console, scripts |
+| `POST :8099/drain` | legacy drain alias: starts the same drain, returns `202` JSON; **requires `Authorization: Bearer`** (503 `admin_disabled` when unset, 401 otherwise) | operators draining a pod before a rollout |
+| `/api/v1/admin/*` | Bearer-protected management endpoints (`renew`, `release`, `rebuild`, `pool-target`, `drain`, `capabilities`, `operations/{id}`); writes also need `Idempotency-Key` | web console management mode, admin scripts |
 
 `/readyz` is 200 when there is no pool, or at least one instance is warm, or the last fill created one; it
 is 503 otherwise and its body names the pool target, the warm count and the last error (ADR-0011). It is
@@ -310,8 +312,9 @@ instances it hands out may be broken in ways only a real session reveals (see
 
 The port is compiled in: `&http.Server{Addr: ":8099"}` in `cmd/byre/main.go:147`, with no config key and
 no flag. Two consequences: a second gateway on the same host cannot start — it binds its SSH listener,
-logs `health endpoint failed: listen tcp :8099: bind: address already in use` and shuts down — and the
-Deployment must never schedule two replicas per node (it is single-replica by design anyway).
+logs `health endpoint failed: listen tcp :8099: bind: address already in use` and shuts down. Two processes
+that share a host network namespace cannot both bind `:8099`; Kubernetes pods each have their own network
+namespace, so multiple gateway replicas do not collide on this port.
 
 The complete metric list:
 
@@ -395,13 +398,17 @@ still returned.
       "last_seen": "2026-12-25T17:15:33Z",
       "idle_seconds": 65,
       "expired": false,
-      "refs": 0
+      "refs": 0,
+      "revision": "3f2a..."
     }
   ],
   "backends": [
-    {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0}
+    {"name": "sandbox", "instances": 8, "warm_pool": 0, "pool_target": 0, "pool_inflight": 1}
   ],
-  "ttl_seconds": 1800
+  "ttl_seconds": 1800,
+  "grace_seconds": 60,
+  "draining": false,
+  "role": "leader"
 }
 ```
 
@@ -420,25 +427,31 @@ still returned.
 | `idle_seconds` | Seconds since `last_seen` (rounded to 0.1s, clamped at 0); 0 when `last_seen` is unknown |
 | `expired` | `refs == 0` and `idle` is at or beyond the reaper horizon `ttl + grace` (store-only rows on a replica report `refs: 0`); the query itself never reaps or modifies TTL |
 | `refs` | Open connections tracked by this replica (0 on followers for store-only rows) |
-| `ttl_seconds` | Configured lease `ttl` in seconds (also shown by `byre status` and `/ui`); stale/expired rows are judged against `ttl + grace` |
+| `revision` | Opaque per-lease revision token; management writes must send it back as `expected_revision` so stale writes fail with `409` |
+| `ttl_seconds` | Configured lease `ttl` in seconds (also shown by `byre status` and `/ui/`); stale/expired rows are judged against `ttl + grace` |
+| `grace_seconds` | Configured `lease.grace` in seconds; the reaper horizon is `ttl_seconds + grace_seconds` |
+| `draining` | Whether this replica is currently draining |
+| `role` | This replica's role: `leader`, `follower`, or `standalone` when leader election is not enabled |
 | `backends[].name` | Configured backend name |
 | `backends[].instances` | Number of instances the backend's `List` returned (`endpoints`: total configured endpoints); omitted only when `List` returns an error. Drivers that cannot list and return an empty result (such as `command` without `command.list`) report `0` with no `error` field |
 | `backends[].warm_pool` | Warm instances currently in byre's pool (0 for backends without a pool, such as `endpoints` and `command`) |
 | `backends[].pool_target` | Configured pool size (`pool_size`), 0 when no pool is configured |
+| `backends[].pool_inflight` | Instance creations currently in flight for this backend's pool |
 | `backends[].error` / `store_error` | Present only when listing that backend or the lease store failed |
 
 `/metrics` and its follower semantics are unchanged: a follower still exports its own process-local
 `byre_leases_*` gauges (which read 0 there). Use `GET /status` — or query both replicas and combine by
 `identity` — when you want the lease view rather than per-process counters.
 
-### Human views: `byre status` and `/ui` {#human-status-views}
+### Human views: `byre status` and the web console {#human-status-views}
 
-The `byre` binary itself also has a read-only CLI subcommand and an HTML page for humans. Neither
-takes Kubernetes credentials, and both read only `GET /status`.
+The `byre` binary also has a read-only CLI subcommand. It takes no Kubernetes credentials and reads only
+`GET /status`.
 
 `byre status` (alias `byre ls`) prints an aligned table with `IDENTITY`, `BACKEND`, `INSTANCE`,
-`PHASE`, `IDLE`, `TTL` and `LAST_SEEN` columns. Rows that are already past the reaper horizon are
-marked `Leased (stale)` in `PHASE`. `--json` prints the same JSON document `GET /status` returns.
+`PHASE`, `IDLE`, `TTL` and `LAST_SEEN` columns. Rows past the reaper horizon are marked `(stale)` in
+`PHASE`. `--json` prints the exact JSON document `GET /status` returns. `--timeout` sets the HTTP timeout
+(default `10s`).
 
 ```sh
 # Inside the gateway container it defaults to http://127.0.0.1:8099:
@@ -448,22 +461,117 @@ kubectl exec -n byre-system deploy/byre -- byre status --json
 # From your workstation via port-forward:
 kubectl port-forward -n byre-system svc/byre 8099:8099
 byre status                          # or: byre status --url http://127.0.0.1:8099
-BYRE_URL=http://127.0.0.1:8099 byre status --json
+BYRE_URL=http://127.0.0.1:8099 byre ls --json
 ```
 
 `--url` accepts either the base URL (`http://host:8099`) or the full endpoint URL
-(`http://host:8099/status`), and `BYRE_URL` sets the default. Exit status is `0` on success, `1`
-when the endpoint cannot be reached or returns non-200 / non-JSON data, and `2` for bad usage.
+(`http://host:8099/status`), and `BYRE_URL` sets the default. Exit status is `0` on success, `1` when the
+endpoint cannot be reached or returns non-200 / non-JSON data, and `2` for bad usage.
 
-`GET :8099/ui` serves a self-contained HTML page (inline CSS and JavaScript, no external fonts,
-scripts or CDN links) with summary cards and the same lease columns. It calls `fetch('/status')`
-on load and every 10 seconds, highlights `expired` (stale) rows in red with a `stale` badge, and
-keeps showing the last loaded data with a banner if a refresh fails. It has no buttons and makes
-no mutating requests. To open it from a workstation, run the `kubectl port-forward` above and
-visit `http://localhost:8099/ui` in a browser. Like `/status` and `/metrics`, port `8099` has no
-auth of its own, so keep it on the pod network and ClusterIP Service.
+#### Web console (`/ui/`) {#web-console}
 
-## Turning on the lease store
+`GET :8099/ui/` serves the React 19 web console embedded from `cmd/byre/web/dist` (hashed static assets
+and favicon served under `/ui/`; `script-src 'self'`, no external fonts or CDN). `/ui` redirects `301`
+to `/ui/`. Builds from `main` that include this console ship it in the release after v1.3.0; it is not in
+the v1.3.0 image.
+
+```sh
+kubectl port-forward -n byre-system svc/byre 8099:8099
+# Open http://localhost:8099/ui/
+```
+
+- **Three hash-routed views:** Overview (`/ui/#/overview`), Leases (`/ui/#/leases`) and Backends
+  (`/ui/#/backends`). The UI follows the browser language (English/Chinese) by default; the header
+  selector switches it and stores the choice in `localStorage`. It is a light-themed interface.
+- **Triage-oriented read view:** summary cards, a risk-ordered attention list for reclaim and failure
+  states, and backend capacity with a `Fixed host pool` / `固定主机池` label for static `endpoints`
+  pools (with a note that fixed pools do not count instances). Data auto-refreshes every 10 seconds,
+  pausing when the user pauses it or the browser tab is hidden. Failed refreshes keep the last loaded
+  snapshot and surface an error.
+- **Lease detail drawer and deep links:** selecting a lease opens a drawer and sets
+  `/ui/#/leases?selected=<identity>`; opening that URL directly opens the same lease (if the lease
+  disappears, the parameter is cleared).
+- **Read-only by default:** without management mode it issues no mutating requests. There is no byre
+  self-upgrade button and no template-edit button. Like `/status` and `/metrics`, port `8099` has no
+  read-side authentication, so reach `/ui/` over ClusterIP, the pod network or `kubectl port-forward`.
+
+<img src="/assets/web-console-overview.en.png" alt="byre web console overview">
+
+<img src="/assets/web-console-lease-details.en.png" width="360" alt="Lease details drawer">
+
+### Management mode in the console
+
+When `BYRE_ADMIN_TOKEN` is configured on the server (`admin_enabled: true`), clicking **Enable management
+mode** prompts for the token and stores it in `sessionStorage` for the current browser tab (exiting
+management mode removes it and clears cached admin capabilities). Management calls send
+`Authorization: Bearer <token>`. The actions shown depend on `GET /api/v1/admin/capabilities`:
+
+| Console action | API | Availability and confirmation |
+|---|---|---|
+| Reset idle timer | `POST /api/v1/admin/leases/renew` | Sends fresh `expected_revision`; updates `last_seen` |
+| Release lease | `POST /api/v1/admin/leases/release` | Requires typing the full `identity`; closes active connections and releases the instance |
+| Rebuild instance | `POST /api/v1/admin/leases/rebuild` | Shown only when the backend's `can_rebuild` is true (not for `endpoints`); requires full `identity` |
+| Drain replica | `POST /api/v1/admin/drain` | Requires typing `DRAIN`; starts the graceful drain described in [Restarting or upgrading safely](#restarting-or-upgrading-safely) |
+| Adjust warm pool target | `POST /api/v1/admin/backends/pool-target` | Shown for backends with `can_edit_pool`; uses fresh `expected_target` |
+
+The console refreshes `/status` with `cache: no-store` before any write to obtain the current `revision`
+or `pool_target`, and sends `Idempotency-Key` (16–128 characters) on every management write. Lease writes
+carry `expected_revision` and destructive lease writes carry `confirmation: <full identity>`. Release,
+rebuild and pool-target changes return `202` with an operation object; the UI polls
+`GET /api/v1/admin/operations/{operation_id}` until it reaches a terminal state. On `409`
+(`lease_changed` or `pool_target_changed`), on backend failure, or when the network drops mid-write or
+mid-poll so the outcome is unknown, it refetches `/status` and shows an unconfirmed-result banner rather
+than automatically replaying the POST. A `409` revision conflict includes `details.current_revision`.
+
+## Management authentication and API {#management-api}
+
+Management authentication is controlled by one environment variable on `byred`, `BYRE_ADMIN_TOKEN`:
+
+- It must be valid UTF-8 of **at least 32 bytes**; an invalid non-empty value makes `byred` log
+  `invalid admin token configuration` and exit with code 2 at startup.
+- When unset, management is disabled and **strictly read-only**: every `/api/v1/admin/*` request and
+  `POST /drain` returns `503` with error code `admin_disabled`.
+- Once set, anonymous or wrong-token calls to those endpoints return `401` (`unauthorized`,
+  `WWW-Authenticate: Bearer`). A valid token is required as `Authorization: Bearer <token>`.
+- Protected write endpoints also require `Idempotency-Key` of 16–128 visible characters (reusing a key
+  with a different body returns `409 idempotency_conflict`) and `Content-Type: application/json`.
+  Replaying the same key and body returns the cached response instead of running the write twice.
+  `GET /api/v1/admin/capabilities` and `GET /api/v1/admin/operations/{id}` need only the Bearer header.
+- When a browser sends an `Origin` header on a write, it must match the request `Host` (`403` otherwise);
+  plain CLI `curl` calls without `Origin` are accepted. Requests hitting a follower are forwarded to the
+  current leader's internal address, so write execution happens on the leader.
+
+To configure the token on Kubernetes, create a Secret and mount or inject it as `BYRE_ADMIN_TOKEN`:
+
+```sh
+kubectl -n byre-system create secret generic byre-admin --from-literal=token="$(openssl rand -hex 32)"
+```
+
+`deploy/admin-secret.example.yaml` in the repository shows the matching Secret manifest (key `token`).
+With Helm, leave `admin.existingSecret` empty for read-only operation, or set it to a pre-created Secret
+name and `admin.secretKey` (default `token`) in `charts/byre/values.yaml` so the chart injects
+`BYRE_ADMIN_TOKEN` without putting the token itself into values or ConfigMaps.
+
+The endpoints on `:8099`:
+
+| Method and path | Auth | Purpose |
+|---|---|---|
+| `GET /api/v1/capabilities` | none (public, read-only) | Returns `{"admin_enabled":true|false}` |
+| `GET /api/v1/admin/capabilities` | Bearer | `role` plus per-backend `release_behavior`, `can_rebuild`, `can_edit_pool`, `pool_target` |
+| `POST /api/v1/admin/leases/renew` | Bearer + `Idempotency-Key` | JSON `{"identity","expected_revision"}`; synchronous `200` with new `revision` and `last_seen` |
+| `POST /api/v1/admin/leases/release` | Bearer + `Idempotency-Key` | JSON `{"identity","expected_revision","confirmation","force"}` where `confirmation` equals `identity`; `202` operation |
+| `POST /api/v1/admin/leases/rebuild` | Bearer + `Idempotency-Key` | Same body; rejects static `endpoints` backends (`unsupported`); `202` operation |
+| `POST /api/v1/admin/backends/pool-target` | Bearer + `Idempotency-Key` | JSON `{"backend","target","expected_target","confirmation":true}`; `202` operation |
+| `POST /api/v1/admin/drain` | Bearer + `Idempotency-Key` | JSON `{"confirmation":"DRAIN"}`; `202` `{"status":"draining","request_id":"..."}` |
+| `GET /api/v1/admin/operations/{operation_id}` | Bearer | Polls an async operation: `status` (`queued`/`running`/`succeeded`/`failed`), `result` or `error` |
+
+Public read-only principle: `/healthz`, `/readyz`, `/metrics`, `/status`, `/ui/` and
+`/api/v1/capabilities` carry no credential. Keep `:8099` on the pod network and the ClusterIP Service;
+do not expose it through a public LoadBalancer or Ingress without network policy and access controls.
+The Bearer token protects mutations, not read access, and operators must still restrict who can reach
+the management listener on untrusted networks.
+
+## Turning on the lease store## Turning on the lease store
 
 By default the lease table lives in memory: a restart empties it, and every identity cold-starts while the
 instance it was using is still running. Setting `lease.store: crd` moves the table into `ByreLease` objects,
@@ -728,7 +836,15 @@ Two behaviours worth knowing:
    therefore exit in seconds instead of waiting out `terminationGracePeriodSeconds`, which is the ceiling,
    not the expected duration.
 9. **Drain before replacing a pod when sessions must survive the rollout.** `POST :8099/drain` on the pod
-   you are about to replace (for example `curl -X POST http://<pod-ip>:8099/drain`) returns 202 and
+   you are about to replace requires the admin Bearer token (in builds that carry the management API):
+
+   ```sh
+   curl -fsS -X POST -H "Authorization: Bearer $BYRE_ADMIN_TOKEN" http://<pod-ip>:8099/drain
+   ```
+
+   It returns `202` with JSON `{"status":"draining","request_id":"..."}`. Without `BYRE_ADMIN_TOKEN`
+   configured on the target it fails with `503 admin_disabled`; with a token configured, omitting or
+   mistyping it fails with `401 unauthorized` (and the pod does not start draining). A `202` response
    starts the hot-upgrade sequence in that process:
    - `/readyz` goes 503 immediately (Service stops sending new traffic here).
    - New SSH connections to that pod are closed before the handshake; a drained pod neither serves a new
@@ -785,7 +901,10 @@ those checks — a green `--allow-na` run is not evidence for them.
 1. `byre -check-config` with the new binary against the current file.
 2. Roll the Deployment; the manager adopts live instances on startup (ADR-0002 consequences). If live
    sessions must survive the rollout, drain each old pod first (`POST :8099/drain`) as described in
-   [Restarting or upgrading safely](#restarting-or-upgrading-safely) item 9.
+   [Restarting or upgrading safely](#restarting-or-upgrading-safely) item 9. Note that this management
+   change makes `/drain` require `Authorization: Bearer` where v1.3.0 accepted anonymous calls: create
+   the admin Secret and configure `BYRE_ADMIN_TOKEN` (or `admin.existingSecret` in Helm) **before** the
+   rollout and add `-H "Authorization: Bearer $BYRE_ADMIN_TOKEN"` to every upgrade script or runbook.
 3. Watch `byre_leases_active + byre_leases_adopted_pending` return to the previous value of
    `byre_leases_active`; a permanent drop means adoption failed and instances are being recreated under
    clients that still hold state.

@@ -80,6 +80,6 @@ Docker quickstart 没有集群可以放 CRD，所以它用 `lease.store: memory`
 重启会给每个 identity 重新 provision，而绕过 gateway 删掉的 instance 会一直占着它那个死地址，
 直到 ttl 过期。
 
-有集群的话，`lease.store: crd`（出厂默认）把表放进 `ByreLease` 对象，能熬过重启，
+有集群的话，`lease.store: crd`（Helm chart 默认；裸二进制默认 `memory`）把表放进 `ByreLease` 对象，能熬过重启，
 用 `kubectl get byl` 就能读。表为什么搬了家、代价是什么，见
 ADR-0013。

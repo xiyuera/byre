@@ -12,7 +12,7 @@ Two independent pieces run here, and they fail separately:
 
 byre does not implement the controller and does not link against it. The CRD group, version, kind and
 endpoint field are configuration, so any controller with the same shape works without a rebuild. The
-reference one is [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox).
+reference one is `kubernetes-sigs/agent-sandbox`.
 
 ```mermaid
 flowchart TB
@@ -115,8 +115,8 @@ Two things about the chart that are easy to trip over:
   (`ghcr.io/example/byre-sandbox`) that does not exist, so turning the sandbox half on by default would
   leave a warm pool `Pending` with no obvious cause. Turn it on *after* step 2.
 - **The chart does not install the `ByreLease` CRD.** It lives at `deploy/crd/byreleases.yaml` and has to
-  be applied separately with cluster-level rights. You only need it if you set `lease.store=crd`; the
-  in-memory default works without it. Note that `lease.store` is not exposed as a chart value yet — see
+  be applied separately with cluster-level rights. You only need it when `lease.store=crd` (a bare binary config defaults to `memory`, while the Helm
+  chart defaults `lease.store` to `crd`; see [Helm](../examples/helm-chart.md)) — see
   [Operations](../handbook/operations.md).
 
 ## Step 4 — connect

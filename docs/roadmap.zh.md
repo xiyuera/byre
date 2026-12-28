@@ -145,7 +145,6 @@ volumes 在创建时就固定了——这是取舍，不是障碍。这一条此
 
 ## 刻意不做的 {#deliberately-not-planned}
 
-- 一个 web UI。受众是自动化；一个 UI 会带来比产品本身更大的认证面。
 - Per-identity 的配额和计费。那属于调度器，不属于一个传输层。
 - 在浏览器里或用一个自定义协议重实现 SSH。标准 SSH 就是那个契约。
 - 文件级 lease store。一个必须熬过重启的非 Kubernetes 部署已经有两条路：即使所有 backend 都是

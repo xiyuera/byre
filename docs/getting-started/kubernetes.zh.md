@@ -10,7 +10,7 @@ description: "在 Kubernetes 上端到端跑起来的配方：SandboxTemplate、
 - 一个 **sandbox controller**，知道怎么从模板创建 pod 并维持一个热池；
 - **byre**，把「这把 SSH 密钥连进来了」变成「为它创建 / 延长 / 释放一个 claim」。
 
-byre 不实现这个 controller，也不链接它。CRD 的 group、version、kind 和 endpoint 字段都是配置，所以任何形状相同的 controller 都不用重新编译就能用。参考实现是 [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox)。
+byre 不实现这个 controller，也不链接它。CRD 的 group、version、kind 和 endpoint 字段都是配置，所以任何形状相同的 controller 都不用重新编译就能用。参考实现是 `kubernetes-sigs/agent-sandbox`。
 
 ```mermaid
 flowchart TB
@@ -106,7 +106,7 @@ helm install byre ./charts/byre -n byre --create-namespace \
 关于这个 chart，有两件事很容易踩：
 
 - `sandbox.enabled` 默认是 `false`。chart 里带的是一个不存在的占位镜像（`ghcr.io/example/byre-sandbox`），所以默认把 sandbox 那一半打开会让热池一直 `Pending` 而看不出原因。在第 2 步**之后**再打开它。
-- chart 不安装 `ByreLease` CRD。它在 `deploy/crd/byreleases.yaml`，得用集群级权限单独应用。只有你把 `lease.store=crd` 时才需要它；默认的内存存储不需要。注意 `lease.store` 目前还没有作为 chart value 暴露——见[运维](../handbook/operations.md)。
+- chart 不安装 `ByreLease` CRD。它在 `deploy/crd/byreleases.yaml`，得用集群级权限单独应用。只有 `lease.store=crd` 时才需要它（裸二进制默认是 `memory`，而 Helm chart 把 `lease.store` 默认为 `crd`，见 [Helm 安装](../examples/helm-chart.md)）——见[运维](../handbook/operations.md)。
 
 ## 第 4 步——连接
 

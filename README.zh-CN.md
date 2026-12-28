@@ -1,5 +1,7 @@
 # byre
 
+<img src="docs/assets/logo-readme.svg" alt="byre" width="56">
+
 [English](README.md) · **中文** · **[文档站 ↗](https://byre.xiyuera.site/)**
 
 [![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/)
@@ -11,10 +13,11 @@ agent 在租约有效期内独占一个实例。
 连接落到同一台机器上，客户端既不用保持 control master，也不用记住任何标识符：它认证时用的那把公钥，就是
 地址。
 
-> 状态：**1.1.0**。身份、租约、热池、重启后的接管在真实集群上验证过（`docs-internal/acceptance/`）；四种
-> provision 里只有 `claims` 有集群实测。自动化端到端门禁已在 CI 里跑——`.github/workflows/ci.yml` 的 `e2e` job
-> 对每次改动在 `kind` 上跑 `test/e2e/k8s.sh`，其中两项标记 N/A（接管需要重启过的网关；非托管主机的反例需要
-> 手工准备的 sshd）。单副本。见 [限制](#限制与已知问题)。
+> 状态：最新正式版为 **v1.3.0**，支持通过 leader election（`ha.enabled: true`）运行多副本，并支持用自愿排空
+> 做热滚动升级。四种 provision 形态（`endpoints`、`workloads`、`claims`、`command`）和基于 CRD 的租约存储
+> 都已在仓库里，CI 的 `e2e` job（`.github/workflows/ci.yml`）对每次改动跑自动化端到端门禁（没有容器运行时的
+> runner 上会跳过）。已建立的 SSH 会话仍归属持有它的那个 pod，见[限制](#限制与已知问题)。下文介绍的 React
+> 控制台和带 token 鉴权的管理 API 已合入 `main`，将随 **v1.3.0 之后的下一个版本**发布，`v1.3.0` 镜像里还没有。
 
 > 由 `keypod` 改名而来（见 `docs/rename-to-byre.md`）。与任何同名项目无关，未获其背书，也不派生自它们；
 > 这个名字指牛棚，许可证不授予任何商标权。
@@ -39,11 +42,11 @@ flowchart LR
 
 byre 自己不创建容器。它向**后端**要一个实例，拿回一条 `{id, addr, user, key}` 记录，所以"怎么通过 SSH
 够到实例"这部分对四种后端都一样；实例从哪来有四种形态——`endpoints`、`workloads`、`claims`、`command`——
-用哪种，是
-[配置](#配置后端的-sshd-从哪来)一节的内容。两个监听、没有数据库、没有 sidecar：`2222` 给 SSH 客户端，
-`8099` 给 `/healthz` 与 `/metrics`。租约表是集群里的一组 `ByreLease` 对象（默认
-`lease.store: crd`），所以重启后新进程先从 API server 接管活着的租约，再去预热。用
-`lease.store: memory` 时租约表随进程消失，同一场景改为依据 Kubernetes 后端写在实例上的身份注解重建。
+用哪种，见[配置](#配置后端的-sshd-从哪来)一节。两个监听、没有数据库、没有 sidecar：`2222` 给 SSH 客户端，
+`8099` 提供 `/healthz`、`/readyz`、`/metrics`、`/status` 和 `/ui/`。把 `lease.store` 设为 `crd`（Helm chart
+与 `deploy/config.example.yaml` 的默认值）会把租约表存成集群里的 `ByreLease` 对象，重启后新进程先从 API server
+接管活着的租约再去预热。`lease.store` 留空时租约表在进程内存里，重启改为依据 Kubernetes 后端写在实例上的身份
+注解重建。
 
 三个值得先知道的推论。共享私钥就是共享实例，所以密钥分发本身就是访问控制，配置里的别名只影响日志标签。
 空闲按墙上时钟计算，想事情超过 `ttl` + `grace` 的 agent 回来会看到新实例。实例不是存储：任何必须比租约活得
@@ -170,7 +173,7 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 \
 第二个身份（`identities` 里再加一把钥匙）拿到另一个端点。没登记过的钥匙在认证阶段就被拒：
 `Permission denied (publickey)`。
 
-**6. 看两个 HTTP 端点。** 可观测性只有这些：
+**6. 在 HTTP 监听上查健康与指标。** 包含新特性的构建还在同一端口提供 `/status` 和 `/ui/`：
 
 ```sh
 curl -s localhost:8099/healthz                  # ok dev (none, unknown)
@@ -183,6 +186,87 @@ curl -s localhost:8099/metrics | grep '^byre_'  # byre_up 1, byre_leases_idle 1,
 
 健康端口 `:8099` 是编进二进制的、不可配：同一台机器上的第二个网关会先绑上 SSH 监听，然后打出
 `health endpoint failed: listen tcp :8099: bind: address already in use` 并退出。
+
+## Web 控制台
+
+> 版本说明：React 控制台和带鉴权的管理 API 已合入 `main`，将随 v1.3.0 之后的下一个版本提供，不在 `v1.3.0`
+> 镜像中。现在要用请从源码构建。
+
+控制台挂在网关已有的 `:8099` 端口上，地址是 **`http://<gateway>:8099/ui/`**（`/ui` 会以 `301` 跳到 `/ui/`）。
+本机执行 `kubectl port-forward -n byre-system svc/byre 8099:8099` 后打开 `http://localhost:8099/ui/` 即可。
+和 `/status`、`/metrics` 一样，只读接口本身不做登录鉴权，请走 Pod 网络、ClusterIP 或 port-forward 访问，不要
+直接挂到无保护的公网 LoadBalancer 上。
+
+![byre Web 控制台概览](docs/assets/web-console-overview.zh-CN.png)
+
+- **三个视图，中英双语。** 用 hash 路由切换 `Overview`（`/ui/#/overview`）、`Leases`（`/ui/#/leases`）和
+  `Backends`（`/ui/#/backends`）。语言默认跟随浏览器，顶栏可手动切换并记忆在 `localStorage`。界面为浅色主题，
+  没有暗色模式开关。
+- **面向排障。** 有汇总卡片、按回收或故障风险排序的「需要关注」列表、每 10 秒自动刷新（可暂停，浏览器标签页
+  不可见时也会暂停），静态 `endpoints` 后端显示中性的「固定主机池」（英文 `Fixed host pool`）。点开租约会弹出
+  详情抽屉，深链形如 `/ui/#/leases?selected=<identity>`（`<identity>` 是这一行的 `identity` 字段值）。
+- **默认只读。** 未开启管理模式时只请求 `GET /status` 和 `GET /api/v1/capabilities`。界面里**没有 byre 自我升级
+  按钮，也没有模板修改按钮**。
+
+<img src="docs/assets/web-console-lease-details.zh-CN.png" width="360" alt="byre Web 控制台的租约详情抽屉">
+
+### 管理模式
+
+在 `byred` 上把 `BYRE_ADMIN_TOKEN` 设为一个至少 **32 字节**的合法 UTF-8 字符串（非空但不足 32 字节或不是合法
+UTF-8 会让进程启动时以退出码 2 退出），然后在控制台点「启用管理模式」并输入该 token。控制台只把它放进当前
+浏览器标签页的 `sessionStorage`，发起管理请求时以 `Authorization: Bearer …` 携带；未配置或 token 不对都无法
+进入管理模式。
+
+| 操作 | 位置 | 保护条件 |
+|---|---|---|
+| 重置空闲计时（`renew`） | 租约详情抽屉 | 携带最新 `expected_revision`，更新 `last_seen` |
+| 释放租约（`release`） | 租约详情抽屉 | 必须输入完整 `identity` 确认；关闭会话并释放实例 |
+| 重建实例（`rebuild`） | 租约详情抽屉，仅在后端上报 `can_rebuild`（非 `endpoints`）时出现 | 同样需要输入完整标识与匹配 revision；替换底层实例 |
+| 排空副本（`drain`） | 顶栏 / 管理对话框 | 输入 `DRAIN` 确认；优雅排空，已有会话继续运行 |
+| 调整预热池 target | Backends 视图，仅在后端支持 `can_edit_pool` 时可调 | 携带最新 `expected_target`，扩缩容遵循后端池规则 |
+
+写操作在前后端都有约束。发 POST 之前，控制台会先取消正在进行的轮询并重新拉取一次 `cache: no-store` 的
+`/status`，确保拿到最新的 `revision` 或 `pool_target`。每个管理写请求都带 `Authorization: Bearer`、
+`Content-Type: application/json` 和 `Idempotency-Key`（16–128 字符）；租约写请求带 `expected_revision`，
+危险操作还带 `confirmation`。release、rebuild 与调整池 target 异步返回 `202` 和 operation，界面通过
+`GET /api/v1/admin/operations/{operation_id}` 轮询结果。遇到 `409`（`lease_changed`、`pool_target_changed`）
+或网络/轮询结果不明时，界面只刷新 `/status` 并提示结果未确认，**绝不自动重放**那条 POST。
+
+### `/status`、`byre status` 与需要鉴权的 `POST /drain`
+
+`GET :8099/status` 是控制台和 CLI 共用的只读 JSON 快照。在原有字段之外新增顶层 `grace_seconds`、`draining`
+和 `role`（`leader`、`follower` 或未启用选举时的 `standalone`），以及每条租约的 `revision` 和 `backends[].pool_inflight`。
+
+主二进制 `byre` 自带只读子命令 `byre status`（别名 `byre ls`）：
+
+```sh
+byre status --help
+byre status --url http://127.0.0.1:8099            # 或 BYRE_URL=http://127.0.0.1:8099 byre ls
+byre status --json                                 # 原样输出 GET /status JSON；默认超时 --timeout 10s
+kubectl exec -n byre-system deploy/byre -- byre status
+```
+
+输出列为 `IDENTITY`、`BACKEND`、`INSTANCE`、`PHASE`、`IDLE`、`TTL`、`LAST_SEEN`（过期行在 `PHASE` 里标
+`(stale)`）。它不需要 Kubernetes 凭据；成功退出码为 `0`，连不上、非 200 或非 JSON 为 `1`，参数错误为 `2`。
+
+**破坏性变更：在即将发布的新构建里，`POST :8099/drain` 也必须带 Bearer token**（`v1.3.0` 中不需要）：
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $BYRE_ADMIN_TOKEN" http://<pod-ip>:8099/drain
+# 202: {"status":"draining","request_id":"..."}
+```
+
+未配置 `BYRE_ADMIN_TOKEN` 时，所有写入口（包括 `/drain` 和 `/api/v1/admin/*`）一律返回 `503 admin_disabled`，
+默认部署保持严格只读；配置之后，匿名或错误 token 调用返回 `401 unauthorized`。排空动作本身沿用 v1.3.0 的优雅
+交接语义：`/readyz` 变为 `503`、拒绝新 SSH 连接、leader 主动卸任（约 2 秒内由同伴接管），已建立的 SSH 会话继续
+跑到自然关闭或 `-drain-timeout`（默认 `30m`）到期。旧版兼容入口 `POST /drain` 在空 body 调用时可以不传
+`Idempotency-Key`；而 `/api/v1/admin/*` 下所有写请求都必须同时带 Bearer 和 16–128 字符的 `Idempotency-Key`。
+公开只读的 `GET /api/v1/capabilities` 返回 `{"admin_enabled":true|false}`，供前端判断能否开启管理模式。
+
+Helm 部署通过 `admin.existingSecret` 和 `admin.secretKey`（默认 `token`）引用预先建好的 Secret，字段定义见
+`charts/byre/values.yaml`，Secret 示例见 `deploy/admin-secret.example.yaml`。完整运维步骤见
+[`docs/handbook/operations.zh.md`](docs/handbook/operations.zh.md) 与
+[`CHANGELOG.md`](CHANGELOG.md#unreleased)。
 
 ## 配置：后端的 sshd 从哪来
 
@@ -354,9 +438,9 @@ namespace，kustomize 的 `namespace:` 又会一次性改写所有对象——�
 
 ## 限制与已知问题
 
-- **单副本。** 租约表进了 CRD 之后，多个副本对"谁持有哪个实例"是一致的；但一个打开的 SSH 会话只在某个进程里，
-  挪不动。没有粘性路由时，第二个副本会把同一身份的重连送到并不持有它会话的 pod 上。让它真正可行的设计写在
-  `docs/roadmap.md`，两个都没实现。
+- **会话归属按 pod 计。** Leader election（`ha.enabled: true`）和共享的 `lease.store: crd` 让多副本分配租约
+  是安全的，自愿排空也能让热升级保住存活会话。但一条已建立的 SSH 连接始终终结在持有它的进程里：直接 `SIGTERM`
+  或不排空的滚动更新会切断上面的会话，客户端随后经 Service 重连。
 - **`/healthz` 不代表"我能发实例"。** 它回答"进程活着"，并打印编进二进制的版本号。缺跨 namespace 授权的
   网关照样是绿的，池从不预热，每次 checkout 都返回 403。
 - **`provision: command` 只接管得回来的东西。** 重启会接管 `list` 报出来、且带
@@ -372,10 +456,10 @@ namespace，kustomize 的 `namespace:` 又会一次性改写所有对象——�
   那一半跑过。会话进行中实例被杀、时钟跳变注入仍未测。
 - **`endpoints` 活不过重启。** 这个 driver 把归属放在内存里，所以重启后的网关重新轮转，重连的客户端落到
   下一个端点上——这是实测，不是推断。`claims` 与 `workloads` 能活下来：身份被写在对象上。
-- **`grace: 0s` 不等于「不要宽限」。** `ApplyDefaults` 会把显式的 0 换成 60s，这一条仍然没有开关。
-  而 `pool_size: 0` 现在就是字面意思：不保留热容量。
-- **v1 不做：** 多副本一致性、动态后端负载均衡、实例内状态持久化、多租户、UI。任何某个产品特有的东西都属于
-  集成示例。
+- **`grace: 0s` 就是不留宽限窗口。** 不写 `lease.grace` 才取 60s 默认值；显式写 `0s` 会保留 0，断开连接即
+  结束租约共享。`pool_size: 0` 同理，就是不保留热容量。
+- **范围之外：** 动态后端负载均衡、超出挂载卷范围的跨实例状态持久化、多租户。某个产品特有的需求应放在集成
+  示例里。
 
 ## 文档
 

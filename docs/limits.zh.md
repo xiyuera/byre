@@ -1,6 +1,6 @@
 ---
 title: "限制：byre 刻意不做的事"
-description: "byre 刻意不做的事和已知坏着的地方：单副本、healthz 不代表能发出 instance、endpoints 扛不住重启、换实例后 home 是空的。每条写了理由和它换来了什么。"
+description: "byre 刻意不做的事和已知边界：多副本会话归属、healthz 不代表能发出 instance、endpoints 扛不住重启、换实例后 home 是空的。"
 ---
 
 # 限制，以及已知不成立的地方
@@ -9,11 +9,11 @@ description: "byre 刻意不做的事和已知坏着的地方：单副本、heal
 
 这一页列的是坏着的地方；[1.0 承诺什么](stability.md)列的是不打 major 版本不会变的东西。两个问题不同，答案也分开维护。
 
-## 单副本
+## 多副本与会话归属
 
-一个进程持有 lease 表，所以第二个副本会让一个 identity 拿到两个 instance。多副本的设计写在[路线图](roadmap.md)里；两个都没实现。
+开启 leader election（`ha.enabled: true`）后可以跑多个副本。选出的 leader 是唯一分配新 lease 的进程，follower 会把新连接按公布的 leader 地址转给 leader。再配合 `lease.store: crd`，把 `ByreLease` 绑定放进 etcd，重启或同伴副本读到的都是同一份租约表。
 
-lease 表可以搬出进程——`lease.store: crd` 把它放在 etcd 里的一个 `ByreLease` 对象里，这正是「重启后接管存活 lease 而不是从干净状态开始」的原因。那是持久性，不是并发性：写者仍然只有一个。第二个副本必须满足的前置条件在 ADR-0010 里。
+仍然存在的边界是会话归属：一条已建立的 SSH 连接由接收它的那个 pod 服务，没法迁移到另一个进程。不排空直接重启该 pod 会结束上面的存活会话；先执行自愿排空（`POST /drain`，v1.3.0）则能让同伴在约两秒内接管新分配，同时让已有会话继续运行到自然关闭或 `-drain-timeout` 到期。
 
 ## `/healthz` 不代表「我能发出一个 instance」
 
@@ -90,9 +90,9 @@ byre 实现的是中间那行，就停在这里。第一行看起来便宜，直
 
 如果你的集群里有速度差别很大的节点，一个 identity 可能落在慢节点上，并整个 lease 都待在那儿——byre 不会重新调度。在一个混合集群上实测：同一个负载在快节点上用了 1.7 秒，在慢节点上用了 10.5 秒。如果这件事对你在意，在 `SandboxTemplate` 上用 `nodeSelector` 或 `affinity`。
 
-## v1 里没有的
+## 刻意不做的范围
 
-多副本一致性、动态 backend 均衡、多租户、UI。任何特定于某个产品的东西属于一个集成示例，不属于网关。
+动态 backend 均衡和多租户。任何特定于某个产品的东西属于一个集成示例，不属于网关。管理租约与后端的 Web 控制台见[运维手册](handbook/operations.md#human-status-views)；在浏览器里重新实现 SSH 仍然不做。
 按 identity 计配额和计费也不在这里：那属于调度器，不属于传输层（见[并发](handbook/concurrency.md#semantics)）。
 
 每个 identity 一个 home 目录是实现了的，但有代价。`volumes:` 给每个 identity 一个以它稳定名字命名的 claim，所以换密钥之后重新挂上的是同一个 home，而不是丢掉。它会让那个 backend 用不上热池：池里的 pod 在身份已知之前就建好了，而 pod 的卷在创建时就固定了。失去热池就是这个代价，见[路线图](roadmap.md)。

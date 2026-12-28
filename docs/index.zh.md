@@ -19,7 +19,7 @@ description: "一个基于 lease 的 AI agent 沙箱 SSH 网关。客户端的�
 
 [30 秒上手](getting-started/quickstart.md){ .md-button .md-button--primary }
 [读设计](handbook/architecture.md){ .md-button }
-[GitHub](https://github.com/xiyuera/byre){ .md-button .md-button--github }
+[运维手册](handbook/operations.md){ .md-button }
 
 </div>
 
@@ -79,10 +79,16 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 | 想看每种形态的可跑示例 | [示例](examples/index.md) | 否 |
 | 想一次看全 | [文档索引](documentation-index.md) | — |
 
+## Web 控制台
+
+在包含 React 控制台的构建上（已合入 `main`，将随 v1.3.0 之后的下一个版本发布），网关会在 8099 端口的 `/ui/` 提供中英双语的 Web 控制台：Overview、Leases、Backends 三个视图，按风险排序的租约关注列表，默认只读；开启管理模式后可以续期、释放、重建租约实例、执行 drain 以及调整预热池大小。
+
+<img src="/assets/web-console-overview.zh-CN.png" alt="byre Web 控制台概览">
+
+访问方式、详情抽屉截图和管理 API 示例见[运维手册](handbook/operations.md#human-status-views)。
+
 ## 状态
 
-1.1。identity、lease、热池、跨重启接管都在真集群上验过，四种 provision 里只有 `claims` 有实跑记录。端到端 gate 已在 CI 里对每次改动运行，覆盖一次性集群上的租约生命周期，其中两项标记 N/A（一项需要非托管的 sshd 主机，一项需要 CRD 存储）。
-
-单副本是硬约束，[限制](limits.md)里写了为什么，以及刻意不做的其他东西。下一步做什么看[路线图](roadmap.md)，1.x 的 minor 版本不会破坏什么看[稳定性](stability.md)。
+最新正式版是 v1.3.0：在 leader election 与多副本转发的基础上加入了用于热滚动升级的自愿排空。身份、租约、热池与跨重启接管都在真实集群验证过；CI 对涉及代码的改动运行自动化端到端门禁（没有容器运行时的 runner 会跳过）。多副本部署已经支持，但已建立的 SSH 会话仍绑定在持有它的 pod 上，[限制](limits.md)解释了这一边界以及刻意不做的范围。上面的 Web 控制台和 Bearer 管理 API 不在 v1.3.0 镜像里，将随下一版本提供。1.x minor 版本不会破坏哪些约定见[稳定性](stability.md)。
 
 Apache-2.0。原名叫 `keypod`，与同名项目无关，许可证不授予商标权。

@@ -25,6 +25,27 @@ date. See [docs-internal/release.md](docs-internal/release.md) for the rule and 
   default). Operator runbooks must send the Bearer header, e.g.
   `curl -fsS -X POST -H "Authorization: Bearer $BYRE_ADMIN_TOKEN" http://<pod-ip>:8099/drain`.
 
+### Added
+
+- **React web console at `/ui/`** (`/ui` redirects `301` to `/ui/`), built with React 19 and embedded into
+  the `byre` binary (`cmd/byre/web/dist`). Hash-routed Overview, Leases and Backends views, English and
+  Chinese (browser language by default with a saved manual switch), 10-second auto-refresh with pause and
+  tab-visibility handling, reclaim-risk-first attention list, `Fixed host pool` labelling for static
+  `endpoints` pools, and lease detail drawers deep-linked via `/ui/#/leases?selected=<identity>`.
+  Read-only by default; it exposes neither a byre self-upgrade button nor template editing.
+- **Token-enabled management mode in the console.** Enabling it with `BYRE_ADMIN_TOKEN` (stored in
+  `sessionStorage`, sent as `Authorization: Bearer`) unlocks idle-timer reset (renew), lease release,
+  rebuild (where `can_rebuild`), drain (typing `DRAIN` to confirm) and warm-pool target adjustment (where
+  `can_edit_pool`). Before a write the UI refetches `/status` with `cache: no-store` and sends fresh
+  `expected_revision`/`expected_target`, an `Idempotency-Key`, and the required `confirmation`; ambiguous
+  network results trigger a refresh and an unconfirmed-result banner rather than automatic POST replay.
+  Public `GET /api/v1/capabilities` reports `{"admin_enabled":...}` without a token.
+- **README and handbook documentation and screenshots.** Bilingual `README.md` / `README.zh-CN.md` and
+  the Operations handbook document `/status` (`grace_seconds`, `draining`, `role`, `leases[].revision`,
+  `backends[].pool_inflight`), `byre status` / `byre ls`, authenticated `POST /drain` (including
+  `503 admin_disabled` vs `401 unauthorized`), and the console's management workflow. Four screenshots
+  (`web-console-overview` and `web-console-lease-details` in `.en.png` and `.zh-CN.png`) are included.
+
 ## [1.3.0] - 2026-12-26
 
 Hot rolling updates without cutting live SSH sessions: an operator-triggered drain on the health

@@ -182,9 +182,10 @@ listed in the README's limits rather than hidden here.
 
 ## 8. Non-goals in v1
 
-Multi-replica coordination, dynamic backend selection, persistent state, per-identity quotas, UI.
-The annotation scheme and the identity table are shaped so that coordination can be added later without
-changing the client contract.
+Dynamic backend selection, cross-instance persistence beyond configured volumes, and per-identity
+quotas. Multi-replica leader election and an operator web console exist now without changing the SSH
+client contract. The annotation scheme and identity table still keep coordination independent of how a
+client addresses its instance.
 
 ## Where to read next
 

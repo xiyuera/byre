@@ -179,7 +179,6 @@ accumulates when only the top of it is maintained.
 
 ## Deliberately not planned {#deliberately-not-planned}
 
-- A web UI. The audience is automation; a UI would add an auth surface larger than the product.
 - Per-identity quotas and billing. Belongs to a scheduler, not to a transport.
 - Reimplementing SSH in a browser or a custom protocol. Standard SSH is the contract.
 - A file-backed lease store. A non-Kubernetes deployment that has to survive a restart already has two

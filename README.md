@@ -1,5 +1,7 @@
 # byre
 
+<img src="docs/assets/logo-readme.svg" alt="byre" width="56">
+
 **English** · [中文](README.zh-CN.md) · **[Documentation ↗](https://byre.xiyuera.site/)**
 
 [![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/)
@@ -11,12 +13,13 @@ An agent that syncs a working tree, builds, copies the artefact back and keeps a
 task spread over four SSH connections. byre gives all four the same machine, without the client holding a
 control master open or remembering an identifier: the key it already authenticates with is the address.
 
-> Status: **1.1.0.** Identity, lease, warm pool and adoption across restarts are verified on a real
-> cluster (`docs-internal/acceptance/`); of the four provisioning shapes only `claims` has a cluster run.
-> An automated end-to-end gate runs in CI — the `e2e` job of `.github/workflows/ci.yml` runs
-> `test/e2e/k8s.sh` on `kind` for every change, with two checks marked N/A (adoption needs a restarted
-> gateway; the unmanaged-host negative needs a hand-provisioned sshd). Single replica. See
-> [Limits](#limits-and-things-known-to-be-wrong).
+> Status: latest release **v1.3.0**, with leader election (`ha.enabled: true`) for multi-replica
+> deployments and voluntary drain for hot rolling upgrades. All four provisioning shapes
+> (`endpoints`, `workloads`, `claims`, `command`) and a CRD-backed lease store are in the tree, and an
+> automated end-to-end gate runs in CI (`e2e` in `.github/workflows/ci.yml`, which skips on runners
+> without a container runtime). Open SSH sessions stay on the pod that holds them; see
+> [Limits](#limits-and-things-known-to-be-wrong). The React web console and token-protected management
+> API below are merged on `main` and ship in the **next release after v1.3.0**, not in the v1.3.0 image.
 
 > Renamed from `keypod` (see `docs/rename-to-byre.md`). Not affiliated with, endorsed by, or derived from
 > any same-named project; the name is a cowshed, and the licence grants no trademark rights.
@@ -51,11 +54,11 @@ user, key}` record, so everything about *reaching* an instance over SSH is share
 There are four ways a backend can come by an instance — `endpoints`, `workloads`, `claims` and
 `command` — and which one to use is the subject of
 [Configuration](#configuration-where-do-the-ssh-backends-come-from). Two listeners, no database, no
-sidecar: SSH on `:2222`, `/healthz` and `/metrics` on `:8099`. The lease table is a set of
-`ByreLease` objects in the cluster (`lease.store: crd`, the default), so a restart re-adopts live leases
-from the API server before it warms anything. With `lease.store: memory` the table dies with the
-process and the restart instead rebuilds from the identity annotation the Kubernetes backends write
-onto each instance.
+sidecar: SSH on `:2222`, and HTTP on `:8099` (`/healthz`, `/readyz`, `/metrics`, `/status` and `/ui/`).
+Set `lease.store: crd` (the default in the Helm chart and `deploy/config.example.yaml`) to keep the
+lease table in `ByreLease` objects so a restart re-adopts live leases from the API server before it
+warms anything. With `lease.store` unset, the table lives in process memory and a restart instead
+rebuilds from the identity annotation the Kubernetes backends write onto each instance.
 
 Three consequences worth knowing up front. A shared private key is a shared instance, so key distribution
 *is* access control and aliases in the config only change log labels. Idle is measured with the wall clock,
@@ -191,7 +194,7 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 \
 A second identity — another key under `identities` — gets the other endpoint. A key nobody registered is
 refused during authentication: `Permission denied (publickey)`.
 
-**6. Look at the two HTTP endpoints.** They are the only observability there is:
+**6. Check health and metrics on the HTTP listener.** It also serves `/status` and `/ui/` on deployments that include them:
 
 ```sh
 curl -s localhost:8099/healthz                  # ok dev (none, unknown)
@@ -205,6 +208,98 @@ an instance" — and stays 503 while a configured pool is empty and the last fil
 
 The health port `:8099` is compiled in, not configurable: a second gateway on the same host starts its SSH
 listener, then logs `health endpoint failed: listen tcp :8099: bind: address already in use` and shuts down.
+
+## Web console
+
+> Availability: the React console and the authenticated management API are merged on `main` and arrive
+> in the next release after v1.3.0; they are not in the `v1.3.0` image. Build from source to run them now.
+
+byre serves its web console on the existing `:8099` listener at **`http://<gateway>:8099/ui/`** (`/ui`
+redirects `301` to `/ui/`). With `kubectl port-forward -n byre-system svc/byre 8099:8099`, open
+`http://localhost:8099/ui/`. Like `/status` and `/metrics`, the read side has no login of its own, so
+reach it over the pod network, ClusterIP or a port-forward rather than an open public LoadBalancer.
+
+![byre web console overview](docs/assets/web-console-overview.en.png)
+
+- **Three views, English and Chinese.** Hash-routed `Overview` (`/ui/#/overview`), `Leases`
+  (`/ui/#/leases`) and `Backends` (`/ui/#/backends`). Language defaults to the browser language, can be
+  switched from the header, and is remembered in `localStorage`. The interface is light-themed; there
+  is no dark-mode toggle.
+- **Built for triage.** Summary cards, an attention list ordered by reclaim or failure risk, auto-refresh
+  every 10s (pausable, and paused while the browser tab is hidden), and a `Fixed host pool` / `固定主机池`
+  label for static `endpoints` backends. Opening a lease shows a details drawer and deep-links as
+  `/ui/#/leases?selected=<identity>` (`<identity>` is the row's `identity` string).
+- **Read-only by default.** Until management mode is enabled, the console only reads `GET /status` and
+  `GET /api/v1/capabilities`. It has **no self-upgrade button and no template-editing button**.
+
+<img src="docs/assets/web-console-lease-details.en.png" width="360" alt="Lease details drawer in the byre web console">
+
+### Management mode
+
+Set `BYRE_ADMIN_TOKEN` on `byred` to a valid UTF-8 token of **at least 32 bytes** (a non-empty shorter
+or invalid UTF-8 value makes startup exit with code 2), then click **Enable management mode** and enter
+that token. The console keeps it in `sessionStorage` for the current browser tab and sends it as
+`Authorization: Bearer …` on management calls. An invalid or non-configured token simply fails to
+enable mode.
+
+| Action | Where | Guardrails |
+|---|---|---|
+| Reset idle timer (`renew`) | Lease drawer | Fresh `expected_revision`; updates `last_seen` |
+| Release lease (`release`) | Lease drawer | Type the full `identity` to confirm; closes sessions and releases the instance |
+| Rebuild instance (`rebuild`) | Lease drawer, only when the backend reports `can_rebuild` (non-`endpoints`) | Same confirmation and revision check; replaces the instance |
+| Drain replica (`drain`) | Header / management dialog | Type `DRAIN` to confirm; graceful drain, existing sessions keep running |
+| Adjust warm pool target | Backends view, where `can_edit_pool` is true | Fresh `expected_target`; shrinking and raising follow backend pool rules |
+
+Writes are guarded on both sides. Before sending a POST the console cancels pending polling and fetches
+fresh `/status` (`cache: no-store`) to pick up the current `revision` or `pool_target`. Every management
+write carries `Authorization: Bearer`, `Content-Type: application/json` and an `Idempotency-Key`
+(16–128 characters); lease writes send `expected_revision` and dangerous ones send `confirmation`.
+Asynchronous release, rebuild and pool-target changes return `202` with an operation that the UI polls
+via `GET /api/v1/admin/operations/{operation_id}`. A `409` (`lease_changed`, `pool_target_changed`)
+or network/polling failure refreshes `/status` and shows an unconfirmed-result banner instead of
+automatically replaying the POST.
+
+### `/status`, `byre status` and authenticated `POST /drain`
+
+`GET :8099/status` is the read-only JSON snapshot behind both the console and the CLI. Alongside the
+existing lease and backend fields it now reports top-level `grace_seconds`, `draining` and `role`
+(`leader`, `follower` or `standalone`), per-lease `revision`, and `backends[].pool_inflight`.
+
+The main `byre` binary includes the read-only client `byre status` (alias `byre ls`):
+
+```sh
+byre status --help
+byre status --url http://127.0.0.1:8099            # or BYRE_URL=http://127.0.0.1:8099 byre ls
+byre status --json                                 # raw GET /status JSON; --timeout 10s is the default
+kubectl exec -n byre-system deploy/byre -- byre status
+```
+
+It prints `IDENTITY`, `BACKEND`, `INSTANCE`, `PHASE`, `IDLE`, `TTL` and `LAST_SEEN` (stale rows get
+`(stale)`), needs no Kubernetes credentials, and exits `0` on success, `1` on HTTP/connection/JSON
+errors and `2` on bad usage.
+
+**Breaking change — `POST :8099/drain` now requires a Bearer token** in the upcoming management build
+(in `v1.3.0` it did not):
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $BYRE_ADMIN_TOKEN" http://<pod-ip>:8099/drain
+# 202: {"status":"draining","request_id":"..."}
+```
+
+When `BYRE_ADMIN_TOKEN` is unset, every write endpoint — `/drain` and `/api/v1/admin/*` included —
+returns `503 admin_disabled`, so a default deployment is strictly read-only. Once configured, an
+anonymous or wrong-token call gets `401 unauthorized`. Drain semantics themselves are the v1.3.0
+graceful handoff: `/readyz` turns `503`, new SSH connections are refused, the leader steps down (a peer
+takes over in ~2s), and established SSH sessions continue until they close or `-drain-timeout` (default
+`30m`) expires. For legacy `POST /drain`, `Idempotency-Key` is optional on an empty-body call; all
+`/api/v1/admin/*` write calls require a 16–128 character `Idempotency-Key` as well as the Bearer header.
+The public read-only `GET /api/v1/capabilities` returns `{"admin_enabled":true|false}` so the UI knows
+whether management can be enabled.
+
+With Helm, mount the token from a pre-created Secret using `admin.existingSecret` and `admin.secretKey`
+(default `token`) in `charts/byre/values.yaml`; see `deploy/admin-secret.example.yaml` for the Secret
+shape. Runbooks and upgrade steps: [`docs/handbook/operations.md`](docs/handbook/operations.md)
+and [`CHANGELOG.md`](CHANGELOG.md#unreleased).
 
 ## Configuration: where do the SSH backends come from
 
@@ -394,10 +489,10 @@ identifier SSH already verifies — the public key — and hangs the lease on it
 
 ## Limits and things known to be wrong
 
-- **Single replica.** The lease table agrees across replicas once it is in the CRD, but an open SSH
-  session is held by one process and cannot move. A second replica without sticky routing would send an
-  identity's reconnects to a pod that does not hold its session. The designs for making that work are
-  written down in `docs/roadmap.md`; neither is implemented.
+- **Session ownership is per pod.** Leader election (`ha.enabled: true`) and a shared `lease.store: crd`
+  make multiple replicas safe for allocation, and voluntary drain keeps live sessions alive across a
+  hot upgrade. An established SSH connection still terminates on the process that holds it: a plain
+  `SIGTERM` or undrained rollout cuts its sessions, and clients reconnect through the Service.
 - **`/healthz` does not mean "I can hand out an instance".** It answers "the process is up" and prints the
   version stamped into the binary. A gateway missing its cross-namespace grant is green, never warms its
   pool, and refuses every checkout with a 403.
@@ -417,10 +512,10 @@ identifier SSH already verifies — the public key — and hangs the lease on it
 - **`endpoints` does not survive a restart.** That driver keeps ownership in memory, so a restarted
   gateway round-robins again and a client that reconnects lands on whichever endpoint is next — measured,
   not inferred. `claims` and `workloads` do survive: the identity is written onto the object.
-- **`grace: 0s` does not mean "no grace".** `ApplyDefaults` replaces an explicit zero with 60 s, and there is
-  still no way to disable it. `pool_size: 0`, by contrast, now means what it says: no warm capacity.
-- **Not in v1:** multi-replica consistency, dynamic backend balancing, in-instance state persistence,
-  multi-tenancy, a UI. Anything specific to one product belongs in an integration example.
+- **`grace: 0s` means no grace window.** Omitting `lease.grace` applies the 60 s default; an explicit
+  `0s` is kept as 0 so a disconnect ends lease sharing. `pool_size: 0` likewise means no warm capacity.
+- **Out of scope:** dynamic backend balancing, cross-instance state persistence beyond configured
+  volumes, and multi-tenancy. Anything specific to one product belongs in an integration example.
 
 ## Documentation
 

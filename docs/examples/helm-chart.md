@@ -56,7 +56,7 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 sandbox@127.0.0.1 hostname
 
 ## Where the lease table lives
 
-`lease.store` picks the backing store:
+`lease.store` picks the backing store. The chart defaults to `crd` here; the bare gateway binary defaults to `memory` when the key is absent:
 
 | value | what it means |
 |---|---|

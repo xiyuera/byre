@@ -55,7 +55,7 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 sandbox@127.0.0.1 hostname
 
 ## lease 表存在哪里
 
-`lease.store` 选择底层存储：
+`lease.store` 选择底层存储。chart 在这里默认选 `crd`，而网关二进制在该键缺省时默认用 `memory`：
 
 | value | 含义 |
 |---|---|
