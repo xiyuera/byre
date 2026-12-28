@@ -472,8 +472,7 @@ endpoint cannot be reached or returns non-200 / non-JSON data, and `2` for bad u
 
 `GET :8099/ui/` serves the React 19 web console embedded from `cmd/byre/web/dist` (hashed static assets
 and favicon served under `/ui/`; `script-src 'self'`, no external fonts or CDN). `/ui` redirects `301`
-to `/ui/`. Builds from `main` that include this console ship it in the release after v1.3.0; it is not in
-the v1.3.0 image.
+to `/ui/`. The console ships in **v1.4.0** and later (and source builds); it is not in the v1.3.0 image.
 
 ```sh
 kubectl port-forward -n byre-system svc/byre 8099:8099

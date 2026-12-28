@@ -13,11 +13,12 @@ agent 在租约有效期内独占一个实例。
 连接落到同一台机器上，客户端既不用保持 control master，也不用记住任何标识符：它认证时用的那把公钥，就是
 地址。
 
-> 状态：最新正式版为 **v1.3.0**，支持通过 leader election（`ha.enabled: true`）运行多副本，并支持用自愿排空
-> 做热滚动升级。四种 provision 形态（`endpoints`、`workloads`、`claims`、`command`）和基于 CRD 的租约存储
-> 都已在仓库里，CI 的 `e2e` job（`.github/workflows/ci.yml`）对每次改动跑自动化端到端门禁（没有容器运行时的
-> runner 上会跳过）。已建立的 SSH 会话仍归属持有它的那个 pod，见[限制](#限制与已知问题)。下文介绍的 React
-> 控制台和带 token 鉴权的管理 API 已合入 `main`，将随 **v1.3.0 之后的下一个版本**发布，`v1.3.0` 镜像里还没有。
+> 状态：最新正式版为 **v1.4.0**，提供中英双语 React Web 控制台和带 token 鉴权的管理 API，支持通过
+> leader election（`ha.enabled: true`）运行多副本，并支持用自愿排空做热滚动升级。四种 provision 形态
+> （`endpoints`、`workloads`、`claims`、`command`）和基于 CRD 的租约存储都在仓库里，CI 的 `e2e` job
+> （`.github/workflows/ci.yml`）对代码改动跑自动化端到端门禁（没有容器运行时的 runner 上会跳过）。
+> 已建立的 SSH 会话仍归属持有它的那个 pod，见[限制](#限制与已知问题)。下文介绍的控制台和管理 API
+> 自 **v1.4.0** 起提供，`v1.3.0` 镜像里没有。
 
 > 由 `keypod` 改名而来（见 `docs/rename-to-byre.md`）。与任何同名项目无关，未获其背书，也不派生自它们；
 > 这个名字指牛棚，许可证不授予任何商标权。
@@ -189,8 +190,7 @@ curl -s localhost:8099/metrics | grep '^byre_'  # byre_up 1, byre_leases_idle 1,
 
 ## Web 控制台
 
-> 版本说明：React 控制台和带鉴权的管理 API 已合入 `main`，将随 v1.3.0 之后的下一个版本提供，不在 `v1.3.0`
-> 镜像中。现在要用请从源码构建。
+> 版本说明：React 控制台和带鉴权的管理 API 自 **v1.4.0**（及源码构建）起提供，不在 `v1.3.0` 镜像里。
 
 控制台挂在网关已有的 `:8099` 端口上，地址是 **`http://<gateway>:8099/ui/`**（`/ui` 会以 `301` 跳到 `/ui/`）。
 本机执行 `kubectl port-forward -n byre-system svc/byre 8099:8099` 后打开 `http://localhost:8099/ui/` 即可。
@@ -249,7 +249,7 @@ kubectl exec -n byre-system deploy/byre -- byre status
 输出列为 `IDENTITY`、`BACKEND`、`INSTANCE`、`PHASE`、`IDLE`、`TTL`、`LAST_SEEN`（过期行在 `PHASE` 里标
 `(stale)`）。它不需要 Kubernetes 凭据；成功退出码为 `0`，连不上、非 200 或非 JSON 为 `1`，参数错误为 `2`。
 
-**破坏性变更：在即将发布的新构建里，`POST :8099/drain` 也必须带 Bearer token**（`v1.3.0` 中不需要）：
+**破坏性变更：自 `v1.4.0` 起，`POST :8099/drain` 也必须带 Bearer token**（`v1.3.0` 中不需要）：
 
 ```sh
 curl -fsS -X POST -H "Authorization: Bearer $BYRE_ADMIN_TOKEN" http://<pod-ip>:8099/drain

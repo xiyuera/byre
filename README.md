@@ -13,13 +13,13 @@ An agent that syncs a working tree, builds, copies the artefact back and keeps a
 task spread over four SSH connections. byre gives all four the same machine, without the client holding a
 control master open or remembering an identifier: the key it already authenticates with is the address.
 
-> Status: latest release **v1.3.0**, with leader election (`ha.enabled: true`) for multi-replica
-> deployments and voluntary drain for hot rolling upgrades. All four provisioning shapes
-> (`endpoints`, `workloads`, `claims`, `command`) and a CRD-backed lease store are in the tree, and an
-> automated end-to-end gate runs in CI (`e2e` in `.github/workflows/ci.yml`, which skips on runners
-> without a container runtime). Open SSH sessions stay on the pod that holds them; see
-> [Limits](#limits-and-things-known-to-be-wrong). The React web console and token-protected management
-> API below are merged on `main` and ship in the **next release after v1.3.0**, not in the v1.3.0 image.
+> Status: latest release **v1.4.0**, with a bilingual React web console and token-protected management
+> API, leader election (`ha.enabled: true`) for multi-replica deployments and voluntary drain for hot
+> rolling upgrades. All four provisioning shapes (`endpoints`, `workloads`, `claims`, `command`) and a
+> CRD-backed lease store are in the tree, and an automated end-to-end gate runs in CI (`e2e` in
+> `.github/workflows/ci.yml`, which skips on runners without a container runtime). Open SSH sessions stay
+> on the pod that holds them; see [Limits](#limits-and-things-known-to-be-wrong). The console and
+> management API below ship in **v1.4.0** (they are not in the `v1.3.0` image).
 
 > Renamed from `keypod` (see `docs/rename-to-byre.md`). Not affiliated with, endorsed by, or derived from
 > any same-named project; the name is a cowshed, and the licence grants no trademark rights.
@@ -211,8 +211,8 @@ listener, then logs `health endpoint failed: listen tcp :8099: bind: address alr
 
 ## Web console
 
-> Availability: the React console and the authenticated management API are merged on `main` and arrive
-> in the next release after v1.3.0; they are not in the `v1.3.0` image. Build from source to run them now.
+> Availability: the React console and the authenticated management API ship in **v1.4.0** (and in builds
+> from source); the `v1.3.0` image does not include them.
 
 byre serves its web console on the existing `:8099` listener at **`http://<gateway>:8099/ui/`** (`/ui`
 redirects `301` to `/ui/`). With `kubectl port-forward -n byre-system svc/byre 8099:8099`, open
@@ -278,7 +278,7 @@ It prints `IDENTITY`, `BACKEND`, `INSTANCE`, `PHASE`, `IDLE`, `TTL` and `LAST_SE
 `(stale)`), needs no Kubernetes credentials, and exits `0` on success, `1` on HTTP/connection/JSON
 errors and `2` on bad usage.
 
-**Breaking change — `POST :8099/drain` now requires a Bearer token** in the upcoming management build
+**Breaking change — `POST :8099/drain` requires a Bearer token since `v1.4.0`**
 (in `v1.3.0` it did not):
 
 ```sh

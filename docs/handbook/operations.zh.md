@@ -455,7 +455,7 @@ BYRE_URL=http://127.0.0.1:8099 byre ls --json
 
 `GET :8099/ui/` 提供从 `cmd/byre/web/dist` 内嵌进二进制的 React 19 Web 控制台（带哈希的静态资源和 favicon 都从
 `/ui/` 下提供，CSP 限定 `script-src 'self'`，不引用外部字体或 CDN）。访问 `/ui` 会以 `301` 跳到 `/ui/`。该
-控制台已合入 `main`，随 v1.3.0 之后的下一个版本进入正式镜像，`v1.3.0` 镜像中还没有。
+控制台自 **v1.4.0**（及之后的源码构建）起提供，`v1.3.0` 镜像中还没有。
 
 ```sh
 kubectl port-forward -n byre-system svc/byre 8099:8099

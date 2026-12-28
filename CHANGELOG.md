@@ -9,6 +9,12 @@ date. See [docs-internal/release.md](docs-internal/release.md) for the rule and 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-28
+
+A human-facing bilingual Web console for byre at `/ui/` and a token-protected management API behind it:
+people can inspect leases and capacity, reset idle timers, release or rebuild instances, drain a replica
+and adjust warm pools from the browser, while anonymous and public read access stay read-only.
+
 ### Changed (breaking)
 
 - **Management API authentication and structured JSON.** New `BYRE_ADMIN_TOKEN`-protected endpoints live
