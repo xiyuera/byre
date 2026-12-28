@@ -291,7 +291,7 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
   };
 
   const viewTitle = t(route.view === 'leases' ? 'leases.title' : route.view === 'backends' ? 'backends.title' : 'nav.overview');
-  const viewSubtitle = route.view === 'leases' ? t('leases.subtitle') : route.view === 'backends' ? t('backends.subtitle') : t('app.subtitle');
+  const viewSubtitle = route.view === 'leases' ? t('leases.subtitle') : route.view === 'backends' ? t('backends.subtitle') : t('overview.subtitle');
   const navItems = [
     { key: 'overview', label: t('nav.overview'), Icon: LayoutDashboard },
     { key: 'leases', label: t('nav.leases'), Icon: Layers },

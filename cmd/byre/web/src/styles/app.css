@@ -97,8 +97,8 @@ code { color: #344054; overflow-wrap: anywhere; }
 .attention-main p { color: var(--text-secondary); font-size: 13px; margin-top: 5px; }
 .empty-inline { padding: 22px 20px; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
 
-.capacity-list { padding: 0; }
-.capacity-head, .capacity-row { display: grid; grid-template-columns: minmax(160px, 1.6fr) minmax(120px, 1fr) minmax(90px, .8fr) minmax(80px, .8fr) auto 18px; align-items: center; gap: 18px; padding: 14px 20px; }
+.capacity-list { padding: 0; overflow-x: auto; }
+.capacity-head, .capacity-row { display: grid; grid-template-columns: minmax(160px, 1fr) 170px 110px 100px 120px 18px; align-items: center; gap: 18px; padding: 14px 20px; }
 .capacity-head { font-size: 12px; font-weight: 600; color: var(--text-muted); background: #FAFBFD; border-bottom: 1px solid var(--border-soft); text-align: left; }
 .capacity-row { width: 100%; text-align: left; padding-top: 13px; padding-bottom: 13px; background: #fff; border: 0; border-bottom: 1px solid var(--border-soft); }
 .capacity-row:last-child { border-bottom: 0; }
@@ -132,6 +132,8 @@ code { color: #344054; overflow-wrap: anywhere; }
 .leases-table th:nth-child(5) { width: 16%; }
 .leases-table th:nth-child(6) { width: 16%; }
 .leases-table th:nth-child(7) { width: 10%; }
+.leases-table tr.row-selected td { background: #ECFDF9; }
+.leases-table tr.row-selected td:first-child { box-shadow: inset 3px 0 0 #0D9488; }
 .actions-col { text-align: right !important; }
 .numeric { font-variant-numeric: tabular-nums; }
 .lease-name { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }

@@ -17,6 +17,7 @@ export function LeasesView() {
   const status = params.get('status') || 'all';
   const backend = params.get('backend') || 'all';
   const sort = params.get('sort') || 'default';
+  const selectedId = params.get('selected');
   const filtered = filterAndSortLeases(leases, { q, status, backend, sort }, windowSeconds);
   const hasFilters = !!q || status !== 'all' || backend !== 'all' || sort !== 'default';
 
@@ -87,7 +88,7 @@ export function LeasesView() {
                   const backendCap = ctx.adminCaps?.backends?.find((b) => b.name === l.backend);
                   const canRebuild = backendCap?.can_rebuild === true && backendCap.release_behavior !== 'release_lease';
                   return (
-                    <tr key={l.identity} data-testid="lease-row" data-identity={l.identity}>
+                    <tr key={l.identity} data-testid="lease-row" data-identity={l.identity} data-selected={selectedId === l.identity ? 'true' : undefined} className={selectedId === l.identity ? 'row-selected' : undefined}>
                       <td data-label={t('leases.colLease')}>
                         <div className="lease-name"><strong>{l.name || l.identity.split(':')[0]}</strong><button className="copy-chip" onClick={() => copyIdentity(l.identity)} aria-label={`${t('drawer.copyIdentifier')}: ${l.identity}`} title={l.identity}><code>{l.identity}</code><Copy size={11} /></button></div>
                       </td>

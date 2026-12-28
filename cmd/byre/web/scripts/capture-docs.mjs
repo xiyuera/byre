@@ -92,7 +92,12 @@ const shot = async (page, name) => {
   if (docNames[name]) {
     const docDir = resolve(REPO_ROOT, 'docs/assets');
     mkdirSync(docDir, { recursive: true });
-    await page.screenshot({ path: resolve(docDir, docNames[name]), fullPage: false });
+    if (name.startsWith('lease-details')) {
+      // README detail figure: capture the complete drawer panel without a half-sliced table behind a dimming overlay.
+      await page.locator('.drawer-content').screenshot({ path: resolve(docDir, docNames[name]), animations: 'disabled' });
+    } else {
+      await page.screenshot({ path: resolve(docDir, docNames[name]), fullPage: false });
+    }
   }
   console.log(`captured ${file}`);
 };

@@ -534,3 +534,23 @@ test('P1-2 poll disconnect after 202 refetches status and closes modal without r
   await page.waitForTimeout(2200);
   expect(releaseCalls).toBe(1);
 });
+
+test('capacity table headers align with row cells and selected lease row is highlighted', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/ui/#/overview');
+  await page.getByRole('heading', { name: 'Overview', level: 1 }).waitFor();
+  const positions = await page.evaluate(() => {
+    const head = Array.from(document.querySelectorAll('.capacity-head > span')).slice(0, 5).map((el) => el.getBoundingClientRect().left);
+    const row = Array.from(document.querySelectorAll('.capacity-row')).slice(0, 1)[0];
+    const cells = Array.from(row.children).slice(0, 5).map((el) => el.getBoundingClientRect().left);
+    return head.map((x, i) => Math.abs(x - cells[i]));
+  });
+  for (const diff of positions) expect(diff).toBeLessThanOrEqual(2);
+
+  await page.goto('/ui/#/leases');
+  await page.getByTestId('lease-row').first().waitFor();
+  await page.getByTestId('lease-row').filter({ hasText: 'devbox' }).getByRole('button', { name: /View details/ }).click();
+  await page.getByRole('dialog').waitFor();
+  const selected = page.getByTestId('lease-row').filter({ hasText: 'devbox' });
+  await expect(selected).toHaveAttribute('data-selected', 'true');
+});
