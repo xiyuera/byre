@@ -48,19 +48,39 @@ export function formatRelative(iso: string | undefined, locale: Locale, now = Da
   const diffSec = Math.round((ts - now) / 1000);
   const abs = Math.abs(diffSec);
   const rtf = new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en', { numeric: 'auto' });
-  if (abs < 60) return rtf.format(diffSec, 'second');
-  if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
-  if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
-  return rtf.format(Math.round(diffSec / 86400), 'day');
+  const raw = abs < 60
+    ? rtf.format(diffSec, 'second')
+    : abs < 3600
+      ? rtf.format(Math.round(diffSec / 60), 'minute')
+      : abs < 86400
+        ? rtf.format(Math.round(diffSec / 3600), 'hour')
+        : rtf.format(Math.round(diffSec / 86400), 'day');
+  // ICU emits "1小时前" without a space; normalize CJK/number boundaries consistently.
+  return locale === 'zh'
+    ? raw.replace(/(\d)\s*([㐀-鿿])/g, '$1 $2').replace(/([㐀-鿿])\s*(\d)/g, '$1 $2')
+    : raw;
+}
+
+function localOffsetLabel(date: Date): string {
+  const raw = new Intl.DateTimeFormat('en-US', { timeZoneName: 'longOffset' })
+    .formatToParts(date).find((p) => p.type === 'timeZoneName')?.value || 'GMT';
+  const m = raw.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+  return m ? `UTC${m[1]}${Number(m[2])}${m[3] === '00' ? '' : `:${m[3]}`}` : 'UTC';
 }
 
 export function formatAbsolute(iso: string | undefined, locale: Locale): string {
   if (!iso || Number.isNaN(Date.parse(iso))) return locale === 'zh' ? '暂无记录' : 'Not recorded';
-  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en', {
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-    timeZoneName: 'short',
-  }).format(new Date(iso));
+  const date = new Date(iso);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      year: 'numeric', month: 'short', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).formatToParts(date).filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]),
+  );
+  const tz = localOffsetLabel(date);
+  return locale === 'zh'
+    ? `${parts.year}年${date.getMonth() + 1}月${Number(parts.day)}日 ${parts.hour}:${parts.minute}:${parts.second} (${tz})`
+    : `${parts.month} ${Number(parts.day)}, ${parts.year}, ${parts.hour}:${parts.minute}:${parts.second} (${tz})`;
 }
 
 export function formatNumber(n: number, locale: Locale): string {

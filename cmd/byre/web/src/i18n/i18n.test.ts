@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { en, type MessageKey } from './en';
 import { zh } from './zh';
-import { detectLocale, formatDuration, formatRelative, translate } from './index';
+import { detectLocale, formatAbsolute, formatDuration, formatRelative, translate } from './index';
 
 describe('i18n', () => {
   it('keeps English and Chinese message keys identical and interpolates safely', () => {
@@ -27,7 +27,11 @@ describe('i18n', () => {
       expect(value).not.toMatch(/\d+h\d+m/);
     }
     const now = Date.parse('2026-12-28T10:00:00Z');
-    expect(formatRelative('2026-12-28T09:47:00Z', 'zh', now)).toContain('13');
+    expect(formatRelative('2026-12-28T09:47:00Z', 'zh', now)).toBe('13 分钟前');
+    expect(formatRelative(new Date(now - 3600_000).toISOString(), 'zh', now)).toBe('1 小时前');
+    expect(formatAbsolute('2026-12-28T00:48:00Z', 'zh')).toMatch(/^\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}:\d{2} \(UTC[+-]\d+\)$/);
+    expect(formatAbsolute('2026-12-28T00:48:00Z', 'en')).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2}:\d{2} \(UTC[+-]\d+\)$/);
+    expect(formatAbsolute('2026-12-28T00:48:00Z', 'zh')).not.toContain('GMT');
     expect(formatRelative('2026-12-28T09:47:00Z', 'en', now)).toBe('13 minutes ago');
   });
 

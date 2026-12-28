@@ -76,6 +76,22 @@ func TestUIHandlerRedirectsAndServesEmbeddedSPA(t *testing.T) {
 			t.Fatalf("asset %s Cache-Control = %q", asset, cc)
 		}
 	}
+	faviconMatch := regexp.MustCompile(`href="(/ui/favicon[^"]+)"`).FindStringSubmatch(body)
+	if len(faviconMatch) != 2 {
+		t.Fatalf("embedded index must declare a self-hosted /ui favicon: %s", body)
+	}
+	favResp, err := client.Get(srv.URL + faviconMatch[1])
+	if err != nil {
+		t.Fatalf("GET %s: %v", faviconMatch[1], err)
+	}
+	favBytes, _ := io.ReadAll(favResp.Body)
+	favResp.Body.Close()
+	if favResp.StatusCode != http.StatusOK || !strings.Contains(favResp.Header.Get("Content-Type"), "image/svg+xml") || !strings.Contains(string(favBytes), "<svg") {
+		t.Fatalf("favicon %s status %d content-type %q", faviconMatch[1], favResp.StatusCode, favResp.Header.Get("Content-Type"))
+	}
+	if favResp.Header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("favicon Cache-Control = %q, want no-cache for non-hashed static file", favResp.Header.Get("Cache-Control"))
+	}
 }
 
 func TestUIHandlerRejectsUnknownPathsDirectoriesAndWrites(t *testing.T) {

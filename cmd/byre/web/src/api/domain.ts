@@ -1,4 +1,4 @@
-import type { Lease, StatusReport } from '../api/types';
+import type { BackendStatus, Lease, StatusReport } from '../api/types';
 import type { MessageKey } from '../i18n/en';
 
 export type LeaseStatusKind = 'active' | 'idle' | 'nearing' | 'expired' | 'draining' | 'pending';
@@ -46,6 +46,17 @@ export function needsAttention(lease: Lease, windowSeconds: number): boolean {
   return s === 'expired' || s === 'nearing' || s === 'draining';
 }
 
+export function isAbnormalLease(lease: Lease, windowSeconds: number): boolean {
+  const s = classifyLease(lease, windowSeconds);
+  const state = lease.state.toLowerCase();
+  return s === 'pending' || s === 'draining' || state === 'error' || state === 'failed';
+}
+
+// Preserve a reported 0; only undefined/null means this backend does not report counts.
+export function instanceCountDisplay(backend: Pick<BackendStatus, 'instances'>, notTrackedText: string): string | number {
+  return backend.instances === undefined || backend.instances === null ? notTrackedText : backend.instances;
+}
+
 export function filterAndSortLeases(leases: Lease[], opts: { q?: string; status?: string; backend?: string; sort?: string }, windowSeconds: number): Lease[] {
   const q = (opts.q || '').trim().toLowerCase();
   const filtered = leases.filter((l) => {
@@ -53,7 +64,7 @@ export function filterAndSortLeases(leases: Lease[], opts: { q?: string; status?
     if (opts.backend && opts.backend !== 'all' && l.backend !== opts.backend) return false;
     if (opts.status && opts.status !== 'all') {
       const s = classifyLease(l, windowSeconds);
-      if (opts.status === 'expired' ? (s !== 'expired' && s !== 'draining') : s !== opts.status) return false;
+      if (opts.status === 'abnormal' ? !isAbnormalLease(l, windowSeconds) : s !== opts.status) return false;
     }
     return true;
   });

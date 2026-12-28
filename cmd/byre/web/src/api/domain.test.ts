@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetRatio, classifyLease, filterAndSortLeases, reclaimWindowSeconds, sortLeasesDefault } from './domain';
+import { budgetRatio, classifyLease, filterAndSortLeases, instanceCountDisplay, isAbnormalLease, reclaimWindowSeconds, sortLeasesDefault } from './domain';
 import { makeStatus } from '../test/fixtures';
 
 describe('lease domain rules', () => {
@@ -27,5 +27,23 @@ describe('lease domain rules', () => {
     expect(filterAndSortLeases(status.leases, { q: 'static-host' }, win)).toHaveLength(1);
     expect(filterAndSortLeases(status.leases, { status: 'active' }, win).map((l) => l.name)).toEqual(['hermes']);
     expect(filterAndSortLeases(status.leases, { backend: 'endpoints', status: 'nearing' }, win)).toHaveLength(0);
+  });
+
+  it('aggregates pending, draining and error states for the abnormal filter without mixing them into expired', () => {
+    const pending = { ...status.leases[0], identity: 'pending:1', phase: 'Pending' as const };
+    const draining = { ...status.leases[0], identity: 'draining:1', phase: 'Draining' as const };
+    const failed = { ...status.leases[0], identity: 'failed:1', phase: 'Leased' as const, state: 'Error' };
+    const expired = { ...status.leases[0], identity: 'expired:1', expired: true, idle_seconds: 5000 };
+    const list = [status.leases[0], pending, draining, failed, expired];
+    const abnormal = filterAndSortLeases(list, { status: 'abnormal' }, win).map((l) => l.identity);
+    expect(abnormal.sort()).toEqual(['draining:1', 'failed:1', 'pending:1']);
+    expect(filterAndSortLeases(list, { status: 'expired' }, win).map((l) => l.identity)).toEqual(['expired:1']);
+    expect(isAbnormalLease(pending, win)).toBe(true);
+  });
+
+  it('distinguishes an unreported instance count from a real zero', () => {
+    expect(instanceCountDisplay({ instances: undefined }, 'Fixed host pool')).toBe('Fixed host pool');
+    expect(instanceCountDisplay({ instances: 0 }, 'Fixed host pool')).toBe(0);
+    expect(instanceCountDisplay({ instances: 5 }, 'Fixed host pool')).toBe(5);
   });
 });

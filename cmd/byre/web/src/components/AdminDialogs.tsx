@@ -1,10 +1,39 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { BackendStatus, Lease } from '../api/types';
 import { useConsole, type ReleaseMode } from '../context';
 import { useI18n } from '../i18n';
-import { Modal } from './ui';
+import { InfoBanner, Modal } from './ui';
 
 export type RunResult = 'closed' | 'keep';
+
+export type AdminActionOptions = {
+  path: string;
+  body: Record<string, unknown>;
+  successMessage: string;
+  sourceLease?: Lease;
+  sourceBackend?: BackendStatus;
+  lowerConfirmed?: boolean;
+  onLeaseResolved?: (lease: Lease) => void;
+  onBackendResolved?: (backend: BackendStatus) => void;
+  onLiveNotice?: (message: string) => void;
+  onSuccess?: () => void;
+};
+
+function emphasize(text: string, phrases: string[]): ReactNode {
+  const found = phrases
+    .map((p) => ({ p, index: text.indexOf(p) }))
+    .filter((item) => item.index >= 0)
+    .sort((a, b) => a.index - b.index)[0];
+  if (!found) return text;
+  const rest = text.slice(found.index + found.p.length);
+  return (
+    <>
+      {text.slice(0, found.index)}
+      <strong>{found.p}</strong>
+      {emphasize(rest, phrases)}
+    </>
+  );
+}
 
 export function AdminDialogs({
   token, tokenOpen, onTokenOpenChange, onVerifyCredential,
@@ -21,7 +50,7 @@ export function AdminDialogs({
   onCloseDrain: () => void;
   poolBackend: BackendStatus | null;
   onClosePool: () => void;
-  runAdminAction: (opts: { path: string; body: unknown; successMessage: string; onSuccess?: () => void }) => Promise<RunResult>;
+  runAdminAction: (opts: AdminActionOptions) => Promise<RunResult>;
   actionError: string;
   clearActionError: () => void;
 }) {
@@ -34,10 +63,25 @@ export function AdminDialogs({
   const [poolTarget, setPoolTarget] = useState(0);
   const [poolConfirmed, setPoolConfirmed] = useState(false);
   const [pending, setPending] = useState(false);
+  const [liveLease, setLiveLease] = useState<Lease | null>(null);
+  const [livePool, setLivePool] = useState<BackendStatus | null>(null);
+  const [liveNotice, setLiveNotice] = useState('');
 
-  useEffect(() => { if (releaseTarget) { setConfirmation(''); clearActionError(); } }, [releaseTarget?.lease.identity, releaseTarget?.mode]);
-  useEffect(() => { if (drainOpen) { setDrainText(''); clearActionError(); } }, [drainOpen]);
-  useEffect(() => { if (poolBackend) { setPoolTarget(poolBackend.pool_target); setPoolConfirmed(false); clearActionError(); } }, [poolBackend?.name]);
+  useEffect(() => {
+    if (releaseTarget) {
+      setConfirmation(''); setLiveLease(releaseTarget.lease); setLiveNotice(''); clearActionError();
+    }
+  }, [releaseTarget?.lease.identity, releaseTarget?.mode]);
+  useEffect(() => { if (drainOpen) { setDrainText(''); setLiveNotice(''); clearActionError(); } }, [drainOpen]);
+  useEffect(() => {
+    if (poolBackend) {
+      setPoolTarget(poolBackend.pool_target); setPoolConfirmed(false);
+      setLivePool(poolBackend); setLiveNotice(''); clearActionError();
+    }
+  }, [poolBackend?.name]);
+
+  const effectiveLease = liveLease ?? releaseTarget?.lease;
+  const effectivePool = livePool ?? poolBackend;
 
   const verify = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +100,10 @@ export function AdminDialogs({
     setPending(true);
     const res = await runAdminAction({
       path: mode === 'release' ? '/api/v1/admin/leases/release' : '/api/v1/admin/leases/rebuild',
-      body: { identity: lease.identity, expected_revision: lease.revision, confirmation, force: true },
+      body: { identity: lease.identity, confirmation, force: true },
+      sourceLease: lease,
+      onLeaseResolved: setLiveLease,
+      onLiveNotice: setLiveNotice,
       successMessage: t(mode === 'release' ? 'admin.releaseSuccess' : 'admin.rebuildSuccess', { id: lease.identity }),
     });
     setPending(false);
@@ -76,11 +123,15 @@ export function AdminDialogs({
 
   const submitPool = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!poolBackend || poolTarget < 0 || poolTarget > 100 || (poolTarget < poolBackend.pool_target && !poolConfirmed) || pending) return;
+    if (!poolBackend || !effectivePool || poolTarget < 0 || poolTarget > 100 || (poolTarget < effectivePool.pool_target && !poolConfirmed) || pending) return;
     setPending(true);
     const res = await runAdminAction({
       path: '/api/v1/admin/backends/pool-target',
-      body: { backend: poolBackend.name, target: poolTarget, expected_target: poolBackend.pool_target, confirmation: poolTarget < poolBackend.pool_target ? poolConfirmed : true },
+      body: { backend: poolBackend.name, target: poolTarget },
+      sourceBackend: poolBackend,
+      lowerConfirmed: poolConfirmed,
+      onBackendResolved: setLivePool,
+      onLiveNotice: setLiveNotice,
       successMessage: t('admin.poolSuccess', { backend: poolBackend.name }),
     });
     setPending(false);
@@ -89,6 +140,12 @@ export function AdminDialogs({
 
   const liveConnections = (status?.leases ?? []).reduce((sum, l) => sum + (l.refs || 0), 0);
   const isStatic = (name: string) => adminCaps?.backends?.find((b) => b.name === name)?.release_behavior === 'release_lease';
+  const consequence = releaseTarget
+    ? t(isStatic(releaseTarget.lease.backend) ? 'release.consequenceStatic' : releaseTarget.mode === 'rebuild' ? 'release.consequenceRebuild' : 'release.consequenceDynamicRelease')
+    : '';
+  const emphasisPhrases = releaseTarget?.mode === 'rebuild'
+    ? ['deletes the current dynamic instance', '删除当前动态实例']
+    : ['deletes the dynamic instance', '删除动态实例', 'Temporary data that is not persisted will be lost', '未持久化的临时数据将丢失'];
 
   return (
     <>
@@ -101,12 +158,13 @@ export function AdminDialogs({
       </Modal>
 
       <Modal open={!!releaseTarget} onOpenChange={(o) => { if (!o && !pending) onCloseRelease(); }} title={releaseTarget?.mode === 'rebuild' ? t('release.titleRebuild') : t('release.titleRelease')}>
-        {releaseTarget && (
+        {releaseTarget && effectiveLease && (
           <form onSubmit={submitRelease} className="form-stack">
-            {releaseTarget.lease.refs > 0 && <div className="warning-callout" role="alert">{t('release.activeWarning', { count: releaseTarget.lease.refs })}</div>}
-            <p className="consequence-text">{t(isStatic(releaseTarget.lease.backend) ? 'release.consequenceStatic' : releaseTarget.mode === 'rebuild' ? 'release.consequenceRebuild' : 'release.consequenceDynamicRelease')}</p>
-            <div className="object-summary"><span>{t('release.objectLabel')}</span><code>{releaseTarget.lease.identity}</code><dl><div><dt>{t('drawer.instance')}</dt><dd>{releaseTarget.lease.instance}</dd></div><div><dt>{t('drawer.connections')}</dt><dd>{releaseTarget.lease.refs}</dd></div></dl></div>
+            {effectiveLease.refs > 0 && <div className="warning-callout" role="alert">{t('release.activeWarning', { count: effectiveLease.refs })}</div>}
+            <p className="consequence-text">{emphasize(consequence, emphasisPhrases)}</p>
+            <div className="object-summary"><span>{t('release.objectLabel')}</span><code>{releaseTarget.lease.identity}</code><dl><div><dt>{t('drawer.instance')}</dt><dd>{effectiveLease.instance}</dd></div><div><dt>{t('drawer.connections')}</dt><dd>{effectiveLease.refs}</dd></div></dl></div>
             <label className="form-field"><span>{t('release.confirmLabel')}</span><small>{t('release.confirmPrompt')}</small><input type="text" autoComplete="off" value={confirmation} placeholder={t('release.confirmPlaceholder')} onChange={(e) => setConfirmation(e.target.value)} /></label>
+            {liveNotice && <InfoBanner tone="info" body={liveNotice} />}
             {actionError && <div className="form-error" role="alert">{actionError}</div>}
             <div className="dialog-actions"><button type="button" className="button button-secondary" disabled={pending} onClick={onCloseRelease}>{t('common.cancel')}</button><button type="submit" className="button button-danger" disabled={confirmation !== releaseTarget.lease.identity || pending}>{pending ? t('admin.operationRunning') : releaseTarget.mode === 'rebuild' ? t('release.submitRebuild') : t('release.submitRelease')}</button></div>
           </form>
@@ -123,14 +181,15 @@ export function AdminDialogs({
       </Modal>
 
       <Modal open={!!poolBackend} onOpenChange={(o) => { if (!o && !pending) onClosePool(); }} title={t('pool.title')} description={poolBackend ? t('pool.body', { backend: poolBackend.name }) : undefined}>
-        {poolBackend && (
+        {poolBackend && effectivePool && (
           <form onSubmit={submitPool} className="form-stack">
-            <p className="current-target">{t('pool.currentTarget', { target: poolBackend.pool_target })}</p>
+            <p className="current-target">{t('pool.currentTarget', { target: effectivePool.pool_target })}</p>
             <label className="form-field"><span>{t('pool.targetLabel')}</span><input type="number" min={0} max={100} step={1} value={poolTarget} onChange={(e) => { setPoolTarget(Number(e.target.value)); setPoolConfirmed(false); }} /></label>
-            {poolTarget < poolBackend.pool_target && <label className="checkbox-field"><input type="checkbox" checked={poolConfirmed} onChange={(e) => setPoolConfirmed(e.target.checked)} /><span>{t('pool.lowerConfirm')}</span></label>}
+            {poolTarget < effectivePool.pool_target && <label className="checkbox-field"><input type="checkbox" checked={poolConfirmed} onChange={(e) => setPoolConfirmed(e.target.checked)} /><span>{t('pool.lowerConfirm')}</span></label>}
             <p className="muted small-note">{t('pool.restartNote')}</p>
+            {liveNotice && <InfoBanner tone="info" body={liveNotice} />}
             {actionError && <div className="form-error" role="alert">{actionError}</div>}
-            <div className="dialog-actions"><button type="button" className="button button-secondary" disabled={pending} onClick={onClosePool}>{t('common.cancel')}</button><button type="submit" className="button button-primary" disabled={pending || (poolTarget < poolBackend.pool_target && !poolConfirmed)}>{t('pool.submit')}</button></div>
+            <div className="dialog-actions"><button type="button" className="button button-secondary" disabled={pending} onClick={onClosePool}>{t('common.cancel')}</button><button type="submit" className="button button-primary" disabled={pending || (poolTarget < effectivePool.pool_target && !poolConfirmed)}>{t('pool.submit')}</button></div>
           </form>
         )}
       </Modal>

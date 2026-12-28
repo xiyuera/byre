@@ -44,26 +44,64 @@ jobs:
           git remote add origin "https://x:${GH_TOKEN}@${host}/${GITHUB_REPOSITORY}.git"
           git fetch -q --depth 1 origin "${GITHUB_SHA}"
           git checkout -q FETCH_HEAD
-      - name: ensure Node and pnpm
-        run: |
-          set -e
-          node -e 'const [a,b]=process.versions.node.split(".").map(Number); if(a<22||(a===22&&b<14)) process.exit(1)' || {
-            arch=$(uname -m); [ "$arch" = "x86_64" ] && arch=x64 || arch=arm64
-            curl -fsSL "https://registry.npmmirror.com/-/binary/node/v22.14.0/node-v22.14.0-linux-${arch}.tar.xz" -o /tmp/node.tar.xz
-            tar -xJf /tmp/node.tar.xz -C /tmp
-            echo "/tmp/node-v22.14.0-linux-${arch}/bin" >> "$GITHUB_PATH"
-            export PATH="/tmp/node-v22.14.0-linux-${arch}/bin:$PATH"
-          }
-          export COREPACK_NPM_REGISTRY="${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org}"
-          corepack enable
-          corepack prepare pnpm@12.15.0 --activate || npm install -g pnpm@12.15.0 --registry="$COREPACK_NPM_REGISTRY"
-          node --version
-          pnpm --version
-      - name: install, test and build console
+      # Single step: Alpine ci-go has neither node nor xz, and GITHUB_PATH exports do not
+      # reliably cross steps on every runner. No uses:, corepack, or .xz archives.
+      - name: bootstrap Node, test, build and verify dist
         env:
-          NPM_CONFIG_REGISTRY: ${{ vars.NPM_REGISTRY || 'https://registry.npmjs.org' }}
+          CI: 'true'
         run: |
-          pnpm --dir cmd/byre/web ci --frozen-lockfile
+          set -eu
+          NODE_DIR=/tmp/byre-node-v22.14.0
+          node_ok() {
+            command -v node >/dev/null 2>&1 &&
+              node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || (a===22&&b>=14) ? 0 : 1)' >/dev/null 2>&1
+          }
+          if ! node_ok; then
+            case "$(uname -m)" in
+              x86_64) ARCH=x64 ;;
+              aarch64|arm64) ARCH=arm64 ;;
+              *) echo "Unsupported architecture: $(uname -m)"; exit 1 ;;
+            esac
+            mkdir -p "$NODE_DIR"
+            for base in "https://registry.npmmirror.com/-/binary/node" "https://nodejs.org/dist"; do
+              if curl -fSL --retry 2 --connect-timeout 15 "$base/v22.14.0/node-v22.14.0-linux-${ARCH}.tar.gz" -o /tmp/node-v22.14.0.tar.gz; then
+                tar -xzf /tmp/node-v22.14.0.tar.gz -C "$NODE_DIR" --strip-components=1 && break
+              fi
+            done
+            export PATH="$NODE_DIR/bin:$PATH"
+            if ! node_ok; then
+              # Official Node binaries link glibc; Alpine musl uses its native nodejs/npm packages.
+              rm -rf "$NODE_DIR"
+              if [ -f /etc/alpine-release ]; then
+                ALPINE_VER="v$(cut -d. -f1,2 /etc/alpine-release)"
+                # Include v3.21 main as well: Alpine 3.20's main repo ships Node 20, below 22.14.
+                apk add --no-cache \
+                  --repository "https://mirrors.aliyun.com/alpine/${ALPINE_VER}/main" \
+                  --repository "https://mirrors.aliyun.com/alpine/${ALPINE_VER}/community" \
+                  --repository "https://mirrors.aliyun.com/alpine/v3.21/main" \
+                  --repository "https://mirrors.aliyun.com/alpine/v3.21/community" \
+                  nodejs npm \
+                || apk add --no-cache nodejs npm
+              fi
+              export PATH="/usr/local/bin:/usr/bin:$PATH"
+            fi
+          fi
+          node_ok || { echo "Node >= 22.14 is required"; node -v || true; exit 1; }
+          node --version
+
+          if [ "${GITHUB_SERVER_URL:-https://github.com}" != "https://github.com" ]; then
+            NPM_REG="https://mirror.xiyuera.site:8443/npm"
+          else
+            NPM_REG="https://registry.npmjs.org"
+          fi
+          export npm_config_registry="$NPM_REG"
+          npm install -g pnpm@12.15.0 --registry="$NPM_REG" \
+            || { NPM_REG="https://registry.npmmirror.com"; export npm_config_registry="$NPM_REG"; npm install -g pnpm@12.15.0 --registry="$NPM_REG"; }
+          export PATH="$(npm prefix -g)/bin:$PATH"
+          pnpm --version
+
+          pnpm --dir cmd/byre/web install --frozen-lockfile --registry="$NPM_REG" \
+            || { NPM_REG="https://registry.npmmirror.com"; export npm_config_registry="$NPM_REG"; pnpm --dir cmd/byre/web install --frozen-lockfile --registry="$NPM_REG"; }
           pnpm --dir cmd/byre/web test
           pnpm --dir cmd/byre/web build
           git diff --exit-code -- cmd/byre/web/dist

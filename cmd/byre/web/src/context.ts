@@ -3,7 +3,7 @@ import type { AdminCapabilities, BackendStatus, Lease, StatusReport } from './ap
 import type { Locale, Translate } from './i18n';
 
 export type ToastItem = { id: number; text: string; tone: 'success' | 'error' | 'info' };
-export type StickyNotice = { id: number; kind: 'conflict' | 'partial' | 'error' | 'auth'; text: string } | null;
+export type StickyNotice = { id: number; kind: 'conflict' | 'partial' | 'error' | 'auth' | 'info'; text: string } | null;
 export type ReleaseMode = 'release' | 'rebuild';
 
 export type ConsoleContextValue = {

@@ -1,5 +1,5 @@
 import { Activity, AlertTriangle, Boxes, Layers, ArrowUpRight, CheckCircle2 } from 'lucide-react';
-import { classifyLease, needsAttention } from '../api/domain';
+import { classifyLease, instanceCountDisplay, needsAttention } from '../api/domain';
 import type { Lease } from '../api/types';
 import { useConsole } from '../context';
 import { useI18n } from '../i18n';
@@ -37,7 +37,7 @@ export function OverviewView() {
       <section className="panel">
         <div className="panel-header">
           <div><h2>{t('overview.attentionTitle')}</h2><p>{t('overview.attentionSubtitle')}</p></div>
-          <span className="count-pill">{attention.length}</span>
+          <span className="count-pill">{t('overview.itemCount', { count: attention.length })}</span>
         </div>
         {attention.length === 0 ? (
           <div className="empty-inline"><CheckCircle2 size={18} /><span>{t('overview.noAttention')}</span></div>
@@ -66,17 +66,29 @@ export function OverviewView() {
           <div><h2>{t('overview.capacityTitle')}</h2><p>{t('overview.capacitySubtitle')}</p></div>
         </div>
         <div className="capacity-list">
+          <div className="capacity-head" aria-hidden="true">
+            <span>{t('backends.colName')}</span>
+            <span>{t('backends.colInstances')}</span>
+            <span>{t('backends.colWarmPool')}</span>
+            <span>{t('backends.colInflight')}</span>
+            <span>{t('backends.colStatus')}</span>
+            <span />
+          </div>
           {backends.map((b) => (
             <button key={b.name} className="capacity-row" onClick={() => navigateHash(`/backends?selected=${encodeURIComponent(b.name)}`)}>
               <div className="capacity-name"><strong>{b.name}</strong></div>
-              <div className="capacity-stat"><span>{t('backends.colInstances')}</span><strong>{typeof b.instances === 'number' ? b.instances : t('common.unknown')}</strong></div>
-              <div className="capacity-stat"><span>{t('backends.colWarmPool')}</span><strong>{b.warm_pool}/{b.pool_target}</strong></div>
-              <div className="capacity-stat"><span>{t('backends.colInflight')}</span><strong>{b.pool_inflight ?? 0}</strong></div>
+              <div className={`capacity-stat instances-cell ${b.instances == null ? 'static-pool-value' : ''}`}>
+                {b.instances == null ? null : <span className="mobile-stat-label">{t('backends.colInstances')}</span>}
+                <strong>{instanceCountDisplay(b, t('backends.staticPool'))}</strong>
+              </div>
+              <div className="capacity-stat"><strong>{b.warm_pool}/{b.pool_target}</strong></div>
+              <div className="capacity-stat"><strong>{b.pool_inflight ?? 0}</strong></div>
               <StatusBadge kind={b.error ? 'error' : 'healthy'} />
               <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           ))}
         </div>
+        {backends.some((b) => b.instances == null) && <p className="capacity-note">{t('backends.fixedPoolNote')}</p>}
       </section>
     </div>
   );

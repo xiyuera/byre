@@ -97,6 +97,12 @@ const shot = async (page, name) => {
   console.log(`captured ${file}`);
 };
 
+async function expectSubmitReady(page) {
+  const button = page.getByRole('dialog').getByRole('button', { name: '释放租约' });
+  await button.waitFor({ state: 'visible' });
+  if (await button.isDisabled()) throw new Error('Expected release submit button to be enabled after full identity');
+}
+
 try {
   await withPage('en', { width: 1440, height: 960 }, async (page) => {
     await page.goto('/ui/#/overview');
@@ -133,6 +139,9 @@ try {
     await page.getByRole('menuitem', { name: '释放租约' }).click();
     await page.getByRole('dialog').getByText(/当前 3 个活动连接/).waitFor();
     await shot(page, 'admin-dialog.zh-CN.png');
+    await page.getByLabel('完整租约标识').fill('hermes:1caa8844d201');
+    await expectSubmitReady(page);
+    await shot(page, 'admin-dialog-ready.zh-CN.png');
   });
   await withPage('zh', { width: 768, height: 1024 }, async (page) => {
     await page.goto('/ui/#/overview');

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { makeStatus, makeAdminCaps } from '../src/test/fixtures';
+import type { StatusReport } from '../src/api/types';
 
 const ORIGIN = 'http://127.0.0.1:4173';
 export const VALID_TOKEN = 'test-management-credential-1234567890';
@@ -8,14 +9,15 @@ type MockState = {
   statusGets: number;
   failStatus: boolean;
   adminEnabled: boolean;
+  status: StatusReport;
   posts: Array<{ path: string; body: any; headers: Record<string, string> }>;
   externalRequests: string[];
   onPost?: (path: string, body: any) => { status: number; body: any } | undefined;
 };
 
-async function mockApi(page: Page, initial?: Partial<Pick<MockState, 'adminEnabled' | 'onPost'>>): Promise<MockState> {
-  const state: MockState = { statusGets: 0, failStatus: false, adminEnabled: initial?.adminEnabled ?? true, posts: [], externalRequests: [], onPost: initial?.onPost };
-  const status = makeStatus(Date.now());
+async function mockApi(page: Page, initial?: Partial<Pick<MockState, 'adminEnabled' | 'onPost' | 'status'>>): Promise<MockState> {
+  const status = initial?.status ?? makeStatus(Date.now());
+  const state: MockState = { statusGets: 0, failStatus: false, adminEnabled: initial?.adminEnabled ?? true, status, posts: [], externalRequests: [], onPost: initial?.onPost };
   page.on('request', (req) => { if (new URL(req.url()).origin !== ORIGIN) state.externalRequests.push(req.url()); });
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -139,7 +141,7 @@ test('three hash views, browser back/forward, filters and drawer deep links rest
   await expect(page.getByLabel('Filter by status')).toHaveValue('nearing');
 });
 
-test('search, status/backend filters and risk-first ordering work; unknown instances stay unknown', async ({ page }) => {
+test('search, status/backend filters and risk-first ordering work; fixed pools show pool label', async ({ page }) => {
   await mockApi(page);
   await page.goto('/ui/#/leases');
   await expect(page.getByTestId('lease-row')).toHaveCount(6);
@@ -164,7 +166,24 @@ test('search, status/backend filters and risk-first ordering work; unknown insta
 
   await page.getByRole('link', { name: 'Backends', exact: true }).first().click();
   const endpointsRow = page.locator('tbody tr').filter({ hasText: 'endpoints' });
-  await expect(endpointsRow).toContainText('Unknown');
+  await expect(endpointsRow).toContainText('Fixed host pool');
+  await expect(endpointsRow).not.toContainText('Unknown');
+});
+
+test('overview presents an unreported instance count as a fixed host pool with one shared header row', async ({ page }) => {
+  const custom = makeStatus(Date.now());
+  custom.backends[0].instances = 0; // reported zero must stay numeric
+  await mockApi(page, { status: custom });
+  await page.goto('/ui/');
+  await expect(page.locator('.capacity-head')).toContainText('Instances');
+  const sandbox = page.locator('.capacity-row').filter({ hasText: 'sandbox' });
+  await expect(sandbox.locator('.instances-cell strong')).toHaveText('0');
+  const endpoints = page.locator('.capacity-row').filter({ hasText: 'endpoints' });
+  await expect(endpoints).toContainText('Fixed host pool');
+  await expect(endpoints).not.toContainText('Unknown');
+  await expect(endpoints.getByText('Healthy', { exact: true })).toBeVisible();
+  await expect(page.locator('.capacity-note')).toContainText('do not report an instance count');
+  await expect(page.locator('.count-pill')).toHaveText('2 items');
 });
 
 test('failed refresh retains previous snapshot and offers retry; success clears stale banner', async ({ page }) => {
@@ -371,4 +390,147 @@ test('dialogs trap keyboard focus, close on Escape and return focus to their tri
   await expect(dialog).toBeHidden();
   await expect(details).toBeFocused();
   expect(mock.externalRequests).toEqual([]);
+});
+
+test('status filter abnormal aggregates pending and draining without merging them into expired', async ({ page }) => {
+  const custom = makeStatus(Date.now());
+  custom.leases[1].phase = 'Pending';
+  custom.leases[1].expired = false;
+  custom.leases[1].idle_seconds = 60;
+  custom.leases[5].phase = 'Draining';
+  custom.leases[3].expired = true;
+  await mockApi(page, { status: custom });
+  await page.goto('/ui/#/leases');
+  await expect(page.getByTestId('lease-row')).toHaveCount(6);
+  await page.getByLabel('Filter by status').selectOption('abnormal');
+  await expect(page.getByTestId('lease-row')).toHaveCount(2);
+  await expect(page.getByTestId('lease-row').filter({ hasText: 'ci' })).toHaveCount(1);
+  await expect(page.getByTestId('lease-row').filter({ hasText: 'ops' })).toHaveCount(1);
+  await page.getByLabel('Filter by status').selectOption('expired');
+  await expect(page.getByTestId('lease-row')).toHaveCount(1);
+  await expect(page.getByTestId('lease-row')).toContainText('devbox');
+});
+
+test('P1-1 renew while paused fetches latest /status revision and aborts on preflight failure', async ({ page }) => {
+  const mock = await mockApi(page);
+  await page.goto('/ui/#/leases');
+  await page.getByTestId('lease-row').first().waitFor();
+  await enableAdmin(page);
+  await page.getByRole('button', { name: 'Pause refresh', exact: true }).click();
+  const getsAtPause = mock.statusGets;
+  const product = mock.status.leases.find((l) => l.name === 'product')!;
+  product.revision = 'rev-changed-by-other-client-99';
+  await page.waitForTimeout(300);
+  expect(mock.statusGets).toBe(getsAtPause);
+
+  const row = page.getByTestId('lease-row').filter({ hasText: 'product' });
+  await row.getByRole('button', { name: 'Renew idle timer' }).click();
+  await expect(page.locator('.toast-region')).toContainText('Idle timer reset for product');
+  const renews = mock.posts.filter((p) => p.path.endsWith('/renew'));
+  expect(renews).toHaveLength(1);
+  expect(renews[0].body.expected_revision).toBe('rev-changed-by-other-client-99');
+  expect(mock.statusGets).toBeGreaterThan(getsAtPause + 1); // preflight GET plus post-write refetch
+
+  // Next renewal with preflight /status failing must send ZERO writes.
+  mock.failStatus = true;
+  const devboxRow = page.getByTestId('lease-row').filter({ hasText: 'devbox' });
+  await devboxRow.getByRole('button', { name: 'Renew idle timer' }).click();
+  await expect(devboxRow).toContainText('Could not load the latest state');
+  expect(mock.posts.filter((p) => p.body?.identity === 'devbox:55f02aa19b03')).toHaveLength(0);
+  mock.failStatus = false;
+});
+
+test('P1-1 release submit refreshes changed target info in the open dialog and sends fresh revision', async ({ page }) => {
+  const custom = makeStatus(Date.now());
+  const mockRef = await mockApi(page, {
+    status: custom,
+    onPost: (path) => path.endsWith('/release') ? { status: 400, body: { error: { code: 'invalid_request', message: 'keep dialog open' } } } : undefined,
+  });
+  await page.goto('/ui/#/leases');
+  await page.getByTestId('lease-row').first().waitFor();
+  await enableAdmin(page);
+  await page.getByRole('button', { name: 'Pause refresh', exact: true }).click();
+  const row = page.getByTestId('lease-row').filter({ hasText: 'devbox' });
+  await row.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Release lease' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Full lease identifier').fill('devbox:55f02aa19b03');
+  const strongs = await dialog.locator('.consequence-text strong').allInnerTexts();
+  expect(strongs).toContain('deletes the dynamic instance');
+  expect(strongs.some((s) => s.includes('will be lost'))).toBe(true);
+  // Another actor opens 2 connections and bumps the revision while confirmation is open.
+  const live = custom.leases.find((l) => l.name === 'devbox')!;
+  live.refs = 2; live.revision = 'rev-release-fresh-42';
+  await dialog.getByRole('button', { name: 'Release lease', exact: true }).click();
+  await expect(dialog.locator('.info-banner')).toContainText('target changed before submission');
+  await expect(dialog.locator('.object-summary')).toContainText('2');
+  await expect(dialog.locator('.warning-callout')).toContainText('2 active SSH connection(s)');
+  await expect(dialog.locator('.form-error')).toBeVisible();
+  const releasePosts = mockRef.posts.filter((p) => p.path.endsWith('/release'));
+  expect(releasePosts).toHaveLength(1);
+  expect(releasePosts[0].body.expected_revision).toBe('rev-release-fresh-42');
+});
+
+test('P1-1 release network error refreshes status, warns persistently, and never replays POST', async ({ page }) => {
+  const mock = await mockApi(page);
+  let releaseCalls = 0;
+  await page.route('**/api/v1/admin/leases/release', async (route) => {
+    releaseCalls++;
+    return route.abort('failed'); // network-level failure: outcome unknown
+  });
+  await page.goto('/ui/#/leases');
+  await page.getByTestId('lease-row').first().waitFor();
+  await enableAdmin(page);
+  const row = page.getByTestId('lease-row').filter({ hasText: 'devbox' });
+  await row.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Release lease' }).click();
+  const dialog = page.getByRole('dialog');
+  const submit = dialog.getByRole('button', { name: 'Release lease', exact: true });
+  await expect(submit).toBeDisabled();
+  expect(await submit.evaluate((el) => getComputedStyle(el).cursor)).toBe('not-allowed');
+  expect(await submit.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  await dialog.getByLabel('Full lease identifier').fill('devbox:55f02aa19b03');
+  await expect(submit).toBeEnabled();
+  const disabledColor = 'rgb(228, 231, 236)';
+  expect(await submit.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(disabledColor);
+  const getsBefore = mock.statusGets;
+  await submit.click();
+  await expect(page.locator('.sticky-notice')).toContainText('Result unconfirmed');
+  await expect(dialog).toBeHidden();
+  expect(releaseCalls).toBe(1);
+  expect(mock.statusGets).toBeGreaterThanOrEqual(getsBefore + 2); // preflight + post-failure refetch
+  await page.waitForTimeout(2300);
+  expect(releaseCalls).toBe(1); // never auto-replayed
+});
+
+test('P1-2 poll disconnect after 202 refetches status and closes modal without replay', async ({ page }) => {
+  const mock = await mockApi(page);
+  let releaseCalls = 0;
+  let pollCalls = 0;
+  let getsWhenPollFailed = 0;
+  await page.route('**/api/v1/admin/leases/release', async (route) => {
+    releaseCalls++;
+    return route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ operation_id: 'op-drop-net', status: 'queued', result: null, error: null }) });
+  });
+  await page.route('**/api/v1/admin/operations/op-drop-net', async (route) => {
+    pollCalls++;
+    getsWhenPollFailed = mock.statusGets;
+    return route.abort('failed');
+  });
+  await page.goto('/ui/#/leases');
+  await page.getByTestId('lease-row').first().waitFor();
+  await enableAdmin(page);
+  const row = page.getByTestId('lease-row').filter({ hasText: 'devbox' });
+  await row.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Release lease' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Full lease identifier').fill('devbox:55f02aa19b03');
+  await dialog.getByRole('button', { name: 'Release lease', exact: true }).click();
+  await expect(page.locator('.sticky-notice')).toContainText('Result unconfirmed', { timeout: 10000 });
+  await expect(dialog).toBeHidden();
+  expect(releaseCalls).toBe(1);
+  expect(pollCalls).toBe(1);
+  expect(mock.statusGets).toBeGreaterThan(getsWhenPollFailed);
+  await page.waitForTimeout(2200);
+  expect(releaseCalls).toBe(1);
 });

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { fetchAdminCapabilities, fetchPublicCapabilities, fetchStatus, isOperation, pollOperation, adminPost, errorCodeOf, ApiError, TOKEN_SESSION_KEY } from './api/client';
 import { reclaimWindowSeconds, stableErrorKey } from './api/domain';
+import { clearAdminCapabilityQueries } from './api/queryCache';
 import type { AdminCapabilities, BackendStatus, Lease } from './api/types';
 import { I18nProvider, useI18n, type MessageKey } from './i18n';
 import { buildHash, navigateHash, parseWouterLocation, useHashRoute, type ParsedRoute } from './router';
@@ -13,7 +14,7 @@ import { OverviewView } from './views/Overview';
 import { LeasesView } from './views/Leases';
 import { BackendsView } from './views/Backends';
 import { LeaseDrawer } from './components/LeaseDrawer';
-import { AdminDialogs, type RunResult } from './components/AdminDialogs';
+import { AdminDialogs, type AdminActionOptions, type RunResult } from './components/AdminDialogs';
 import { InfoBanner, Modal } from './components/ui';
 import { formatAbsolute, formatRelative } from './i18n';
 
@@ -77,11 +78,12 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
   });
 
   const exitAdmin = useCallback(() => {
+    clearAdminCapabilityQueries(queryClient);
     setToken(undefined);
     setAdminCaps(undefined);
     setReleaseTarget(null); setDrainOpen(false); setPoolBackend(null);
     try { sessionStorage.removeItem(TOKEN_SESSION_KEY); } catch { /* ignore */ }
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     if (adminCapQuery.data) setAdminCaps(adminCapQuery.data);
@@ -139,13 +141,80 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
     }
   };
 
-  const runAdminAction = async ({ path, body, successMessage, onSuccess }: { path: string; body: unknown; successMessage: string; onSuccess?: () => void }): Promise<RunResult> => {
+  const fetchFreshStatusForWrite = async () => {
+    // Bypass background-poll pause and query deduplication: every write sees a fresh /status read.
+    await queryClient.cancelQueries({ queryKey: ['status'] });
+    const fresh = await fetchStatus();
+    queryClient.setQueryData(['status'], fresh);
+    return fresh;
+  };
+
+  const runAdminAction = async (opts: AdminActionOptions): Promise<RunResult> => {
+    const { path, body, successMessage, onSuccess } = opts;
     if (!token) return 'keep';
     setActionError('');
-    const identity = typeof (body as any)?.identity === 'string' ? (body as any).identity as string : undefined;
+    const identity = typeof body.identity === 'string' ? body.identity : undefined;
+    const isLeaseWrite = !!identity && (path.endsWith('/renew') || path.endsWith('/release') || path.endsWith('/rebuild'));
+    const isPoolWrite = path.endsWith('/pool-target');
+
+    // Phase 1: mandatory fresh preflight. If it fails, NO write is ever sent.
+    let fresh;
     try {
-      let result = await adminPost(token, path, body);
-      if (isOperation(result)) result = await pollOperation(token, result);
+      fresh = await fetchFreshStatusForWrite();
+    } catch {
+      const msg = t('banner.preflightFailed');
+      setActionError(msg);
+      if (identity) setRowErrors((prev) => ({ ...prev, [identity]: msg }));
+      pushToast(msg, 'error');
+      return 'keep';
+    }
+
+    const resolvedBody: Record<string, unknown> = { ...body };
+    let changedNotice = '';
+    if (isLeaseWrite && identity) {
+      const current = fresh.leases?.find((l) => l.identity === identity);
+      if (!current) {
+        setSticky({ id: Date.now(), kind: 'error', text: t('banner.leaseGone') });
+        return 'closed';
+      }
+      opts.onLeaseResolved?.(current);
+      resolvedBody.expected_revision = current.revision;
+      const src = opts.sourceLease;
+      if (src && (src.revision !== current.revision || src.refs !== current.refs || src.instance !== current.instance || src.phase !== current.phase)) {
+        changedNotice = t('banner.objectUpdated');
+        opts.onLiveNotice?.(changedNotice);
+      }
+    } else if (isPoolWrite) {
+      const current = fresh.backends?.find((b) => b.name === body.backend);
+      if (!current) {
+        setActionError(t('error.not_found'));
+        return 'keep';
+      }
+      opts.onBackendResolved?.(current);
+      const target = Number(body.target);
+      resolvedBody.expected_target = current.pool_target;
+      const lowering = target < current.pool_target;
+      resolvedBody.confirmation = lowering ? Boolean(opts.lowerConfirmed) : true;
+      if (lowering && !opts.lowerConfirmed) {
+        const msg = t('pool.lowerConfirmNeeded');
+        setActionError(msg);
+        opts.onLiveNotice?.(msg);
+        return 'keep';
+      }
+      if (opts.sourceBackend && opts.sourceBackend.pool_target !== current.pool_target) {
+        changedNotice = t('banner.objectUpdated');
+        opts.onLiveNotice?.(changedNotice);
+      }
+    }
+
+    // Phase 2: send the write once, then poll an async operation to a terminal state.
+    let phase: 'write' | 'poll' = 'write';
+    try {
+      let result = await adminPost(token, path, resolvedBody);
+      if (isOperation(result)) {
+        phase = 'poll';
+        result = await pollOperation(token, result);
+      }
       if (result && (result as any).status === 'failed') {
         const op = result as any;
         const code = op.error?.code || (op.result?.lease_removed ? 'release_incomplete' : 'generic');
@@ -155,6 +224,7 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
           return 'closed';
         }
         const msg = t(stableErrorKey(code));
+        setSticky({ id: Date.now(), kind: 'error', text: msg });
         setActionError(msg);
         if (identity) setRowErrors((prev) => ({ ...prev, [identity]: msg }));
         pushToast(msg, 'error');
@@ -162,7 +232,7 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
       }
       await statusQuery.refetch();
       if (identity) setRowErrors((prev) => { const next = { ...prev }; delete next[identity]; return next; });
-      setSticky((prev) => (prev?.kind === 'conflict' ? null : prev));
+      setSticky(changedNotice ? { id: Date.now(), kind: 'info', text: changedNotice } : (prev) => (prev?.kind === 'conflict' ? null : prev));
       pushToast(successMessage, 'success');
       onSuccess?.();
       return 'closed';
@@ -178,6 +248,15 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
         setSticky({ id: Date.now(), kind: 'conflict', text: t(stableErrorKey(code)) });
         return 'closed';
       }
+      // Result is unknown on network failure, or when a 202 operation poll breaks. Refresh
+      // /status, surface a persistent non-success warning, close retry dialogs, never replay.
+      if (phase === 'poll' || code === 'network' || code === 'operation_not_found') {
+        await statusQuery.refetch();
+        const msg = t('banner.unconfirmedResult');
+        setSticky({ id: Date.now(), kind: 'error', text: msg });
+        if (identity) setRowErrors((prev) => ({ ...prev, [identity]: msg }));
+        return 'closed';
+      }
       const msg = t(stableErrorKey(code));
       setActionError(msg);
       if (identity) setRowErrors((prev) => ({ ...prev, [identity]: msg }));
@@ -191,22 +270,12 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
     setRenewingId(lease.identity);
     setRowErrors((prev) => { const n = { ...prev }; delete n[lease.identity]; return n; });
     try {
-      let res = await adminPost(token, '/api/v1/admin/leases/renew', { identity: lease.identity, expected_revision: lease.revision });
-      if (isOperation(res)) {
-        const finalOp = await pollOperation(token, res);
-        if (finalOp.status === 'failed') throw new ApiError(500, finalOp.error?.code || 'generic');
-      }
-      await statusQuery.refetch();
-      pushToast(t('admin.renewSuccess', { id: lease.identity }), 'success');
-    } catch (err) {
-      const code = errorCodeOf(err);
-      if (err instanceof ApiError && err.status === 401) { exitAdmin(); setSticky({ id: Date.now(), kind: 'auth', text: t('banner.authExpired') }); }
-      else if (code === 'lease_changed') { await statusQuery.refetch(); setSticky({ id: Date.now(), kind: 'conflict', text: t('error.lease_changed') }); }
-      else {
-        const msg = t(stableErrorKey(code));
-        setRowErrors((prev) => ({ ...prev, [lease.identity]: msg }));
-        pushToast(msg, 'error');
-      }
+      await runAdminAction({
+        path: '/api/v1/admin/leases/renew',
+        body: { identity: lease.identity },
+        sourceLease: lease,
+        successMessage: t('admin.renewSuccess', { id: lease.identity }),
+      });
     } finally { setRenewingId(undefined); }
   };
 
@@ -273,7 +342,7 @@ function ConsoleRuntime({ route }: { route: ParsedRoute }) {
             )}
             {sticky && (
               <div className={`sticky-notice notice-${sticky.kind}`} role="alert">
-                <InfoBanner tone={sticky.kind === 'partial' ? 'warning' : 'warning'} body={sticky.text} action={<button className="icon-button" aria-label={t('common.close')} onClick={() => setSticky(null)}><X size={15} /></button>} />
+                <InfoBanner tone={sticky.kind === 'info' ? 'info' : 'warning'} body={sticky.text} action={<button className="icon-button" aria-label={t('common.close')} onClick={() => setSticky(null)}><X size={15} /></button>} />
               </div>
             )}
             {!statusQuery.data && statusQuery.isLoading && <div className="panel loading-panel" aria-busy="true">{t('common.loading')}</div>}

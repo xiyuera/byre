@@ -82,3 +82,23 @@ test('visual review: management token and release dialogs fit viewport and stay 
   await expectNoOverflow(page);
   await expect(page.locator('body')).not.toContainText(TOKEN);
 });
+
+test('favicon is linked and served from the local bundle with HTTP 200 and no 404s', async ({ page }) => {
+  const faviconResponses: Array<{ status: number; type: string }> = [];
+  const badStatuses: number[] = [];
+  page.on('response', (res) => {
+    const u = new URL(res.url());
+    if (u.pathname.includes('favicon')) faviconResponses.push({ status: res.status(), type: res.headers()['content-type'] || '' });
+    if (u.origin === ORIGIN && res.status() === 404) badStatuses.push(res.status());
+  });
+  await page.route('**/status', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(makeStatus(Date.now())) }));
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin_enabled: false }) }));
+  await page.goto('/ui/');
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/ui/favicon.svg');
+  await page.waitForTimeout(300);
+  expect(faviconResponses.length).toBeGreaterThan(0);
+  expect(faviconResponses[0].status).toBe(200);
+  expect(faviconResponses[0].type).toContain('image/svg+xml');
+  expect(badStatuses).toEqual([]);
+});

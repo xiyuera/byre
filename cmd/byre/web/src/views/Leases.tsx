@@ -47,6 +47,7 @@ export function LeasesView() {
             <option value="idle">{t('status.idle')}</option>
             <option value="nearing">{t('status.nearing')}</option>
             <option value="expired">{t('status.expired')}</option>
+            <option value="abnormal">{t('filters.abnormalStatuses')}</option>
           </select>
         </label>
         <label className="field-inline"><span>{t('filters.backendLabel')}</span>
