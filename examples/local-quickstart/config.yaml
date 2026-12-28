@@ -15,7 +15,7 @@ listen: "127.0.0.1:2222"
 host_key: /var/lib/byre/hostkey/id_ed25519
 
 lease:
-  ttl: 360s          # must exceed the client's idle timeout (300s for ssh with ControlPersist)
+  ttl: 600s          # must exceed the client's idle timeout (300s for ssh with ControlPersist)
   grace: 60s         # reconnect window after a disconnect
 
 backends:

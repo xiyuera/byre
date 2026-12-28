@@ -46,7 +46,7 @@ can say, in one place:
 |---|---|---|---|
 | `listen` | no | `:2222` | SSH listener address; `-listen` overrides it for one run |
 | `host_key` | no | empty — generated on first start | path to the gateway's own host key, the one clients pin; left empty, a restart changes the key and every client with `strict` checking fails |
-| `lease.ttl` | no | `360s` | idle time before an instance is reclaimed; must exceed the client's own idle timeout |
+| `lease.ttl` | no | `600s` | idle time before an instance is reclaimed; must exceed the client's own idle timeout |
 | `lease.grace` | no | `60s` | the reconnect window after a disconnect, inside which the same identity still gets its instance |
 | `lease.retired_identities` | no | `[]` | fingerprints of this deployment's removed identities whose leftover rows and instances may be reclaimed; must not overlap active identities; names are not accepted because a `spec.name` is not unique in a namespace shared with another deployment |
 | `lease.retired_grace` | no | `10m` | observation window before a listed retired binding is reclaimed, counted by the current leader; `0s` reclaims on the first sweep |

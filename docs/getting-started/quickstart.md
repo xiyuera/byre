@@ -85,7 +85,7 @@ listen: ":2222"
 host_key: /var/lib/byre/hostkey/id_ed25519
 
 lease:
-  ttl: 360s
+  ttl: 600s
   grace: 60s
 
 backends:

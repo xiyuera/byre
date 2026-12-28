@@ -45,7 +45,7 @@ that only make sense rendered:
 
 The gateway authenticates the client with a public key and nothing else. From that key it derives an
 identity, and the identity holds exactly one instance for as long as it keeps connecting. Idle time ends a
-lease: after `ttl` (360s by default) plus `grace` (60s) the instance goes back to the pool. The grace
+lease: after `ttl` (600s by default) plus `grace` (60s) the instance goes back to the pool. The grace
 window is what makes a client's own idle timeout — 300s for `ssh` with `ControlPersist` — invisible; the
 reconnect lands inside it and finds the same instance.
 
@@ -118,7 +118,7 @@ listen: ":2222"
 host_key: /var/lib/byre/hostkey/id_ed25519
 
 lease:
-  ttl: 360s
+  ttl: 600s
   grace: 60s
 
 backends:

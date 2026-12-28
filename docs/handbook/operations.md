@@ -683,7 +683,7 @@ kubectl -n hermes delete byrelease <byrelease-name>
 
 | key | default | guidance |
 |---|---|---|
-| `lease.ttl` | `360s` | must exceed the client's idle timeout (reference client: 300s) |
+| `lease.ttl` | `600s` | must exceed the client's idle timeout (reference client: 300s) |
 | `lease.grace` | `60s` | reconnect window after a disconnect; absorbs `ControlPersist` expiry |
 | `lease.retired_identities` | `[]` | fingerprints of this deployment's removed identities whose leftover CRs and instances may be reclaimed; names are not accepted |
 | `lease.retired_grace` | `10m` | observation window before a listed retired binding is released; measured by the current leader |
@@ -814,7 +814,7 @@ Two behaviours worth knowing:
 2. Compare `byre_leases_active + byre_leases_adopted_pending` with the value of `byre_leases_active`
    before the restart. An adopted lease has no connection yet, so it is idle by definition; comparing
    `active` alone always reads zero and cannot tell a healthy restart from a lost table.
-3. **An adopted lease that no client reclaims is destroyed after `ttl + grace`** (420s with the defaults),
+3. **An adopted lease that no client reclaims is destroyed after `ttl + grace`** (660s with the defaults),
    exactly like any other idle lease. That is the documented contract: reconnect inside the window.
 4. **Only `claims` and `workloads` survive a restart.** Their instances carry the identity as an
    annotation, so the new process can read it back. An `endpoints` backend keeps ownership in memory

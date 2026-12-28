@@ -94,7 +94,7 @@ instance, not the sum of every row.
 | setting | default | what it bounds | source |
 |---|---|---|---|
 | `provider.ready_timeout` | 120 s | one acquire's wait for its pod or claim to answer; on timeout the object is deleted and the acquire fails | `internal/config/config.go:44`, `:493-495`; `internal/backend/kubernetes.go:769-773`, `:1052-1056` |
-| `lease.ttl` | 360 s | idle time before a lease is reclaimed | `internal/config/config.go:39`, `:456-458` |
+| `lease.ttl` | 600 s | idle time before a lease is reclaimed | `internal/config/config.go:39`, `:456-458` |
 | `lease.grace` | 60 s | extra window after disconnect; an explicit `grace: 0s` is kept as 0 | `internal/config/config.go:40`, `:459-461` |
 | `lease.pool_size` | 2 | warm instances held per pool-enabled backend (`0` = none) | `internal/config/config.go:41`, `:481-484` |
 | `command.timeout` | 120 s | one run of a `command` provisioner | `internal/config/config.go:43`, `:496-498` |
@@ -103,7 +103,7 @@ instance, not the sum of every row.
 | dial and SSH handshake to an instance | 15 s | each of the two, per dial attempt | `internal/sshfront/server.go:522-524` |
 | SSH banner probe | 2 s | dial timeout and banner read inside `probeAddr` | `internal/backend/kubernetes.go:1114-1118` |
 
-With the defaults an idle lease is reclaimed after `ttl` + `grace` = 420 s, plus up to one 30 s reaper
+With the defaults an idle lease is reclaimed after `ttl` + `grace` = 660 s, plus up to one 30 s reaper
 tick; [Operations](operations.md#tunables) keeps the tunables table this one is derived from.
 
 ## Symptoms and what to do {#symptoms}

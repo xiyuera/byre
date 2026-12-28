@@ -88,7 +88,7 @@ identity 就是配置里列出的一串客户端 key 指纹，租约挂在它上
 
 ```yaml
 lease:
-  ttl: 360s        # 要大于两次连接之间的空闲；360s 覆盖参考客户端的 300s
+  ttl: 600s        # 要大于两次连接之间的空闲；600s 覆盖参考客户端的 300s
   grace: 60s       # 吸收 ControlPersist 过期或一次短重连
   pool_size: 2
 
@@ -103,7 +103,7 @@ identities:
 
 `ttl` 是决定这件事成不成的那个数。租约靠连接续期，所以它的寿命必须大于客户端在两次连接之间留下的
 最大间隔。[agent runtime](integrations/agent-runtime.md)里那个参考客户端实测的空闲超时是 300s，
-360s 就是这么来的，同一节也解释了 `grace` 为什么存在。Claude Code 和 Codex 不是那个客户端，所以
+600s 就是这么来的，同一节也解释了 `grace` 为什么存在。Claude Code 和 Codex 不是那个客户端，所以
 间隔要自己量：如果你两次命令之间要看十分钟的 diff，`ttl` 就得长过十分钟。短了会怎样：租约在这个
 间隔里过期，下一条连接拿到一台 home 是空的新实例，客户端去找它写在某台已经消失的机器上的文件。
 这种故障的实测记录在[限制](limits.md#empty-home)里。

@@ -647,7 +647,7 @@ kubectl -n hermes delete byrelease <byrelease-name>
 
 | 键 | 默认值 | 说明 |
 |---|---|---|
-| `lease.ttl` | `360s` | 必须超过客户端的空闲超时（参考客户端：300s） |
+| `lease.ttl` | `600s` | 必须超过客户端的空闲超时（参考客户端：300s） |
 | `lease.grace` | `60s` | 断开后的重连窗口；吸收 `ControlPersist` 过期 |
 | `lease.retired_identities` | `[]` | 本部署已移除身份的指纹，允许回收其残留 CR 与实例；不接受名称 |
 | `lease.retired_grace` | `10m` | 回收前列入清单的退役 binding 需持续可见的时长，由当前 leader 计时 |
@@ -771,7 +771,7 @@ curl -s http://<pod-ip>:8099/metrics | grep byre_leader_
 2. 把 `byre_leases_active + byre_leases_adopted_pending` 与重启前的
    `byre_leases_active` 值比较。被 adopt 的 lease 还没有连接，所以按定义是空闲的；只比
    `active` 永远读到零，分不清健康重启和丢失的表。
-3. **没有客户端认领的被 adopt lease 在 `ttl + grace` 之后被销毁**（默认值下 420s），
+3. **没有客户端认领的被 adopt lease 在 `ttl + grace` 之后被销毁**（默认值下 660s），
    与其他空闲 lease 完全一样。这是文档化的契约：在窗口内重连。
 4. **只有 `claims` 和 `workloads` 能跨重启存活。** 它们的 instance 以 annotation 携带
    identity，所以新进程能读回来。`endpoints` backend 只在内存里保留归属：

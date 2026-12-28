@@ -57,6 +57,18 @@ export function instanceCountDisplay(backend: Pick<BackendStatus, 'instances'>, 
   return backend.instances === undefined || backend.instances === null ? notTrackedText : backend.instances;
 }
 
+// Warm pool has three states, and "0 / 0" reads like a broken counter for two of them:
+// a fixed host pool never warms instances, and a backend with no warm target creates
+// instances on demand. Only a real target gets the ready/target pair.
+export function warmPoolDisplay(
+  backend: Pick<BackendStatus, 'instances' | 'warm_pool' | 'pool_target'>,
+  texts: { notApplicable: string; notEnabled: string },
+): string {
+  if (backend.instances === undefined || backend.instances === null) return texts.notApplicable;
+  if (!backend.pool_target || backend.pool_target <= 0) return texts.notEnabled;
+  return `${backend.warm_pool ?? 0} / ${backend.pool_target}`;
+}
+
 export function filterAndSortLeases(leases: Lease[], opts: { q?: string; status?: string; backend?: string; sort?: string }, windowSeconds: number): Lease[] {
   const q = (opts.q || '').trim().toLowerCase();
   const filtered = leases.filter((l) => {

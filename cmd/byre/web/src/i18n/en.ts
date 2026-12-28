@@ -188,6 +188,8 @@ export const en = {
   'backends.colStatus': 'Status',
   'backends.colActions': 'Actions',
   'backends.staticPool': 'Fixed host pool',
+  'backends.warmPoolNotApplicable': 'Not applicable',
+  'backends.warmPoolNotEnabled': 'Not enabled',
   'backends.fixedPoolNote': 'Fixed host pools use configured endpoints and do not report an instance count; health reflects backend availability.',
   'backends.empty': 'No backends are configured or reporting status.',
   'backends.adjustPool': 'Adjust warm pool target for {name}',

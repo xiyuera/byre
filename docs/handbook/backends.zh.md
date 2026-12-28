@@ -44,7 +44,7 @@ backends:
 |---|---|---|---|
 | `listen` | 否 | `:2222` | SSH 监听地址；`-listen` 可在单次运行中覆盖它 |
 | `host_key` | 否 | 空 —— 首次启动时生成 | gateway 自己的 host key 路径，客户端 pin 的就是它；留空则重启会换 key，所有用 `strict` 校验的客户端都会失败 |
-| `lease.ttl` | 否 | `360s` | instance 被回收前的空闲时间；必须大于客户端自己的空闲超时 |
+| `lease.ttl` | 否 | `600s` | instance 被回收前的空闲时间；必须大于客户端自己的空闲超时 |
 | `lease.grace` | 否 | `60s` | 断开后的重连窗口，窗口内同一个 identity 仍能拿回它的 instance |
 | `lease.retired_identities` | 否 | `[]` | 本部署已退役身份的**指纹**，其残留 lease 行与实例在 grace 后被回收；不能与现有身份重合。不接受名称：`spec.name` 在共享 namespace 里不唯一 |
 | `lease.retired_grace` | 否 | `10m` | 退役回收前的观察窗口（由当前 leader 首次见到该行起算），`0s` 表示首次 sweep 即回收 |

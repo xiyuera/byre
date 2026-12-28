@@ -47,11 +47,45 @@ Round 2 or the final acceptance pass.**
   - P2: duplicate "最近活动" labels, sidebar tagline echoing the Overview subtitle verbatim, and an
     awkward reclaim-rule phrasing when active connections are already zero.
 - **Fixes after visual pass 1:** aligned `th`/`td` column rules, moved the open action into the aligned
-  Status cell, added a visible selected-row state for the lease whose drawer is open, separated the
-  relative vs. local absolute activity labels and clarified the reclaim-rule copy, and changed
-  `scripts/capture-docs.mjs` so the README lease-detail images are **element captures of the drawer
-  (`role="dialog"`)** (480×960) rather than cropped full-page screenshots.
+    Status cell, added a visible selected-row state for the lease whose drawer is open, separated the
+    relative vs. local absolute activity labels and clarified the reclaim-rule copy, and changed
+    `scripts/capture-docs.mjs` so the README lease-detail images are **element captures of the drawer
+    (`role="dialog"`)** (480×960) rather than cropped full-page screenshots.
 - **Final review (independent multimodal reviewer, two follow-up passes to convergence): P0 = 0 and
-  P1 = 0 on all four final images.** Worker C also visually spot-checked
-  `web-console-overview.en.png` (clean three-view navigation, read-only badge, `Fixed host pool` label,
-  aligned capacity columns) before embedding it.
+    P1 = 0 on all four final images.** Worker C also visually spot-checked
+    `web-console-overview.en.png` (clean three-view navigation, read-only badge, `Fixed host pool` label,
+    aligned capacity columns) before embedding it.
+
+## Round 3: MiniMax-M4 restored, official re-review of the final images
+
+The `402` was a balance/quota failure on the account, not a property of the model: once the M Plan key
+(`sk-cp-…`) was in use everywhere, `MiniMax-M4` answered normally again (the same `MINIMAX_CN_API_KEY` is
+now identical across the root `.env`, the running gateway process and all 13 profile `.env` files, and the
+M Plan quota reads 72 % remaining in the 5-hour window and 68 % weekly).
+
+With MiniMax-M4 available, the official review was run for real through the vision tool on the four final
+README images:
+
+- `web-console-overview.en.png` — **P0 = 0, P1 = 0**, usable in the public README.
+- `web-console-overview.zh-CN.png` — **P0 = 0, P1 = 0**, usable in the public README.
+- `web-console-lease-details.en.png` — **P0 = 0, P1 = 0**, usable in the public README.
+- `web-console-lease-details.zh-CN.png` — **P0 = 0, P1 = 0**, usable in the public README.
+
+This supersedes the Round 2 fallback wording above: the final acceptance pass *was* performed by
+MiniMax-M4, and the earlier independent passes stay recorded as the intermediate history that led to the
+alignment and drawer-capture fixes.
+
+## Round 4: warm-pool states (after `pool_size` became configurable per deployment)
+
+A deployment that disables warm capacity (`lease.pool_size: 0`) or uses a fixed host pool
+(`provision: endpoints`) used to render the Warm pool column as `0 / 0`, which reads like a broken
+counter. The column now renders three mutually exclusive states:
+
+- a real warm target → `ready / target` (e.g. `2 / 3`),
+- a backend with instances but no warm target → `Not enabled` / `未启用`,
+- a fixed host pool → `Not applicable` / `不适用`.
+
+MiniMax-M4 re-reviewed both regenerated overview images against that rule: **P0 = 0, P1 = 0** on
+`web-console-overview.en.png` and `web-console-overview.zh-CN.png`. A first pass reported a P1 by reading
+the two labels as one combined string; on re-review with the mutual-exclusivity rule stated, MiniMax-M4
+confirmed both states are rendered correctly and the images are usable.

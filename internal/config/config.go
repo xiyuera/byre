@@ -36,7 +36,7 @@ const (
 // Defaults applied before validation.
 const (
 	DefaultListen         = ":2222"
-	DefaultTTL            = 360 * time.Second
+	DefaultTTL            = 600 * time.Second
 	DefaultGrace          = 60 * time.Second
 	DefaultRetiredGrace   = 10 * time.Minute
 	DefaultPoolSize       = 2

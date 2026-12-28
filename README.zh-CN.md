@@ -38,7 +38,7 @@ flowchart LR
 ```
 
 网关只用公钥认证客户端，不看别的。它从这把公钥推导出一个身份，这个身份在持续连接期间独占一个实例。结束
-租约的是空闲时间：`ttl`（默认 360s）加 `grace`（60s）之后实例回池。grace 窗口正是为了掩盖客户端自己的
+租约的是空闲时间：`ttl`（默认 600s）加 `grace`（60s）之后实例回池。grace 窗口正是为了掩盖客户端自己的
 空闲超时（`ssh` 配 `ControlPersist` 时是 300s）——重连落在窗口内，拿到同一个实例。
 
 byre 自己不创建容器。它向**后端**要一个实例，拿回一条 `{id, addr, user, key}` 记录，所以"怎么通过 SSH
@@ -100,7 +100,7 @@ listen: ":2222"
 host_key: /var/lib/byre/hostkey/id_ed25519
 
 lease:
-  ttl: 360s
+  ttl: 600s
   grace: 60s
 
 backends:

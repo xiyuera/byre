@@ -99,7 +99,7 @@ Two entries and a lease block are the whole configuration:
 
 ```yaml
 lease:
-  ttl: 360s        # must exceed the idle gap between two connections; 360s covers the 300s reference client
+  ttl: 600s        # must exceed the idle gap between two connections; 600s covers the 300s reference client
   grace: 60s       # absorbs a ControlPersist expiry or a short reconnect
   pool_size: 2
 
@@ -115,7 +115,7 @@ is optional; the gateway normalises it, because two spellings of one key must no
 The `ttl` is the number that decides whether any of this works. A lease is renewed by connections, so
 its lifetime has to be longer than the longest gap the client leaves between two of them. The reference
 client in [Agent runtime](integrations/agent-runtime.md) was measured at a 300 s idle timeout, and that
-is where 360 s comes from; the note also explains why `grace` exists. Claude Code and Codex are not that
+is where 600 s comes from; the note also explains why `grace` exists. Claude Code and Codex are not that
 client, so measure your own gap: if you read a diff for ten minutes between two commands, `ttl` has to
 be longer than ten minutes. When it is shorter, the lease expires in the gap, the next connection gets a
 new instance with an empty home, and the client goes looking for files it wrote to a machine that is

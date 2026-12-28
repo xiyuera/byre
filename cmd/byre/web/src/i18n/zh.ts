@@ -190,6 +190,8 @@ export const zh: Record<MessageKey, string> = {
   'backends.colStatus': '状态',
   'backends.colActions': '操作',
   'backends.staticPool': '固定主机池',
+  'backends.warmPoolNotApplicable': '不适用',
+  'backends.warmPoolNotEnabled': '未启用',
   'backends.fixedPoolNote': '固定主机池由静态端点组成，不单独统计实例总数；健康状态反映后端可用性。',
   'backends.empty': '当前没有已配置或正在上报的后端。',
   'backends.adjustPool': '调整 {name} 的预热目标',

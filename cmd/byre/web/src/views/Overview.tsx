@@ -1,5 +1,5 @@
 import { Activity, AlertTriangle, Boxes, Layers, ArrowUpRight, CheckCircle2 } from 'lucide-react';
-import { classifyLease, instanceCountDisplay, needsAttention } from '../api/domain';
+import { classifyLease, instanceCountDisplay, needsAttention, warmPoolDisplay } from '../api/domain';
 import type { Lease } from '../api/types';
 import { useConsole } from '../context';
 import { useI18n } from '../i18n';
@@ -81,7 +81,7 @@ export function OverviewView() {
                 {b.instances == null ? null : <span className="mobile-stat-label">{t('backends.colInstances')}</span>}
                 <strong>{instanceCountDisplay(b, t('backends.staticPool'))}</strong>
               </div>
-              <div className="capacity-stat"><strong>{b.warm_pool}/{b.pool_target}</strong></div>
+              <div className="capacity-stat"><strong>{warmPoolDisplay(b, { notApplicable: t('backends.warmPoolNotApplicable'), notEnabled: t('backends.warmPoolNotEnabled') })}</strong></div>
               <div className="capacity-stat"><strong>{b.pool_inflight ?? 0}</strong></div>
               <StatusBadge kind={b.error ? 'error' : 'healthy'} />
               <ArrowUpRight size={16} aria-hidden="true" />

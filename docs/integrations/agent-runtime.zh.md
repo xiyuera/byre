@@ -36,7 +36,7 @@ description: "一个 agent runtime 集成：在一条租约上做增量文件同
 
 ```yaml
 lease:
-  ttl: 360s        # > 客户端 300s 的空闲超时，留有余量
+  ttl: 600s        # > 客户端 300s 的空闲超时，留有余量
   grace: 60s       # 吸收 ControlPersist 过期和短重连
   pool_size: 2
 

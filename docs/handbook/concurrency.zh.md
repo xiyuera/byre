@@ -69,7 +69,7 @@ client-go 默认的客户端限流器是 5 QPS、突发 10，byre 没有改它�
 | 拨号与到 instance 的 SSH 握手 | 各 15 秒 | 每次拨号尝试里这两步各 15 秒 | `internal/sshfront/server.go:522-524` |
 | SSH banner 探针 | 2 秒 | `probeAddr` 里的拨号超时与 banner 读取 | `internal/backend/kubernetes.go:1114-1118` |
 
-按默认值，一个空闲 lease 在 `ttl` + `grace` = 420 秒之后被回收，再加上最多一个 30 秒的 reaper tick；这些可调项的表格在[运维](operations.md#tunables)。
+按默认值，一个空闲 lease 在 `ttl` + `grace` = 660 秒之后被回收，再加上最多一个 30 秒的 reaper tick；这些可调项的表格在[运维](operations.md#tunables)。
 
 ## 症状对照 {#symptoms}
 

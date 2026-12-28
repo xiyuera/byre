@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetRatio, classifyLease, filterAndSortLeases, instanceCountDisplay, isAbnormalLease, reclaimWindowSeconds, sortLeasesDefault } from './domain';
+import { budgetRatio, classifyLease, filterAndSortLeases, instanceCountDisplay, isAbnormalLease, reclaimWindowSeconds, sortLeasesDefault, warmPoolDisplay } from './domain';
 import { makeStatus } from '../test/fixtures';
 
 describe('lease domain rules', () => {
@@ -27,6 +27,15 @@ describe('lease domain rules', () => {
     expect(filterAndSortLeases(status.leases, { q: 'static-host' }, win)).toHaveLength(1);
     expect(filterAndSortLeases(status.leases, { status: 'active' }, win).map((l) => l.name)).toEqual(['hermes']);
     expect(filterAndSortLeases(status.leases, { backend: 'endpoints', status: 'nearing' }, win)).toHaveLength(0);
+  });
+
+  it('distinguishes a real warm pool from a fixed host pool and a disabled one', () => {
+    const texts = { notApplicable: 'Not applicable', notEnabled: 'Not enabled' };
+    expect(warmPoolDisplay({ instances: 5, warm_pool: 2, pool_target: 3 }, texts)).toBe('2 / 3');
+    expect(warmPoolDisplay({ instances: 0, warm_pool: 0, pool_target: 2 }, texts)).toBe('0 / 2');
+    // A fixed host pool never warms instances, and a zero target means "create on demand".
+    expect(warmPoolDisplay({ instances: undefined, warm_pool: 0, pool_target: 0 }, texts)).toBe('Not applicable');
+    expect(warmPoolDisplay({ instances: 6, warm_pool: 0, pool_target: 0 }, texts)).toBe('Not enabled');
   });
 
   it('aggregates pending, draining and error states for the abnormal filter without mixing them into expired', () => {

@@ -1,4 +1,4 @@
-import { instanceCountDisplay } from '../api/domain';
+import { instanceCountDisplay, warmPoolDisplay } from '../api/domain';
 import { SlidersHorizontal } from 'lucide-react';
 import { useConsole } from '../context';
 import { useI18n } from '../i18n';
@@ -40,7 +40,7 @@ export function BackendsView() {
                 <tr key={b.name}>
                   <td data-label={t('backends.colName')}><strong>{b.name}</strong></td>
                   <td data-label={t('backends.colInstances')} className={`numeric ${b.instances == null ? 'static-pool-value' : ''}`}>{instanceCountDisplay(b, t('backends.staticPool'))}</td>
-                  <td data-label={t('backends.colWarmPool')} className="numeric">{b.warm_pool} / {b.pool_target}</td>
+                  <td data-label={t('backends.colWarmPool')} className="numeric">{warmPoolDisplay(b, { notApplicable: t('backends.warmPoolNotApplicable'), notEnabled: t('backends.warmPoolNotEnabled') })}</td>
                   <td data-label={t('backends.colInflight')} className="numeric">{b.pool_inflight ?? 0}</td>
                   <td data-label={t('backends.colStatus')}><StatusBadge kind={b.error ? 'error' : 'healthy'} /></td>
                   <td data-label={t('backends.colActions')} className="actions-col"><div className="row-actions">
@@ -58,7 +58,7 @@ export function BackendsView() {
           <dl className="detail-list">
             <div><dt>{t('backends.colStatus')}</dt><dd><StatusBadge kind={selected.error ? 'error' : 'healthy'} /></dd></div>
             <div><dt>{t('backends.colInstances')}</dt><dd>{instanceCountDisplay(selected, t('backends.staticPool'))}</dd></div>
-            <div><dt>{t('backends.colWarmPool')}</dt><dd>{selected.warm_pool} / {selected.pool_target}</dd></div>
+            <div><dt>{t('backends.colWarmPool')}</dt><dd>{warmPoolDisplay(selected, { notApplicable: t('backends.warmPoolNotApplicable'), notEnabled: t('backends.warmPoolNotEnabled') })}</dd></div>
             <div><dt>{t('backends.colInflight')}</dt><dd>{selected.pool_inflight ?? 0}</dd></div>
           </dl>
           <p className="muted explanatory">{t('drawer.warmPoolExplanation')}</p>

@@ -45,7 +45,7 @@ This is the case ADR-0002 exists for.
 
 ```yaml
 lease:
-  ttl: 360s        # > the client's 300s idle timeout, with margin
+  ttl: 600s        # > the client's 300s idle timeout, with margin
   grace: 60s       # absorbs ControlPersist expiry and short reconnects
   pool_size: 2
 

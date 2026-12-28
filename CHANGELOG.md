@@ -9,6 +9,19 @@ date. See [docs-internal/release.md](docs-internal/release.md) for the rule and 
 
 ## [Unreleased]
 
+### Changed
+
+- **The default idle timeout is now 10 minutes** (`lease.ttl` 600s, up from 360s), matching the Helm chart's
+  `lease.ttl: 10m` so a gateway and a chart install no longer disagree about the reclaim window. An
+  explicit `lease.ttl` in the config file still wins; only the fallback changed. With the default grace
+  of 60s an idle lease is now reclaimed after 660s instead of 420s.
+
+### Fixed
+
+- **The console's Warm pool column no longer renders `0 / 0`.** It now distinguishes a real warm target
+  (`ready / target`), a backend with instances but no warm target (`Not enabled` / `未启用`), and a fixed
+  host pool (`Not applicable` / `不适用`).
+
 ## [1.4.0] - 2026-12-28
 
 A human-facing bilingual Web console for byre at `/ui/` and a token-protected management API behind it:

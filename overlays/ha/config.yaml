@@ -30,7 +30,7 @@ host_key: /var/lib/byre/hostkey/id_ed25519
 
 lease:
   # Must exceed the client's idle timeout (the reference client idles out at 300s).
-  ttl: 360s
+  ttl: 600s
   # Reconnect window after a disconnect; absorbs ControlMaster/ControlPersist expiry.
   grace: 60s
   # Where the lease table lives. `crd` keeps one ByreLease per identity in the namespace below, so
