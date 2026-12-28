@@ -151,6 +151,14 @@ poolKey:
   secretKey: id_key
   privateKey: ""
 
+# -- Management API (`POST :8099/drain` and `/api/v1/admin/*`) authentication. Empty existingSecret
+# keeps the instance strictly read-only: every write endpoint, including legacy POST /drain, answers
+# 503 `admin_disabled`. Set existingSecret to a pre-created Secret whose value is a UTF-8 token of at
+# least 32 bytes; the token is never placed in values or ConfigMaps.
+admin:
+  existingSecret: ""   # e.g. byre-admin; create with: kubectl -n byre-system create secret generic byre-admin --from-literal=token='<32+ chars>'
+  secretKey: token
+
 # -- Sandbox template and warm pool created by this chart. Turn `enabled` off when another
 # team owns the template and you only want the gateway.
 sandbox:
