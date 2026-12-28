@@ -374,6 +374,7 @@ func newHealthMux(mgr *lease.Manager, backends map[string]backend.Backend, front
 	mux.Handle("/metrics", metricsHandler(mgr, backends, front, elector))
 	mux.Handle("GET /status", statusHandler(mgr))
 	mux.Handle("GET /ui", uiHandler())
+	mux.Handle("GET /ui/", uiHandler())
 	if drain != nil {
 		mux.HandleFunc("POST /drain", drain.handleHTTP)
 	}

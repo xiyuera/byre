@@ -71,6 +71,7 @@ jobs:
 
       - name: build linux binaries
         run: |
+          test -s cmd/byre/web/dist/index.html
           forge=github
           [ "${GITHUB_SERVER_URL}" = "https://github.com" ] || forge=gitea
           [ "$forge" = "${BUILD_FORGE}" ] || exit 0

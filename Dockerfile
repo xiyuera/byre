@@ -11,6 +11,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
+RUN test -s cmd/byre/web/dist/index.html
 ARG VERSION=dev
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
