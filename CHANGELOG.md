@@ -9,6 +9,11 @@ date. See [docs-internal/release.md](docs-internal/release.md) for the rule and 
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-28
+
+A patch release: the console stops rendering the warm pool as `0 / 0`, and a gateway that does not pin
+`lease.ttl` now reclaims an idle lease after the same 10 minutes the Helm chart installs use.
+
 ### Changed
 
 - **The default idle timeout is now 10 minutes** (`lease.ttl` 600s, up from 360s), matching the Helm chart's
