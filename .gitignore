@@ -16,6 +16,15 @@ id_*
 # mkdocs build output
 site/
 
+# Frontend dependencies and Playwright output; release dist/ above remains ignored
+# except the embedded console bundle below.
+node_modules/
+playwright-report/
+test-results/
+*.tsbuildinfo
+!cmd/byre/web/dist/
+!cmd/byre/web/dist/**
+
 # Local git worktrees created for kanban cards. Each is a separate checkout of this repo;
 # committing them as gitlinks made every card worktree show up as an embedded repository.
 .worktrees/

@@ -404,6 +404,7 @@ func newHealthMux(mgr *lease.Manager, backends map[string]backend.Backend, front
 	}
 	mux.Handle("GET /status", statusHandler(mgr, statusRuntime{draining: drainingFn, role: roleFn}))
 	mux.Handle("GET /ui", uiHandler())
+	mux.Handle("GET /ui/", uiHandler())
 	var admin *adminService
 	if len(adminOpt) > 0 {
 		admin = adminOpt[0]

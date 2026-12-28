@@ -25,14 +25,25 @@ CI_IMAGE_DIGEST ?= unset
 
 all: build
 
-build:
+build: check-ui-dist
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/byre
 	@echo "built $(BIN) ($(VERSION))"
+
+.PHONY: ui ui-check check-ui-dist
+check-ui-dist:
+	@test -s cmd/byre/web/dist/index.html || { echo "error: cmd/byre/web/dist/index.html missing; run make ui"; exit 1; }
+
+ui:
+	cd cmd/byre/web && pnpm install --frozen-lockfile && pnpm build
+
+ui-check:
+	cd cmd/byre/web && pnpm test && pnpm build
+	git diff --exit-code -- cmd/byre/web/dist
 
 # Everything a release ships, from the same inputs: two static binaries per architecture (the gateway
 # and the client), build-info.txt and SHA256SUMS. The workflow calls this instead of writing its own
 # build loop, so "what the pipeline does" and "what a person reproduces locally" cannot drift apart.
-dist:
+dist: check-ui-dist
 	@rm -rf dist && mkdir -p dist
 	@for arch in $(DIST_ARCHES); do \
 		echo "build dist/byre-$(VERSION)-linux-$$arch"; \

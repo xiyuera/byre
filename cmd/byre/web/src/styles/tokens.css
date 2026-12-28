@@ -1,0 +1,22 @@
+:root {
+  --bg-page: #F5F7FA;
+  --bg-card: #FFFFFF;
+  --text-primary: #172033;
+  --text-secondary: #526075;
+  --text-muted: #667085;
+  --border: #D7DEE8;
+  --border-soft: #E6EBF2;
+  --primary: #0F766E;
+  --primary-hover: #115E59;
+  --primary-soft: #F0FDFA;
+  --success-text: #047857;
+  --success-bg: #ECFDF5;
+  --warning-text: #92400E;
+  --warning-bg: #FFFBEB;
+  --danger-text: #B42318;
+  --danger-bg: #FEF3F2;
+  --info-text: #175CD3;
+  --info-bg: #EFF6FF;
+  color-scheme: light;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
