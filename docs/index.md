@@ -4,6 +4,10 @@ title: "SSH gateway for AI agents — lease-based sandboxes"
 description: A lease-based SSH gateway for AI agent sandboxes. The client's public key is the lease, so one agent keeps one instance. ./run.sh starts it in a minute.
 ---
 
+<style>
+.hero-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}.hero-actions p{margin:0}.hero-actions .md-button{margin:0}
+</style>
+
 <div class="hero" markdown>
 
 <p class="hero__kicker">Open source · Apache-2.0</p>
@@ -15,12 +19,15 @@ The SSH gateway for agent sandboxes.
 <span>The client's public key <em>is</em> the lease: one agent keeps one instance exclusively until the lease expires.</span>
 </p>
 
-<div class="hero__actions" markdown>
+<div class="hero__actions hero-actions" markdown="block">
 
 [Start in 30 seconds](getting-started/quickstart.md){ .md-button .md-button--primary }
+
 [Read the design](handbook/architecture.md){ .md-button }
+
 [Operations](handbook/operations.md){ .md-button }
-[Copy a prompt to your agent](for-agents.md){ .md-button }
+
+[Copy a prompt to your agent](#agent-prompt){ .md-button }
 
 </div>
 
@@ -28,10 +35,12 @@ The SSH gateway for agent sandboxes.
 
 ---
 
+<!-- agent-prompt-box -->
+
 ## See it in action
 
 The replay below is a verbatim recording of a blind onboarding run: a third-party agent with no
-prior context, given only the [copy-paste prompt](for-agents.md), on a clean Ubuntu 24.04 machine
+prior context, given only the [copy-paste prompt](#agent-prompt), on a clean Ubuntu 24.04 machine
 in December 2026. It inspects the machine, asks one combined round of questions, installs from
 public GitHub, proves that two SSH connections from the same key land on the same instance, and
 cleans up. The demo follows the page language; switch it with the site's language selector. Its
@@ -90,7 +99,7 @@ released.
 | you want | start here | cluster needed |
 |---|---|---|
 | To see it work in 30 seconds | [Quick start](getting-started/quickstart.md) | no |
-| Let my coding agent set it up | [Agent prompt](for-agents.md) | no |
+| Let my coding agent set it up | [Agent prompt](#agent-prompt) | no |
 | A gateway in front of machines you already have | [Choose a backend](getting-started/backends.md) | no |
 | Sandboxes created on demand in Kubernetes | [Kubernetes](getting-started/kubernetes.md) | yes |
 | To read the design before trusting it | [Architecture](handbook/architecture.md) | — |

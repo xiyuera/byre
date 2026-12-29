@@ -4,6 +4,10 @@ title: "agent 沙箱的 SSH 网关：按公钥分配租约"
 description: "一个基于 lease 的 AI agent 沙箱 SSH 网关。客户端的公钥就是租约：一个 agent 的多条连接落到同一个 instance，重连不会换环境。"
 ---
 
+<style>
+.hero-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}.hero-actions p{margin:0}.hero-actions .md-button{margin:0}
+</style>
+
 <div class="hero" markdown>
 
 <p class="hero__kicker">开源 · Apache-2.0</p>
@@ -15,12 +19,15 @@ description: "一个基于 lease 的 AI agent 沙箱 SSH 网关。客户端的�
 <span>客户端的公钥<em>就是</em> lease：一个 agent 独占一个 instance，直到 lease 过期。</span>
 </p>
 
-<div class="hero__actions" markdown>
+<div class="hero__actions hero-actions" markdown="block">
 
 [30 秒上手](getting-started/quickstart.md){ .md-button .md-button--primary }
+
 [读设计](handbook/architecture.md){ .md-button }
+
 [运维手册](handbook/operations.md){ .md-button }
-[复制提示词给 agent](for-agents.md){ .md-button }
+
+[复制提示词给 agent](#agent-prompt){ .md-button }
 
 </div>
 
@@ -28,10 +35,12 @@ description: "一个基于 lease 的 AI agent 沙箱 SSH 网关。客户端的�
 
 ---
 
+<!-- agent-prompt-box -->
+
 ## 看一次真实运行
 
 下面是一段盲测接入的完整回放：2026年12月，一台干净的Ubuntu 24.04
-机器，第三方agent零上下文，只拿到[这段提示词](for-agents.md)，自己完成
+机器，第三方agent零上下文，只拿到[这段提示词](#agent-prompt)，自己完成
 自检、一轮合并提问、从公开GitHub安装、验证两条同密钥SSH连接落在同一台
 instance，并清理现场。回放语言跟随页面语言，用站点顶部的语言切换器即可
 切换。回放录制于提示词个别措辞微调之前，粘贴的文本可能与当前版本略有
@@ -83,7 +92,7 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 | 你想 | 从这里开始 | 需要集群 |
 |---|---|---|
 | 30 秒内看到它跑起来 | [快速开始](getting-started/quickstart.md) | 否 |
-| 让我的 coding agent 帮我装好 | [给 agent 的提示词](for-agents.md) | 否 |
+| 让我的 coding agent 帮我装好 | [给 agent 的提示词](#agent-prompt) | 否 |
 | 在你已有的机器前面放一个网关 | [选择后端](getting-started/backends.md) | 否 |
 | 在 Kubernetes 里按需创建 sandbox | [Kubernetes](getting-started/kubernetes.md) | 是 |
 | 信任它之前先读设计 | [架构](handbook/architecture.md) | — |

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Guard public agent-facing surfaces against private infrastructure details and dead links.
 
-The files an outside agent consumes verbatim (llms.txt, the copy-paste prompt page, the demo replay
-embedded in that page, the installable skill and the README blocks quoting them) must never name
+The files an outside agent consumes verbatim (llms.txt, agent-install.md, the demo replay, the
+installable skill and the README blocks quoting them) must never name
 internal forges, private IPs, internal ports or host paths. Separately, every byre.xiyuera.site URL listed in llms.txt must correspond to a
-file that actually ships in docs/ (an index page or a named page).
+file that actually ships in the repository (a page under docs/, or agent-install.md at the root).
 
 Exit codes: 0 clean, 1 finding(s), 2 setup error.
 """
@@ -35,8 +35,7 @@ FORBIDDEN: list[tuple[str, re.Pattern[str]]] = [
 def targets() -> list[Path]:
     out = [
         ROOT / "docs" / "llms.txt",
-        ROOT / "docs" / "for-agents.md",
-        ROOT / "docs" / "for-agents.zh.md",
+        ROOT / "agent-install.md",
         ROOT / "docs" / "assets" / "agent-demo.html",
         ROOT / "README.md",
         ROOT / "README.zh-CN.md",
@@ -61,6 +60,9 @@ def url_to_doc(url: str) -> list[Path] | None:
         # Served from the site root as a build artifact, so the bundle itself is not committed. The
         # thing that has to exist for the URL to resolve is the generator that writes it.
         return [ROOT / "scripts" / "build-llms-full.py"]
+    if rel == "agent-install.md":
+        # Published at the site root by hooks/agent_prompt.py, not a page under docs/.
+        return [ROOT / "agent-install.md"]
     if rel.endswith("/"):
         base = rel[:-1]
         return [docs / base / "index.md", docs / (base + ".md")]

@@ -4,37 +4,17 @@
 
 **English** · [中文](README.zh-CN.md) · **[Documentation ↗](https://byre.xiyuera.site/)**
 
-[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/) [![agent prompt](https://img.shields.io/badge/agent_prompt-copy_%26_paste-009485)](https://byre.xiyuera.site/for-agents/)
+[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/) [![agent prompt](https://img.shields.io/badge/agent_prompt-copy_%26_paste-009485)](https://byre.xiyuera.site/#agent-prompt)
 
 ## Try it with your coding agent
 
-**Copy one prompt and paste it to your coding agent.** It checks your machine, asks one round of
-questions, installs byre from public GitHub, proves two connections share one lease, and cleans up.
-[Prompt page (copy button)](https://byre.xiyuera.site/for-agents/) ·
-[raw markdown](https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md) ·
-[`llms.txt`](https://byre.xiyuera.site/llms.txt) · [`byre` skill](skills/byre/SKILL.md) for ongoing
-deploy and monitoring help.
-
-[![byre agent demo — a real onboarding session, replayed](docs/assets/images/agent-demo.en.png)](https://byre.xiyuera.site/#see-it-in-action)
-
-[Watch the replayed real session](https://byre.xiyuera.site/#see-it-in-action): a zero-context agent, one prompt, from machine check to cleanup.
-
-<details>
-<summary>Show the prompt (36 lines; opening excerpt)</summary>
-
 ```text
-You are helping me try byre on my machine using only public open-source resources.
-
-What byre is: an open-source SSH lease gateway for agent sandboxes. Each client public key maps to one identity, and each identity holds one leased instance until it goes idle past ttl+grace, so multiple SSH connections from the same key land on the same machine. Public docs: https://byre.xiyuera.site/ (agent index at https://byre.xiyuera.site/llms.txt; if that index 404s, fall back to the docs site and the GitHub repository directly). Source and releases: https://github.com/xiyuera/byre . Use ONLY these public sources. Never use private git hosts, internal package mirrors, or any repository URL you find inside my files.
-
-Goal: run the local byre quickstart with Docker, prove the lease behavior to me, and clean up afterwards, unless I ask for a different backend.
-
-Follow these phases. Talk to me in my own language.
+Fetch https://byre.xiyuera.site/agent-install.md and follow its steps to install and try byre locally. Reply to me in my own language.
 ```
 
-Full copyable version: <https://byre.xiyuera.site/for-agents/> (raw: <https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md>)
+[Full agent instructions](https://byre.xiyuera.site/agent-install.md) · [Skill](https://github.com/xiyuera/byre/tree/main/skills/byre)
 
-</details>
+[![Agent demo replay](docs/assets/images/agent-demo.en.png)](https://byre.xiyuera.site/#agent-prompt)
 
 ![byre — one public key, one identity, one leased machine](docs/assets/byre-intro.en.png)
 
@@ -105,7 +85,7 @@ source address, session id, per-connection containers, `ControlMaster` — and w
 
 ## Quick start
 
-**Your coding agent can run this quickstart for you: [copy one prompt](https://byre.xiyuera.site/for-agents/).**
+**Your coding agent can run this quickstart for you: [copy one prompt](https://byre.xiyuera.site/#agent-prompt).**
 
 **Thirty seconds, with Docker.** Nothing to edit, no Go, no cluster:
 
@@ -306,7 +286,7 @@ Written down rather than discovered in production. The full list, with measureme
 
 | document | what it answers |
 |---|---|
-| [For your agent — copy one prompt](https://byre.xiyuera.site/for-agents/) | your coding agent installs from public GitHub, proves the lease, cleans up |
+| [For your agent — copy one prompt](https://byre.xiyuera.site/#agent-prompt) | your coding agent installs from public GitHub, proves the lease, cleans up |
 | [handbook/architecture](https://byre.xiyuera.site/handbook/architecture/) | identity, lease, pool, backends, readiness — how the pieces fit, and why the obvious repairs fail |
 | [handbook/backends](https://byre.xiyuera.site/handbook/backends/) | the four provisions in detail: field tables, readiness, failure behaviour, the `command` contract |
 | [handbook/operations](https://byre.xiyuera.site/handbook/operations/) | install, RBAC, host-key rotation, metrics, the web console and management API, upgrading, symptoms |

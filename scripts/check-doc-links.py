@@ -89,6 +89,9 @@ def anchors_of(text: str) -> set[str]:
             out.add(candidate)
         for m2 in HTML_ANCHOR.finditer(line):
             out.add(m2.group(1))
+        if line.strip() == "<!-- agent-prompt-box -->":
+            # hooks/agent_prompt.py replaces this line with <section id="agent-prompt"> at build time.
+            out.add("agent-prompt")
     return out
 
 

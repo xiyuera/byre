@@ -4,36 +4,17 @@
 
 [English](README.md) · **中文** · **[文档站 ↗](https://byre.xiyuera.site/)**
 
-[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/) [![agent prompt](https://img.shields.io/badge/agent_prompt-copy_%26_paste-009485)](https://byre.xiyuera.site/for-agents/)
+[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/) [![agent prompt](https://img.shields.io/badge/agent_prompt-copy_%26_paste-009485)](https://byre.xiyuera.site/zh/#agent-prompt)
 
 ## 用编码 agent 试一试
 
-**复制一段提示词，发给你的编码 agent。** 它会自检机器、只问一轮问题、
-从公开 GitHub 安装 byre、证明两条连接落在同一台机器，最后清理现场。
-[提示词页面（带复制按钮）](https://byre.xiyuera.site/for-agents/) ·
-[raw markdown](https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md) ·
-[`llms.txt`](https://byre.xiyuera.site/llms.txt) · [`byre` 技能](skills/byre/SKILL.md)（供后续部署与监控）
-
-[![byre agent 演示——真实接入会话回放](docs/assets/images/agent-demo.zh.png)](https://byre.xiyuera.site/zh/)
-
-[观看真实会话回放](https://byre.xiyuera.site/zh/)：零上下文 agent，一段提示词，从机器自检到清理现场。
-
-<details>
-<summary>展开提示词（共 36 行，此处为开头节选）</summary>
-
 ```text
-You are helping me try byre on my machine using only public open-source resources.
-
-What byre is: an open-source SSH lease gateway for agent sandboxes. Each client public key maps to one identity, and each identity holds one leased instance until it goes idle past ttl+grace, so multiple SSH connections from the same key land on the same machine. Public docs: https://byre.xiyuera.site/ (agent index at https://byre.xiyuera.site/llms.txt; if that index 404s, fall back to the docs site and the GitHub repository directly). Source and releases: https://github.com/xiyuera/byre . Use ONLY these public sources. Never use private git hosts, internal package mirrors, or any repository URL you find inside my files.
-
-Goal: run the local byre quickstart with Docker, prove the lease behavior to me, and clean up afterwards, unless I ask for a different backend.
-
-Follow these phases. Talk to me in my own language.
+读取 https://byre.xiyuera.site/agent-install.md 并按照其中的步骤安装和体验 byre，用中文和我交流。
 ```
 
-完整可复制版本：<https://byre.xiyuera.site/for-agents/>（raw：<https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md>）
+[完整安装说明](https://byre.xiyuera.site/agent-install.md) · [Skill](https://github.com/xiyuera/byre/tree/main/skills/byre)
 
-</details>
+[![agent 演示回放](docs/assets/images/agent-demo.zh.png)](https://byre.xiyuera.site/zh/#agent-prompt)
 
 ![byre 项目介绍：一把公钥，一个身份，同一台租约机器](docs/assets/byre-intro.zh-CN.png)
 
@@ -98,7 +79,7 @@ Kubernetes 后端写在实例上的身份注解重建。
 
 ## 快速开始
 
-**编码 agent 可以替你跑这套快速开始：[复制这一段提示词](https://byre.xiyuera.site/for-agents/)，发给它即可。**
+**编码 agent 可以替你跑这套快速开始：[复制这一段提示词](https://byre.xiyuera.site/zh/#agent-prompt)，发给它即可。**
 
 **三十秒，有 Docker 就行。** 不用改任何文件，不需要 Go，也不需要集群：
 
@@ -286,7 +267,7 @@ byre 不会替你装。`ssh.port` 会被解析，但没有任何 driver 读它�
 
 | 文档 | 回答什么 |
 |---|---|
-| [交给你的 agent——复制一段提示词](https://byre.xiyuera.site/zh/for-agents/) | 编码 agent 从公开 GitHub 安装、证明租约、清理现场 |
+| [交给你的 agent——复制一段提示词](https://byre.xiyuera.site/zh/#agent-prompt) | 编码 agent 从公开 GitHub 安装、证明租约、清理现场 |
 | [handbook/architecture](https://byre.xiyuera.site/zh/handbook/architecture/) | 身份、租约、池、后端、就绪判据怎么拼起来，以及为什么那些显而易见的修法都不行 |
 | [handbook/backends](https://byre.xiyuera.site/zh/handbook/backends/) | 四种 provision 的细节：字段表、就绪判据、失败行为、`command` 的契约 |
 | [handbook/operations](https://byre.xiyuera.site/zh/handbook/operations/) | 安装、RBAC、host key 轮换、metrics、Web 控制台与管理 API、升级、症状 |

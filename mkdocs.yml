@@ -102,6 +102,7 @@ hooks:
   - hooks/web_console_assets.py
   - hooks/llms_full.py
   - hooks/demo_embed.py
+  - hooks/agent_prompt.py
 
 plugins:
   - search
@@ -137,7 +138,6 @@ plugins:
             Choose a backend: 选择 backend
             Kubernetes: Kubernetes
             Run Claude Code or Codex: 跑 Claude Code 或 Codex
-            Agent prompt (copy-paste): 复制给 agent 的提示词
             "byre exec: one command per lease": "byre exec：一条命令一个租约"
             Handbook: 手册
             Architecture: 架构
@@ -192,7 +192,6 @@ extra:
 # cannot include a file from outside docs_dir.
 nav:
   - Home: index.md
-  - Agent prompt (copy-paste): for-agents.md
   - Getting started:
       - Quick start: getting-started/quickstart.md
       - Choose a backend: getting-started/backends.md

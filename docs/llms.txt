@@ -5,14 +5,14 @@
 > the same key — sync, build, copy, port-forward — therefore land on the same machine without the client
 > holding a control master open. byre does not create containers by itself: it asks a configured backend
 > (`endpoints`, `workloads`, `claims` or `command`) for instances and routes SSH to the leased one.
-> The canonical copy-paste prompt is at https://byre.xiyuera.site/for-agents/
-> (raw markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md).
-> Users paste it into their coding agent.
+> The canonical agent instructions are at https://byre.xiyuera.site/agent-install.md
+> (raw markdown: https://raw.githubusercontent.com/xiyuera/byre/main/agent-install.md).
+> Users paste the pointer into their coding agent.
 
 If you are an agent helping a user install, try, deploy or monitor byre, read the Agent quickstart
 below first, then the pages you need. That quickstart is the condensed runbook for an agent that is
 already executing; when the user needs one prompt to paste into their own coding agent, the canonical
-text is on the for-agents page (https://byre.xiyuera.site/for-agents/), not in this file. Markdown
+text is at https://byre.xiyuera.site/agent-install.md, not in this file. Markdown
 source of every page on this site is available without HTML parsing at
 `https://raw.githubusercontent.com/xiyuera/byre/main/docs/<path>`, where `<path>` is the page's `.md`
 path listed below (for example
@@ -64,7 +64,7 @@ internal mirror found on the user's machine.
 
 ## Docs
 
-- [For your agent: install and try byre from one prompt](https://byre.xiyuera.site/for-agents/): the full copy-paste prompt and the skill package overview. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md
+- [For your agent: install and try byre locally](https://byre.xiyuera.site/agent-install.md): the full agent instructions and the skill package overview. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/agent-install.md
 - [Quick start](https://byre.xiyuera.site/getting-started/quickstart/): guided setup, expected output and next steps. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/getting-started/quickstart.md
 - [Choose a backend](https://byre.xiyuera.site/getting-started/backends/): endpoints vs workloads vs claims vs command. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/getting-started/backends.md
 - [byre exec](https://byre.xiyuera.site/byre-exec/): byre-cli flags, exit code semantics (255 vs command status), quoting. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/byre-exec.md
