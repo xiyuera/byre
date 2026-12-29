@@ -89,6 +89,6 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 
 ## 状态
 
-最新正式版是 v1.4.0：在 leader election、多副本转发和热滚动升级自愿排空的基础上加入了中英双语 Web 控制台和带 Bearer 鉴权的管理 API。身份、租约、热池与跨重启接管都在真实集群验证过；CI 对涉及代码的改动运行自动化端到端门禁（没有容器运行时的 runner 会跳过）。多副本部署已经支持，但已建立的 SSH 会话仍绑定在持有它的 pod 上，[限制](limits.md)解释了这一边界以及刻意不做的范围。上面的 Web 控制台和 Bearer 管理 API 自 v1.4.0 起提供，v1.3.0 镜像里没有。1.x minor 版本不会破坏哪些约定见[稳定性](stability.md)。
+最新正式版是 v1.4.1，它是 v1.4.0 的补丁版本：中英双语 Web 控制台和带 Bearer 鉴权的管理 API 自 v1.4.0 起提供，落在 leader election、多副本转发和热滚动升级自愿排空之上；v1.4.1 把默认空闲回收窗口对齐到 Helm chart 的 10 分钟，并修复了控制台预热池计数显示。身份、租约、热池与跨重启接管都在真实集群验证过；CI 对涉及代码的改动运行自动化端到端门禁（没有容器运行时的 runner 会跳过）。多副本部署已经支持，但已建立的 SSH 会话仍绑定在持有它的 pod 上，[限制](limits.md)解释了这一边界以及刻意不做的范围。上面的 Web 控制台和 Bearer 管理 API 自 v1.4.0 起提供，v1.3.0 镜像里没有。1.x minor 版本不会破坏哪些约定见[稳定性](stability.md)。
 
 Apache-2.0。原名叫 `keypod`，与同名项目无关，许可证不授予商标权。

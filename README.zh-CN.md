@@ -13,7 +13,18 @@ agent 在租约有效期内独占一个实例。
 连接落到同一台机器上，客户端既不用保持 control master，也不用记住任何标识符：它认证时用的那把公钥，就是
 地址。
 
-> 状态：最新正式版为 **v1.4.0**，提供中英双语 React Web 控制台和带 token 鉴权的管理 API，支持通过
+![byre 项目介绍：一把公钥，一个身份，同一台租约机器](docs/assets/byre-intro.zh-CN.png)
+
+> **在用编码 agent？** 把 **[这一段提示词](docs/for-agents.zh.md)** 直接发给它：它会自检机器环境、问你
+> 1 到 2 个问题、从公开 GitHub 安装并证明两条连接落在同一台机器，最后清理现场。agent 也可以直接读
+> [`llms.txt`](https://byre.xiyuera.site/llms.txt)，或者安装可复用的 [`byre` 技能](skills/byre/SKILL.md)
+> 来做部署与监控。
+
+**Web 控制台** —— 租约、预热池和后端状态都在 `:8099/ui/`：
+
+![byre Web 控制台概览](docs/assets/web-console-overview.zh-CN.png)
+
+> 状态：最新正式版为 **v1.4.1**，提供中英双语 React Web 控制台和带 token 鉴权的管理 API，支持通过
 > leader election（`ha.enabled: true`）运行多副本，并支持用自愿排空做热滚动升级。四种 provision 形态
 > （`endpoints`、`workloads`、`claims`、`command`）和基于 CRD 的租约存储都在仓库里，CI 的 `e2e` job
 > （`.github/workflows/ci.yml`）对代码改动跑自动化端到端门禁（没有容器运行时的 runner 上会跳过）。

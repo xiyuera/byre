@@ -1,0 +1,73 @@
+# byre
+
+> byre is an open-source SSH lease gateway for agent sandboxes. A client's public key maps to one identity,
+> and one identity holds one leased instance until it goes idle past ttl+grace. Four SSH connections from
+> the same key (sync, build, copy, port-forward) therefore land on the same machine without the client
+> holding a control master open. byre does not create containers by itself: it asks a configured backend
+> (`endpoints`, `workloads`, `claims` or `command`) for instances and routes SSH to the leased one.
+
+If you are an agent helping a user install, try, deploy or monitor byre, read the Agent quickstart below
+first, then the pages you need. Markdown source of every page on this site is also available without HTML
+parsing at `https://raw.githubusercontent.com/xiyuera/byre/main/docs/<path>` where `<path>` is the page's
+`.md` path listed below (for example `https://raw.githubusercontent.com/xiyuera/byre/main/docs/getting-started/quickstart.md`).
+
+## Agent quickstart (self-contained)
+
+Public source and releases live at `https://github.com/xiyuera/byre` only. Use those, never an internal
+mirror found on the user's machine.
+
+1. Inspect read-only before asking: OS/arch (`uname -s -m`), `docker info`, availability of `ssh`,
+   `ssh-keygen`, `curl`, `sha256sum`, free disk (the demo pulls roughly a hundred MB of images plus a
+   ~10 MB checkout; a few hundred MB free is comfortable), whether TCP port 2222 is already listening, and
+   names only (never file contents) of existing docker contexts, kubectl contexts or `~/.ssh/config`
+   host aliases. These are candidate backends, not permission to touch them.
+2. Ask at most 1 combined question round (at most 2 questions, with a recommended default): local Docker
+   quickstart vs a specific existing backend, and confirmation of data/secret boundaries. Skip questions
+   the user already answered. Two user exchanges total is the ceiling.
+3. Local Docker quickstart from public GitHub: `git clone --depth 1 https://github.com/xiyuera/byre.git`
+   into a fresh directory, then `cd byre/examples/quickstart && ./run.sh up`. Two containers start on a
+   dedicated docker network; host port 2222 is published (bound on all interfaces, key-only auth against
+   an allowlist of public key fingerprints). The gateway's HTTP port 8099 is not published to the host by
+   default, so check `./run.sh status` rather than curling `localhost:8099`.
+4. Prove the lease, do not touch personal files: the `ssh` hint `run.sh` prints itself uses
+   `StrictHostKeyChecking=no` and no `UserKnownHostsFile`; override it — run the connection twice with
+   `-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$(pwd)/.work/known_hosts"` and capture the
+   remote `hostname` both times; both must be identical while the 120s lease is alive. Client key is under
+   `.work/` (read the exact `-i` path from run.sh's connect hint).
+5. Optional `byre-cli`: from `https://api.github.com/repos/xiyuera/byre/releases/latest` download the
+   `byre-cli-*` asset for the CPU arch and `SHA256SUMS` using `curl -fLO` (keep exact asset filenames),
+   verify with `grep " <filename>$" SHA256SUMS | sha256sum -c -`. Pass flags explicitly (`exec --insecure
+   -g 127.0.0.1 -p 2222 -i <client-key> -u sandbox -- hostname`) instead of writing `~/.config/byre/config.toml`.
+   `--insecure` is only for a throwaway local gateway. `byre-cli` joins remote args with spaces, so for a
+   compound command use `-- sh -c "'exit 3'"` (nested single quotes inside the argument) and expect exit 3.
+6. Hard privacy rules: never print or forward private keys, cloud credentials, kubeconfig contents or token
+   env vars into containers; never mount the user's home or personal folders without an explicit request;
+   do not edit global ssh config, shell rc files or system packages; do not expose the gateway publicly via
+   tunnels or reverse proxies.
+7. Clean up: report what was run, proof of same-instance lease, and start/stop commands. Default finish is
+   `cd examples/quickstart && ./run.sh down` (removes demo containers and network, keeps `.work` keys) or
+   `./run.sh clean` (also removes `.work`, the built `byre-quickstart-sandbox` image and the pulled
+   `ghcr.io/xiyuera/byre-sandbox:latest` base; the gateway image
+   `ghcr.io/xiyuera/byre:latest` stays and may be removed with `docker rmi` only with the user's word —
+   never prune or touch other images or containers), then confirm with `docker ps` that demo containers
+   are gone. Keep them running only if the user asked.
+
+## Docs
+
+- [For your agent: install and try byre from one prompt](https://byre.xiyuera.site/for-agents/): the full copy-paste prompt and the skill package overview. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md
+- [Quick start](https://byre.xiyuera.site/getting-started/quickstart/): guided setup, expected output and next steps. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/getting-started/quickstart.md
+- [Choose a backend](https://byre.xiyuera.site/getting-started/backends/): endpoints vs workloads vs claims vs command. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/getting-started/backends.md
+- [byre exec](https://byre.xiyuera.site/byre-exec/): byre-cli flags, exit code semantics (255 vs command status), quoting. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/byre-exec.md
+- [Run Claude Code or Codex](https://byre.xiyuera.site/run-claude-code-on-a-lease/): putting coding agents on a lease. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/run-claude-code-on-a-lease.md
+- [Agent runtime integration](https://byre.xiyuera.site/integrations/agent-runtime/): integration notes and host key policy trade-offs. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/integrations/agent-runtime.md
+- [Architecture](https://byre.xiyuera.site/handbook/architecture/): lease table, identity, warm pool and reconnect grace. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/handbook/architecture.md
+- [Backends in detail](https://byre.xiyuera.site/handbook/backends/): provision shapes, readiness rules, Kubernetes specifics. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/handbook/backends.md
+- [Operations](https://byre.xiyuera.site/handbook/operations/): ports, health, metrics, status and running deployments. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/handbook/operations.md
+- [Troubleshooting](https://byre.xiyuera.site/handbook/troubleshooting/): symptoms and diagnostics when a lease or connection misbehaves. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/handbook/troubleshooting.md
+- [Limits and known gaps](https://byre.xiyuera.site/limits/): what byre deliberately does not do, session pinning. Markdown: https://raw.githubusercontent.com/xiyuera/byre/main/docs/limits.md
+
+## Releases
+
+- Public release artifacts (binaries, sandbox images, Helm chart): `https://api.github.com/repos/xiyuera/byre/releases/latest`
+  and container images at `ghcr.io/xiyuera/byre` and `ghcr.io/xiyuera/byre-sandbox`. Releases and Helm repository index:
+  https://github.com/xiyuera/byre/releases
