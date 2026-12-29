@@ -288,6 +288,10 @@ jobs:
         # published page is reachable from the nav (December 2026 shipped an index page with no route
         # to it -- `--strict` was green); and no public page links into the private tree.
         run: python3 scripts/check-publishing.py
+      - name: public agent surface privacy and links
+        # Verbatim text for outside agents must not leak internal forges or host paths,
+        # and every site link listed in llms.txt must resolve to a page we publish.
+        run: python3 scripts/check-agent-surface.py
       - name: docs build
         # `docs.yml` carries `if: github.server_url == 'https://github.com'` because Gitea has no
         # Pages, so `--strict` would otherwise never run on a pull request: a broken link could merge
