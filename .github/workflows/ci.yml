@@ -202,6 +202,16 @@ jobs:
           [ "$(cat /tmp/ci_full 2>/dev/null || echo 1)" = "1" ] || { echo "docs-only; skipping"; exit 0; }
           bash scripts/test_chart_push_retry.sh
 
+      - name: release workflow forge gate
+        # Gitea ignores step-level `if:`, so every release.yml step re-derives the build-forge
+        # decision on its first shell line -- and the gated checkout leaves the non-build forge with
+        # an EMPTY workspace. A step that touches the workspace before that gate reddens every tag
+        # push on the mirror forge while the release itself is fine (Gitea runs 1432/1443 did). The
+        # test cuts each step body out of release.yml and runs it with the non-build forge's env.
+        run: |
+          [ "$(cat /tmp/ci_full 2>/dev/null || echo 1)" = "1" ] || { echo "docs-only; skipping"; exit 0; }
+          bash scripts/test_release_forge_gate.sh
+
   lint:
     runs-on: ubuntu-latest
     steps:
