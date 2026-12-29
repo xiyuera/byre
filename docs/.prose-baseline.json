@@ -1,12 +1,12 @@
 {
   "docs/for-agents.zh.md": {
-    "avg_sentence": 15.8,
+    "han": 580,
     "bold": 0.0,
     "dash": 0.0,
-    "description": 46,
-    "han": 554,
-    "long_heading": 21,
+    "avg_sentence": 15.6,
     "long_sentences": 0,
+    "description": 46,
+    "long_heading": 21,
     "swallowed": []
   },
   "docs/agent-ssh-build-failed.zh.md": {
