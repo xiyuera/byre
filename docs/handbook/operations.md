@@ -544,8 +544,12 @@ Management authentication is controlled by one environment variable on `byred`, 
 - Once set, anonymous or wrong-token calls to those endpoints return `401` (`unauthorized`,
   `WWW-Authenticate: Bearer`). A valid token is required as `Authorization: Bearer <token>`.
 - Protected write endpoints also require `Idempotency-Key` of 16–128 visible characters (reusing a key
-  with a different body returns `409 idempotency_conflict`) and `Content-Type: application/json`.
-  Replaying the same key and body returns the cached response instead of running the write twice.
+  with a different body returns `409 idempotency_conflict` once that key's request is in flight or
+  succeeded and cached) and `Content-Type: application/json`. Failed requests release the key, so
+  after a `409 lease_changed` update `expected_revision` from `details.current_revision` and retry
+  with the same key. Only successful responses are cached and replayed; the cache lives in one
+  process (256 entries, 1-hour TTL) and is lost on restart or leader failover, so `expected_revision`
+  — not the cache — prevents stale writes across replicas.
   `GET /api/v1/admin/capabilities` and `GET /api/v1/admin/operations/{id}` need only the Bearer header.
   For the legacy `POST /drain`, `Idempotency-Key` is optional on an empty-body call; every
   `/api/v1/admin/*` write call requires it.

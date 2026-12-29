@@ -151,6 +151,8 @@ volumes 在创建时就固定了——这是取舍，不是障碍。这一条此
   `endpoints`/`command`，`lease.store: crd` 也接受 kubeconfig；`command` backend 的 `list` 在
   `annotations.byre.io/identity` 里带着归属，启动时据此 adopt（ADR-0009）。本地文件只会为项目并不
   在多个写者之间承诺的保证（ADR-0010）引入锁的规则。
+- 按排空代际归批对账在途写的 `drain_epoch`。租约写已有 `expected_revision` 防陈旧写，异步写已有
+  `operation_id` 轮询；幂等缓存又是单进程内存、切主即清空，加一个代际编号换不来比 revision 前置条件更强的防重保证。
 
 ## 待解，且明说是待解
 

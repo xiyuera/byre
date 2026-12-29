@@ -518,9 +518,10 @@ kubectl port-forward -n byre-system svc/byre 8099:8099
   错误码为 `admin_disabled`。
 - 配置之后，匿名或错误 token 调用这些端点返回 `401`（`unauthorized`，带 `WWW-Authenticate: Bearer`）。请求必须
   带 `Authorization: Bearer <token>`。
-- 受保护的写端点还要求 16–128 个可见字符的 `Idempotency-Key`（同一个 key 配不同 body 会返回 `409
-  idempotency_conflict`），以及 `Content-Type: application/json`。相同 key 与相同 body 的重试直接返回首次
-  结果，不会把操作执行第二遍。`GET /api/v1/admin/capabilities` 与 `GET /api/v1/admin/operations/{id}` 只需
+- 受保护的写端点还要求 16–128 个可见字符的 `Idempotency-Key`（原请求正在执行或已成功缓存时，同一个 key 配不同 body 才返回 `409 idempotency_conflict`），以及
+  `Content-Type: application/json`。失败的请求（含 409 revision 冲突）会释放幂等键：取
+  `details.current_revision` 更新 `expected_revision` 后可复用同一个 key 重试；只有成功响应会被缓存重放。
+  该缓存是单进程内存（256 条、1 小时过期），重启或主从切换后清空，跨副本防陈旧写靠 `expected_revision`。`GET /api/v1/admin/capabilities` 与 `GET /api/v1/admin/operations/{id}` 只需
   Bearer 头。旧版兼容入口 `POST /drain` 在空 body 调用时可以不传 `Idempotency-Key`；
   `/api/v1/admin/*` 下的所有写请求都必须带。
 - 浏览器写请求如果带 `Origin`，其 Host 部分必须与请求 `Host` 一致，否则返回 `403`；不带 `Origin` 的 `curl`

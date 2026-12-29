@@ -186,6 +186,10 @@ accumulates when only the top of it is maintained.
   `command` backend carries `annotations.byre.io/identity` in `list` so startup adopts it (ADR-0009).
   A local file would add locking rules for a guarantee the project does not make across writers
   (ADR-0010).
+- A `drain_epoch` counter grouping in-flight writes by drain generation. Lease writes already
+  reject stale writes via `expected_revision` and async writes are tracked by `operation_id`; because
+  the idempotency cache is per-process and cleared on failover, a drain generation adds coordination
+  without stronger duplicate-write protection.
 
 ## Open, and named as open
 
