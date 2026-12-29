@@ -43,10 +43,14 @@ def on_post_build(config, **kwargs):
         changed = False
         for name in NAMES:
             rel = os.path.relpath(dest_dir / name, html.parent).replace(os.sep, "/")
+            # The demo iframe carries a ?lang= query so the replay follows the page language;
+            # rewrite those variants too, keeping the query intact.
+            suffixes = ("", "?lang=en", "?lang=zh") if name == "agent-demo.html" else ("",)
             for attr in ("src", "href"):
-                needle = f'{attr}="/assets/{name}"'
-                if needle in text:
-                    text = text.replace(needle, f'{attr}="{rel}"')
-                    changed = True
+                for suffix in suffixes:
+                    needle = f'{attr}="/assets/{name}{suffix}"'
+                    if needle in text:
+                        text = text.replace(needle, f'{attr}="{rel}{suffix}"')
+                        changed = True
         if changed:
             html.write_text(text, encoding="utf-8")

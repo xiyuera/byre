@@ -28,6 +28,18 @@ description: "一个基于 lease 的 AI agent 沙箱 SSH 网关。客户端的�
 
 ---
 
+## 看一次真实运行
+
+下面是一段盲测接入的完整回放：2026年12月，一台干净的Ubuntu 24.04
+机器，第三方agent零上下文，只拿到[这段提示词](for-agents.md)，自己完成
+自检、一轮合并提问、从公开GitHub安装、验证两条同密钥SSH连接落在同一台
+instance，并清理现场。回放语言跟随页面语言，用站点顶部的语言切换器即可
+切换。回放录制于提示词个别措辞微调之前，粘贴的文本可能与当前版本略有
+出入。静态海报：<a href="/assets/images/agent-demo.zh.png">中文</a> ·
+<a href="/assets/images/agent-demo.en.png">English</a>。
+
+<iframe src="/assets/agent-demo.html?lang=zh" width="100%" height="660" loading="lazy" title="byre 真实接入会话的动画回放" style="border:0;border-radius:8px"></iframe>
+
 ## 它解决什么问题
 
 一个 agent 同步工作树、构建、拷回产物、再开一条端口转发——同一个任务被拆到四条 SSH 连接上。普通跳板机会把每条连接随手交给一台空闲 instance，于是第二条命令落在别处，而每条命令**各自都成功**。agent 的账本上是一台机器，手里是四台。

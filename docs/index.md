@@ -28,6 +28,19 @@ The SSH gateway for agent sandboxes.
 
 ---
 
+## See it in action
+
+The replay below is a verbatim recording of a blind onboarding run: a third-party agent with no
+prior context, given only the [copy-paste prompt](for-agents.md), on a clean Ubuntu 24.04 machine
+in December 2026. It inspects the machine, asks one combined round of questions, installs from
+public GitHub, proves that two SSH connections from the same key land on the same instance, and
+cleans up. The demo follows the page language; switch it with the site's language selector. Its
+pasted prompt predates minor later wording tweaks, so it may differ slightly from the current
+copy. Static posters: <a href="/assets/images/agent-demo.en.png">English</a> ·
+<a href="/assets/images/agent-demo.zh.png">中文</a>.
+
+<iframe src="/assets/agent-demo.html?lang=en" width="100%" height="660" loading="lazy" title="Animated replay of a real byre onboarding session" style="border:0;border-radius:8px"></iframe>
+
 ## The problem it solves
 
 An agent that syncs a working tree, builds, copies the artefact back and holds a port forward is one task

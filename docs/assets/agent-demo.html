@@ -169,6 +169,11 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const params = new URLSearchParams(location.search);
 let lang = (params.get("lang") || "zh").toLowerCase();
 if (lang !== "en") lang = "zh";
+/* Embedded in the docs site, the page's own locale switcher is the only one a
+   viewer should see: hide this demo's toggle and let ?lang= (set by the
+   embedding page) drive the language. Standalone keeps the toggle. */
+const embedded = window.self !== window.parent;
+if (embedded) $(".langtoggle").style.display = "none";
 let t = 0, playing = false, rafId = null, lastTs = 0, lastNow = 0, lastRafAt = 0;
 const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -365,6 +370,7 @@ $("#scrub").addEventListener("input", (e) => {
 function setLang(l){
   lang = l;
   document.documentElement.lang = l === "zh" ? "zh-CN" : "en";
+  document.documentElement.dir = "ltr"; /* both languages read left-to-right */
   document.title = S[l].title;
   $$("[data-i18n]").forEach(e => { const k = e.dataset.i18n; if (S[l][k] != null) e.textContent = S[l][k]; });
   $$(".ln.trim").forEach(e => e.title = S[l].trimTitle);
@@ -374,6 +380,10 @@ function setLang(l){
 }
 $("#langZh").addEventListener("click", () => setLang("zh"));
 $("#langEn").addEventListener("click", () => setLang("en"));
+/* The embedding page can switch the replay language without a reload. */
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "byre-demo-lang" && (e.data.lang === "zh" || e.data.lang === "en")) setLang(e.data.lang);
+});
 
 /* ---------- poster mode ---------- */
 function findEv(m){ return D.events.find(e => e.m === m); }

@@ -53,19 +53,6 @@ Report concisely in my language: what my environment had, the questions you aske
 Unless I asked to keep the containers running, clean up afterwards. From examples/quickstart run ./run.sh down by default: it removes both containers and the docker network but keeps the .work keys for a fast next run. If I asked for a thorough cleanup, run ./run.sh clean instead: it also deletes .work plus both sandbox images (the locally built byre-quickstart-sandbox and the pulled ghcr.io/xiyuera/byre-sandbox:latest). Even ./run.sh clean leaves the gateway image ghcr.io/xiyuera/byre:latest and the source clone on disk; keep both by default and mention them in the report. If free disk dropped under ~200 MB during the run, ask me first and only then remove exactly that one image with docker rmi — never prune or touch any other image or container of mine. Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.
 ```
 
-### See a real session
-
-The replay below is a verbatim recording of a blind onboarding run: a third-party agent with no
-prior context, given only the prompt above, on a clean Ubuntu 24.04 machine in December 2026. It
-inspects the machine, asks one combined round of questions, installs from public GitHub, proves
-the lease behavior, and cleans up.
-
-<iframe src="/assets/agent-demo.html" width="100%" height="660" loading="lazy" title="Animated replay of a real byre onboarding session" style="border:0;border-radius:8px"></iframe>
-
-The demo predates minor later wording tweaks to the prompt, so its pasted text may differ slightly
-from the current copy. Static posters: <a href="/assets/images/agent-demo.en.png">English</a> ·
-<a href="/assets/images/agent-demo.zh.png">中文</a>.
-
 ## 2. What it will and will not do
 
 It checks what your machine and your agent already have, asks one combined round of questions
