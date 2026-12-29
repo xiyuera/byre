@@ -71,10 +71,15 @@ jobs:
 
       - name: build linux binaries
         run: |
-          test -s cmd/byre/web/dist/index.html
           forge=github
           [ "${GITHUB_SERVER_URL}" = "https://github.com" ] || forge=gitea
           [ "$forge" = "${BUILD_FORGE}" ] || exit 0
+          # Every step opens with the forge gate and touches nothing before it. The non-build forge's
+          # checkout exits early, so that workspace is EMPTY there: an assertion placed ahead of the
+          # gate fires on the wrong forge -- `test -s cmd/byre/web/dist/index.html` here turned Gitea
+          # runs 1432/1443 red for releases that built fine on GitHub. The release-workflow steps in
+          # ci run scripts/test_release_forge_gate.sh, which keeps this ordering.
+          test -s cmd/byre/web/dist/index.html
           tag="${GITHUB_REF_NAME}"
           commit=$(git rev-parse --short HEAD)
           build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
