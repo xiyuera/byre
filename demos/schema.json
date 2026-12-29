@@ -1,0 +1,460 @@
+{
+  "$defs": {
+    "localized": {
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "zh": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "en",
+        "zh"
+      ],
+      "type": "object"
+    },
+    "step": {
+      "additionalProperties": false,
+      "properties": {
+        "canonicalized": {
+          "type": "boolean"
+        },
+        "column": {
+          "enum": [
+            "chat",
+            "terminal"
+          ]
+        },
+        "elided": {
+          "type": "boolean"
+        },
+        "expect_exit": {
+          "type": "integer"
+        },
+        "highlight": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "message",
+            "command",
+            "output",
+            "block"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "type",
+            "paste",
+            "report",
+            "sticky",
+            "transient"
+          ]
+        },
+        "pause_ms": {
+          "maximum": 20000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runnable": {
+          "type": "boolean"
+        },
+        "section": {
+          "enum": [
+            "setup",
+            "verify",
+            "cleanup"
+          ]
+        },
+        "src": {
+          "type": "string"
+        },
+        "t": {
+          "description": "offset from the start of the session: seconds, or \"mm:ss\"",
+          "oneOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "pattern": "^\\d+:[0-5]\\d$",
+              "type": "string"
+            }
+          ]
+        },
+        "text": {
+          "description": "terminal steps: one verbatim string (locale independent). chat and note steps: a string used for both locales, or {en, zh}.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/localized"
+            }
+          ]
+        },
+        "track": {
+          "enum": [
+            "chat-user",
+            "chat-agent",
+            "terminal",
+            "note"
+          ]
+        },
+        "why": {
+          "$ref": "#/$defs/localized"
+        }
+      },
+      "required": [
+        "t",
+        "track",
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://byre.xiyuera.site/demos/schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One real recorded session, replayed. Terminal text is verbatim and locale independent; chat text carries both locales (or one string used for both).",
+  "properties": {
+    "assertions": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "expect": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "track": {
+            "enum": [
+              "chat-user",
+              "chat-agent",
+              "terminal",
+              "note",
+              "any"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "expect"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "caption": {
+      "$ref": "#/$defs/localized"
+    },
+    "clock": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "pattern": "^\\d{2}:\\d{2}:\\d{2}$",
+          "type": "string"
+        },
+        "tz": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "type": "object"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "type": "string"
+    },
+    "locale_default": {
+      "enum": [
+        "en",
+        "zh"
+      ]
+    },
+    "metrics": {
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "type": "object"
+    },
+    "pipeline": {
+      "$ref": "#/$defs/localized"
+    },
+    "playback": {
+      "additionalProperties": false,
+      "properties": {
+        "block_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "chat_cps": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cps": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_gap_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_gap_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "note_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "out_stagger_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "paste_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "report_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "settle_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tail_ms": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "environment": {
+          "additionalProperties": false,
+          "properties": {
+            "arch": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "disk_before_mb": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "docker_version": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "kernel": {
+              "type": "string"
+            },
+            "os": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "os",
+            "arch",
+            "docker_version",
+            "disk_before_mb"
+          ],
+          "type": "object"
+        },
+        "notes": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "date",
+        "environment",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "schema": {
+      "const": "byre-demo-scenario/1"
+    },
+    "script_header": {
+      "$ref": "#/$defs/localized"
+    },
+    "script_lang": {
+      "enum": [
+        "en",
+        "zh"
+      ]
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "subtitle": {
+      "$ref": "#/$defs/localized"
+    },
+    "title": {
+      "$ref": "#/$defs/localized"
+    },
+    "ui": {
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "additionalProperties": false,
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "captionSubTpl": {
+              "type": "string"
+            },
+            "chatHead": {
+              "type": "string"
+            },
+            "noteTitle": {
+              "type": "string"
+            },
+            "pause": {
+              "type": "string"
+            },
+            "play": {
+              "type": "string"
+            },
+            "promptNote": {
+              "type": "string"
+            },
+            "replay": {
+              "type": "string"
+            },
+            "reportNote": {
+              "type": "string"
+            },
+            "skip": {
+              "type": "string"
+            },
+            "subtitleTpl": {
+              "type": "string"
+            },
+            "termHead": {
+              "type": "string"
+            },
+            "trimTitle": {
+              "type": "string"
+            },
+            "you": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "zh": {
+          "additionalProperties": false,
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "captionSubTpl": {
+              "type": "string"
+            },
+            "chatHead": {
+              "type": "string"
+            },
+            "noteTitle": {
+              "type": "string"
+            },
+            "pause": {
+              "type": "string"
+            },
+            "play": {
+              "type": "string"
+            },
+            "promptNote": {
+              "type": "string"
+            },
+            "replay": {
+              "type": "string"
+            },
+            "reportNote": {
+              "type": "string"
+            },
+            "skip": {
+              "type": "string"
+            },
+            "subtitleTpl": {
+              "type": "string"
+            },
+            "termHead": {
+              "type": "string"
+            },
+            "trimTitle": {
+              "type": "string"
+            },
+            "you": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "en",
+        "zh"
+      ],
+      "type": "object"
+    },
+    "version": {
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "version",
+    "title",
+    "caption",
+    "provenance",
+    "clock",
+    "locale_default",
+    "steps"
+  ],
+  "title": "byre demo scenario",
+  "type": "object"
+}

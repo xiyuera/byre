@@ -101,6 +101,7 @@ hooks:
   - hooks/hreflang_absolute.py
   - hooks/web_console_assets.py
   - hooks/llms_full.py
+  - hooks/demo_embed.py
 
 plugins:
   - search

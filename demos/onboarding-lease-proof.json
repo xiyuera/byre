@@ -1,0 +1,765 @@
+{
+  "schema": "byre-demo-scenario/1",
+  "id": "onboarding-lease-proof",
+  "version": 1,
+  "title": {
+    "en": "byre · a real onboarding session, replayed",
+    "zh": "byre · 真实上手会话回放"
+  },
+  "caption": {
+    "en": "All output is from a real recorded session",
+    "zh": "所有输出均为真实运行记录"
+  },
+  "pipeline": {
+    "en": "clone → ./run.sh up → lease proof 2ffb3e4758ab ×2 → byre-cli exit 3 → ./run.sh clean",
+    "zh": "clone → ./run.sh up → 租约验证 2ffb3e4758ab ×2 → byre-cli 退出码 3 → ./run.sh clean"
+  },
+  "provenance": {
+    "source": "third blind evaluation of the byre onboarding prompt, round 3; archived transcript, subagent session 20261229_145750_1d4ca3",
+    "date": "2026-12-29",
+    "environment": {
+      "os": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux (uname -s -m recorded \"Linux x86_64\"; the release was not recorded)",
+      "arch": "x86_64",
+      "docker_version": "29.1.3",
+      "disk_before_mb": 925
+    },
+    "notes": "The prompt text in this replay is the pre-tweak variant of the onboarding prompt: the session ran before the wording fixes that followed it, so a reader comparing the prompt here with the current one on the site will see differences. Terminal output lines are verbatim from the recorded transcript; every trimmed chunk is marked with an explicit elided block. Command lines are canonicalized: the recorded session ran them from helper scripts on the user's machine, so $HOME is written as ~ and the key variable is inlined - no command here is a path on the recording host. Offsets are the real transcript offsets from the moment the prompt was pasted; the first 14 minutes of that span were the evaluation harness building its transport helpers, not the user's session, and playback compresses every idle gap to a few seconds."
+  },
+  "clock": {
+    "start": "14:57:50",
+    "tz": "UTC+8"
+  },
+  "locale_default": "zh",
+  "script_lang": "en",
+  "script_header": {
+    "en": "Prerequisites: Linux with docker, ssh, curl, sha256sum and git; about 200 MB of free disk; TCP port 2222 free. Run it on the machine you want to demo on. The byre-cli asset URLs are the ones the recorded session resolved (release v1.4.1) - re-resolve them from the latest release if you want a newer binary.",
+    "zh": "前置条件：装有 docker、ssh、curl、sha256sum、git 的 Linux；约 200 MB 空闲磁盘；TCP 2222 端口空闲。在你要演示的那台机器上运行。byre-cli 的下载地址是录制会话解析到的那个（v1.4.1），想要更新的二进制请从最新 release 重新解析。"
+  },
+  "metrics": {
+    "lease_hostname": "2ffb3e4758ab",
+    "ttl": "2m0s",
+    "grace": "30s",
+    "pool_size": 2,
+    "disk_before_mb": 925,
+    "disk_during_mb": 836,
+    "disk_after_mb": 845,
+    "cli_exit_code_probe": 3,
+    "session_span_s": 1408
+  },
+  "assertions": [
+    {
+      "id": "lease-match",
+      "expect": "HOSTNAME_MATCH=yes",
+      "track": "terminal"
+    },
+    {
+      "id": "leased-hostname",
+      "expect": "2ffb3e4758ab",
+      "track": "terminal"
+    },
+    {
+      "id": "ttl",
+      "expect": "\"ttl\":\"2m0s\"",
+      "track": "terminal"
+    },
+    {
+      "id": "cli-exit-3",
+      "expect": "CLI_EXIT3_RESULT=3",
+      "track": "terminal"
+    },
+    {
+      "id": "cleanup-exit",
+      "expect": "CLEAN_EXIT=0",
+      "track": "terminal"
+    },
+    {
+      "id": "disk-after",
+      "expect": "845M",
+      "track": "terminal"
+    },
+    {
+      "id": "question-zh",
+      "expect": "机器检查完了",
+      "track": "chat-agent"
+    }
+  ],
+  "steps": [
+    {
+      "t": 0,
+      "track": "chat-user",
+      "kind": "message",
+      "text": "You are helping me try byre on my machine using only public open-source resources.\n\nWhat byre is: an open-source SSH lease gateway for agent sandboxes. Each client public key maps to one identity, and each identity holds one leased instance until it goes idle past ttl+grace, so multiple SSH connections from the same key land on the same machine. Public docs: https://byre.xiyuera.site/ (agent index at https://byre.xiyuera.site/llms.txt; if that index 404s, fall back to the docs site and the GitHub repository directly). Source and releases: https://github.com/xiyuera/byre . Use ONLY these public sources. Never use private git hosts, internal package mirrors, or any repository URL you find inside my files.\n\nGoal: run the local byre quickstart with Docker, prove the lease behavior to me, and clean up afterwards, unless I ask for a different backend.\n\nFollow these phases. Talk to me in my own language.\n\nPhase 1: inspect before you ask (read-only, no questions yet).\n1. Inspect this machine: OS and CPU architecture (uname -s -m), whether docker is installed and the daemon responds (docker info), whether ssh, ssh-keygen, curl and sha256sum exist, free disk space (the local demo pulls ~100 MB of images plus a ~10 MB checkout, so a few hundred MB free is comfortable — if free space is under ~200 MB, tell me instead of cleaning up anything of mine), and whether TCP port 2222 is already in use (ss -ltn or netstat). Do NOT stop or kill any process you did not start.\n2. Inventory what you can already reach, names only: docker contexts, kubectl contexts (do not read kubeconfig contents), and SSH host aliases defined in ~/.ssh/config (alias names and hostnames only, never print IdentityFile key contents). Treat these as candidate backends if I want more than the local demo, not as defaults to touch without asking.\n\nPhase 2: ask me at most 2 short questions, combined in ONE message, then act on my answers. Skip anything I already answered in this conversation. Attach a recommended default to each question so I can reply with a single word.\n- Question 1 (target): local Docker quickstart on this machine (recommended), or a specific backend you found in Phase 1? If port 2222 is occupied, say so and propose another port or ask me how to proceed; never kill the process.\n- Question 2 (boundaries): confirm I am fine with a throwaway sandbox holding no personal credentials, or with mounting the specific folder I explicitly name. Default: nothing personal mounted, no secrets forwarded, cleanup when done.\nAsk only this one round unless an answer creates a genuine blocker; at most two user exchanges total. Then state the plan briefly and proceed with ordinary local steps without further confirmation.\n\nPhase 3: install and run from public GitHub.\n1. Work in a fresh directory such as ~/byre-try (or a subdirectory under /tmp). Clone the source with git clone --depth 1 https://github.com/xiyuera/byre.git, or download a release tarball from https://api.github.com/repos/xiyuera/byre/releases/latest if git is unavailable. Then cd into examples/quickstart and run ./run.sh up.\n   What this quickstart does: generates a throwaway client keypair inside .work/, builds a tiny sandbox image, pulls ghcr.io/xiyuera/byre:latest (gateway) and ghcr.io/xiyuera/byre-sandbox:latest (sandbox base), starts two containers on a dedicated docker network, and publishes gateway SSH on port 2222. Gateway HTTP :8099 stays on the container network and is not published to host localhost, so do not curl localhost:8099; check ./run.sh status instead. run.sh ends by printing an `ssh ...` hint — ignore that command, since it uses StrictHostKeyChecking=no and would write to my personal ~/.ssh/known_hosts; step 2 gives the form to use. If docker reports permission denied, my user is probably not in the docker group: say so and ask me, and do not run sudo on my behalf.\n2. Verify the lease identity behavior. Take the key path from the hint run.sh prints and connect with THIS explicit form, twice, capturing the remote hostname each time — these flags keep my personal ~/.ssh/known_hosts untouched:\n   ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=\"$(pwd)/.work/known_hosts\" -o IdentitiesOnly=yes -p 2222 -i \"$(pwd)/.work/client/byre_client\" sandbox@127.0.0.1 hostname\n   (Confirm the exact key path from the connect hint; .work/ is the authoritative location.) Both hostnames must be identical. Then run ./run.sh status to show the containers and the gateway view.\n3. Optional but recommended if the ssh check passed: try byre-cli from the public GitHub release. Query https://api.github.com/repos/xiyuera/byre/releases/latest and download with curl -fLO, into your demo directory, the asset matching byre-cli-*-linux-<arch> for uname -m (x86_64 -> amd64, aarch64/arm64 -> arm64), named e.g. byre-cli-v1.4.1-linux-amd64 — there is no bare \"byre-cli\" asset, so run it under its exact downloaded filename. Keep the binary inside the demo directory (the quickstart's .work/ works well); do not install it into ~/.local/bin or any system path. Download SHA256SUMS as well and verify with grep \" <filename>$\" SHA256SUMS | sha256sum -c -. Do not overwrite ~/.config/byre/config.toml; pass flags explicitly:\n   ./byre-cli exec --insecure -g 127.0.0.1 -p 2222 -i <abs-path-to-client-key> -u sandbox -- hostname\n   Use --insecure ONLY for this throwaway local gateway, whose host key changes on rebuild. byre-cli joins remote arguments with single spaces, so for a compound command pass one quoted argument to the remote shell, e.g. -- sh -c \"'exit 3'\", and verify it exits 3 rather than 255. If byre-cli fails twice, fall back to ssh for the demo and note it.\n\nHard privacy and safety rules (never break these):\n- Never read, print, copy or mount private key contents (~/.ssh/id_*), cloud credentials (~/.aws), kubeconfig contents, password files, or environment variables holding tokens (OPENAI_API_KEY, ANTHROPIC_API_KEY, GITHUB_TOKEN, etc.). Paths and file fingerprints are fine; secret bytes are not.\n- Never pass host environment variables or credentials into the sandbox or byre containers, and do not mount my home directory or any personal project folder unless I explicitly named that folder. Run only on local Docker images pulled from ghcr.io and code cloned from github.com/xiyuera/byre.\n- Do not modify my global ssh config, docker daemon config, shell rc files, firewall, or system-wide packages. Everything for the demo lives inside the cloned repo's examples/quickstart/.work directory and its two named docker containers/network.\n- Do not expose the gateway beyond my machine on purpose (no tunnels, port-forwarding to public IPs, or reverse proxies). On a host with a public IP, mention to me that quickstart publishes port 2222 on all interfaces (key-only auth with an allowlist of fingerprints).\n\nPhase 4: report and clean up.\nReport concisely in my language: what my environment had, the questions you asked and my answers, the source URLs you used, the proof (both hostnames from step 2 and whether the second command ran), whether byre-cli was used or skipped, and the exact commands to start, stop and remove the demo later.\nUnless I asked to keep the containers running, clean up afterwards: from examples/quickstart run ./run.sh down, which removes both containers and the docker network but keeps the .work keys for a fast next run; ./run.sh clean also deletes .work plus both sandbox images (the locally built byre-quickstart-sandbox and the pulled ghcr.io/xiyuera/byre-sandbox:latest). Even ./run.sh clean leaves the gateway image ghcr.io/xiyuera/byre:latest behind; if free disk dropped under ~200 MB during the run, ask me and only then remove exactly that one image with docker rmi — never prune or touch any other image or container of mine. Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.",
+      "mode": "paste",
+      "src": "transcript message 170512 (the prompt the user pasted)"
+    },
+    {
+      "t": 859.4,
+      "track": "terminal",
+      "kind": "command",
+      "text": "uname -s -m",
+      "canonicalized": true,
+      "src": "msg 170623 (=== OS/ARCH ===)"
+    },
+    {
+      "t": 859.4,
+      "track": "terminal",
+      "kind": "output",
+      "text": "Linux x86_64",
+      "src": "msg 170623"
+    },
+    {
+      "t": 861.2,
+      "track": "terminal",
+      "kind": "command",
+      "text": "grep PRETTY_NAME /etc/os-release",
+      "canonicalized": true,
+      "src": "msg 170623"
+    },
+    {
+      "t": 861.2,
+      "track": "terminal",
+      "kind": "output",
+      "text": "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"",
+      "src": "msg 170623"
+    },
+    {
+      "t": 863.0,
+      "track": "terminal",
+      "kind": "command",
+      "text": "docker info",
+      "canonicalized": true,
+      "src": "msg 170623"
+    },
+    {
+      "t": 863.0,
+      "track": "terminal",
+      "kind": "output",
+      "text": "ServerVersion=29.1.3 Containers=0 Running=0 Images=0 StorageDriver=overlayfs",
+      "src": "msg 170623"
+    },
+    {
+      "t": 864.7,
+      "track": "terminal",
+      "kind": "command",
+      "text": "df -h /",
+      "canonicalized": true,
+      "src": "msg 170623"
+    },
+    {
+      "t": 864.7,
+      "track": "terminal",
+      "kind": "output",
+      "text": "文件系统        大小  已用  可用 已用% 挂载点\n/dev/vda1        19G   18G  925M   96% /",
+      "src": "msg 170623"
+    },
+    {
+      "t": 866.5,
+      "track": "terminal",
+      "kind": "command",
+      "text": "docker context ls",
+      "canonicalized": true,
+      "src": "msg 170623"
+    },
+    {
+      "t": 866.5,
+      "track": "terminal",
+      "kind": "output",
+      "text": "NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR\ndefault *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock",
+      "src": "msg 170623"
+    },
+    {
+      "t": 901.0,
+      "track": "chat-agent",
+      "kind": "message",
+      "text": "机器检查完了：Ubuntu 24.04 x86_64，Docker 正常（29.1.3），ssh/ssh-keygen/curl/sha256sum/git 齐全，磁盘剩余 925MB（够演示用），端口 2222 空闲。只发现本机 default Docker 上下文，没有 kubectl，也没有 SSH 别名，没有其他可选后端。两个小问题，回复“默认”即可全部按推荐执行：\n1）目标：就在本机用 Docker 跑 byre 官方 quickstart（推荐默认），可以吗？\n2）边界：一次性沙箱，不挂载任何个人目录、不转发任何密钥或凭据，演示结束后清理容器和网络（保留 .work 里的临时密钥和镜像以便下次快速启动）（推荐默认），可以吗？",
+      "mode": "type",
+      "src": "msg 170626"
+    },
+    {
+      "t": 908.5,
+      "track": "chat-user",
+      "kind": "message",
+      "text": "其它都按你的默认来。跑完验证确实能用，然后把环境停掉清理干净，把以后怎么启动和怎么关闭的命令告诉我。",
+      "mode": "type",
+      "src": "msg 170627"
+    },
+    {
+      "t": 916.5,
+      "track": "note",
+      "kind": "message",
+      "text": {
+        "en": "Your coding agent is working — output in the terminal",
+        "zh": "你的编码 agent 正在执行 —— 输出见终端"
+      },
+      "mode": "transient",
+      "column": "chat"
+    },
+    {
+      "t": 948.2,
+      "track": "terminal",
+      "kind": "command",
+      "text": "mkdir -p ~/byre-try && cd ~/byre-try",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "setup",
+      "why": {
+        "en": "work in a fresh directory",
+        "zh": "在全新目录里工作"
+      },
+      "src": "msg 170628 (phase3a.sh)"
+    },
+    {
+      "t": 957.5,
+      "track": "terminal",
+      "kind": "command",
+      "text": "git clone --depth 1 https://github.com/xiyuera/byre.git",
+      "runnable": true,
+      "section": "setup",
+      "why": {
+        "en": "clone the public repository",
+        "zh": "克隆公开仓库"
+      },
+      "src": "msg 170628 (phase3a.sh)"
+    },
+    {
+      "t": 957.5,
+      "track": "terminal",
+      "kind": "output",
+      "text": "正克隆到 'byre'...",
+      "src": "msg 170631"
+    },
+    {
+      "t": 966.7,
+      "track": "terminal",
+      "kind": "command",
+      "text": "cd ~/byre-try/byre/examples/quickstart",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "setup",
+      "why": {
+        "en": "enter the quickstart directory",
+        "zh": "进入 quickstart 目录"
+      },
+      "src": "msg 170628 (phase3a.sh)"
+    },
+    {
+      "t": 976.0,
+      "track": "terminal",
+      "kind": "command",
+      "text": "git log --oneline -1",
+      "canonicalized": true,
+      "src": "msg 170628"
+    },
+    {
+      "t": 976.0,
+      "track": "terminal",
+      "kind": "output",
+      "text": "04e0b4d Merge pull request 'feat(docs): agent onboarding prompt, llms.txt, skill and top-of-README UI' (#157) from feat/agent-experience into main",
+      "src": "msg 170631"
+    },
+    {
+      "t": 993.2,
+      "track": "terminal",
+      "kind": "command",
+      "text": "./run.sh up",
+      "runnable": true,
+      "section": "setup",
+      "why": {
+        "en": "start the gateway and the sandbox",
+        "zh": "启动网关与沙箱"
+      },
+      "src": "msg 170632 (phase3b.sh)"
+    },
+    {
+      "t": 993.2,
+      "track": "terminal",
+      "kind": "output",
+      "text": "  generated pool key\n  generated client key: .work/client/byre_client\n  identity: SHA256:lQ2JN25hYLlMfsALa9Cvm9E3HaS7e6CYcxmrQVJMLNQ\n  sandbox base: ghcr.io/xiyuera/byre-sandbox:latest (prebuilt)\n  building sandbox image: one layer",
+      "src": "msg 170637"
+    },
+    {
+      "t": 993.2,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170637: the legacy-builder notice and the image id are elided"
+    },
+    {
+      "t": 993.2,
+      "track": "terminal",
+      "kind": "output",
+      "text": "  sandbox container up\n  pulling ghcr.io/xiyuera/byre:latest\n  gateway up on :2222",
+      "src": "msg 170637"
+    },
+    {
+      "t": 993.2,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170637: the connect hint block is elided"
+    },
+    {
+      "t": 993.2,
+      "track": "terminal",
+      "kind": "output",
+      "text": "UP_EXIT=0",
+      "src": "msg 170637"
+    },
+    {
+      "t": 1256.2,
+      "track": "terminal",
+      "kind": "command",
+      "text": "ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=\"$(pwd)/.work/known_hosts\" -o IdentitiesOnly=yes -p 2222 -i \"$(pwd)/.work/client/byre_client\" sandbox@127.0.0.1 hostname",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "verify",
+      "why": {
+        "en": "first connection, using a known_hosts inside .work",
+        "zh": "第一次连接，known_hosts 写在 .work 里"
+      },
+      "src": "msg 170638 (phase3c.sh)"
+    },
+    {
+      "t": 1256.2,
+      "track": "terminal",
+      "kind": "output",
+      "text": "hostname1=2ffb3e4758ab exit1=0",
+      "src": "msg 170643"
+    },
+    {
+      "t": 1256.2,
+      "track": "terminal",
+      "kind": "output",
+      "text": "Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.",
+      "src": "msg 170643"
+    },
+    {
+      "t": 1256.7,
+      "track": "terminal",
+      "kind": "command",
+      "text": "ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=\"$(pwd)/.work/known_hosts\" -o IdentitiesOnly=yes -p 2222 -i \"$(pwd)/.work/client/byre_client\" sandbox@127.0.0.1 hostname",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "verify",
+      "why": {
+        "en": "second connection with the same key",
+        "zh": "同一把密钥的第二次连接"
+      },
+      "src": "msg 170638 (phase3c.sh)"
+    },
+    {
+      "t": 1256.7,
+      "track": "terminal",
+      "kind": "output",
+      "text": "hostname2=2ffb3e4758ab exit2=0",
+      "src": "msg 170643"
+    },
+    {
+      "t": 1257.2,
+      "track": "terminal",
+      "kind": "output",
+      "text": "HOSTNAME_MATCH=yes",
+      "highlight": [
+        "HOSTNAME_MATCH=yes"
+      ],
+      "src": "msg 170643"
+    },
+    {
+      "t": 1257.7,
+      "track": "terminal",
+      "kind": "command",
+      "text": "./run.sh status",
+      "runnable": true,
+      "section": "verify",
+      "why": {
+        "en": "show the containers and the gateway's own view",
+        "zh": "查看容器与网关自己的视图"
+      },
+      "src": "msg 170638 (phase3c.sh)"
+    },
+    {
+      "t": 1257.7,
+      "track": "terminal",
+      "kind": "output",
+      "text": "byre-quickstart\tUp 39 seconds\t0.0.0.0:2222->2222/tcp, [::]:2222->2222/tcp, 8099/tcp\nsandbox\tUp 45 seconds\t22/tcp\n\n  gateway log (last 12 lines):",
+      "src": "msg 170643"
+    },
+    {
+      "t": 1258.1,
+      "track": "terminal",
+      "kind": "output",
+      "text": "{\"time\":\"2026-12-29T07:18:09.032598853Z\",\"level\":\"INFO\",\"msg\":\"configuration accepted\",\"listen\":\":2222\",\"host_key\":\"/home/byre/.ssh/id_ed25519\",\"backends\":1,\"identities\":1,\"ttl\":\"2m0s\",\"grace\":\"30s\",\"pool_size\":2,\"version\":\"v1.4.1 (0f4ea62, 2026-12-28T07:49:25Z)\"}",
+      "src": "msg 170643"
+    },
+    {
+      "t": 1258.1,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170643: five gateway log lines between the config and the sessions are elided"
+    },
+    {
+      "t": 1258.1,
+      "track": "terminal",
+      "kind": "output",
+      "text": "{\"time\":\"2026-12-29T07:18:48.440497975Z\",\"level\":\"INFO\",\"msg\":\"session open\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"backend\":\"demo\",\"instance\":\"sandbox:22\"}\n{\"time\":\"2026-12-29T07:18:48.485418759Z\",\"level\":\"INFO\",\"msg\":\"session closed\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"instance\":\"sandbox:22\"}\n{\"time\":\"2026-12-29T07:18:48.631522554Z\",\"level\":\"INFO\",\"msg\":\"session open\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"backend\":\"demo\",\"instance\":\"sandbox:22\"}\n{\"time\":\"2026-12-29T07:18:48.67735466Z\",\"level\":\"INFO\",\"msg\":\"session closed\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"instance\":\"sandbox:22\"}",
+      "src": "msg 170643"
+    },
+    {
+      "t": 1258.6,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170643: the known_hosts listing lines are elided"
+    },
+    {
+      "t": 1258.6,
+      "track": "terminal",
+      "kind": "output",
+      "text": "personal known_hosts: absent (good)",
+      "src": "msg 170643"
+    },
+    {
+      "t": 1286.8,
+      "track": "terminal",
+      "kind": "command",
+      "text": "cd ~/byre-try/byre/examples/quickstart/.work",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "verify",
+      "why": {
+        "en": "keep the binary inside the demo directory",
+        "zh": "把二进制留在演示目录里"
+      },
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1286.8,
+      "track": "terminal",
+      "kind": "command",
+      "text": "curl -fsSL https://api.github.com/repos/xiyuera/byre/releases/latest",
+      "canonicalized": true,
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1286.8,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170647: the release metadata is elided"
+    },
+    {
+      "t": 1288.1,
+      "track": "terminal",
+      "kind": "output",
+      "text": "  \"tag_name\": \"v1.4.1\",\nhttps://github.com/xiyuera/byre/releases/download/v1.4.1/byre-cli-v1.4.1-linux-amd64\nhttps://github.com/xiyuera/byre/releases/download/v1.4.1/SHA256SUMS",
+      "src": "msg 170647"
+    },
+    {
+      "t": 1288.1,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170647: the remaining asset URLs and the URL_CLI/URL_SUMS echoes are elided"
+    },
+    {
+      "t": 1289.3,
+      "track": "terminal",
+      "kind": "command",
+      "text": "curl -fLO https://github.com/xiyuera/byre/releases/download/v1.4.1/byre-cli-v1.4.1-linux-amd64",
+      "runnable": true,
+      "section": "verify",
+      "why": {
+        "en": "download byre-cli for this architecture",
+        "zh": "下载对应架构的 byre-cli"
+      },
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1289.3,
+      "track": "terminal",
+      "kind": "command",
+      "text": "curl -fLO https://github.com/xiyuera/byre/releases/download/v1.4.1/SHA256SUMS",
+      "runnable": true,
+      "section": "verify",
+      "why": {
+        "en": "download the checksums",
+        "zh": "下载校验和文件"
+      },
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1289.3,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170647: the curl progress meters are elided"
+    },
+    {
+      "t": 1290.6,
+      "track": "terminal",
+      "kind": "output",
+      "text": "FN=byre-cli-v1.4.1-linux-amd64",
+      "src": "msg 170647"
+    },
+    {
+      "t": 1290.6,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170647: the ls -la lines are elided"
+    },
+    {
+      "t": 1291.8,
+      "track": "terminal",
+      "kind": "command",
+      "text": "grep \" byre-cli-v1.4.1-linux-amd64$\" SHA256SUMS | sha256sum -c -",
+      "runnable": true,
+      "section": "verify",
+      "expect_exit": 0,
+      "why": {
+        "en": "verify the download before running it",
+        "zh": "运行前先校验下载结果"
+      },
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1291.8,
+      "track": "terminal",
+      "kind": "output",
+      "text": "byre-cli-v1.4.1-linux-amd64: 成功\nSHA_VERIFY_EXIT=0",
+      "src": "msg 170647"
+    },
+    {
+      "t": 1293.1,
+      "track": "terminal",
+      "kind": "command",
+      "text": "chmod +x byre-cli-v1.4.1-linux-amd64",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "verify",
+      "why": {
+        "en": "make the downloaded binary executable",
+        "zh": "给下载的二进制加执行权限"
+      },
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1294.4,
+      "track": "terminal",
+      "kind": "command",
+      "text": "./byre-cli-v1.4.1-linux-amd64 exec --insecure -g 127.0.0.1 -p 2222 -i \"$(pwd)/client/byre_client\" -u sandbox -- hostname",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "verify",
+      "expect_exit": 0,
+      "why": {
+        "en": "byre-cli must land on the same leased instance",
+        "zh": "byre-cli 应落在同一租约实例"
+      },
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1294.4,
+      "track": "terminal",
+      "kind": "output",
+      "text": "2ffb3e4758ab\nCLI_HOSTNAME_EXIT=0",
+      "src": "msg 170647"
+    },
+    {
+      "t": 1295.6,
+      "track": "terminal",
+      "kind": "command",
+      "text": "./byre-cli-v1.4.1-linux-amd64 exec --insecure -g 127.0.0.1 -p 2222 -i \"$(pwd)/client/byre_client\" -u sandbox -- sh -c \"'exit 3'\"",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "verify",
+      "expect_exit": 3,
+      "why": {
+        "en": "the remote exit code must pass through (3, not 255)",
+        "zh": "远端退出码必须透传（3 而不是 255）"
+      },
+      "src": "msg 170644 (phase3d.sh)"
+    },
+    {
+      "t": 1295.6,
+      "track": "terminal",
+      "kind": "output",
+      "text": "CLI_EXIT3_RESULT=3",
+      "highlight": [
+        "CLI_EXIT3_RESULT=3"
+      ],
+      "src": "msg 170647"
+    },
+    {
+      "t": 1295.6,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170647: the two ls lines for ~/.config are elided"
+    },
+    {
+      "t": 1295.6,
+      "track": "terminal",
+      "kind": "output",
+      "text": "no ~/.config/byre created (good)",
+      "src": "msg 170647"
+    },
+    {
+      "t": 1321.1,
+      "track": "terminal",
+      "kind": "command",
+      "text": "cd ~/byre-try/byre/examples/quickstart",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "cleanup",
+      "why": {
+        "en": "back to the quickstart directory",
+        "zh": "回到 quickstart 目录"
+      },
+      "src": "msg 170648 (phase4.sh)"
+    },
+    {
+      "t": 1321.1,
+      "track": "terminal",
+      "kind": "command",
+      "text": "df -h /",
+      "canonicalized": true,
+      "src": "msg 170648 (phase4.sh)"
+    },
+    {
+      "t": 1321.1,
+      "track": "terminal",
+      "kind": "output",
+      "text": "文件系统        大小  已用  可用 已用% 挂载点\n/dev/vda1        19G   18G  836M   96% /",
+      "src": "msg 170651"
+    },
+    {
+      "t": 1321.6,
+      "track": "terminal",
+      "kind": "command",
+      "text": "./run.sh clean",
+      "runnable": true,
+      "section": "cleanup",
+      "why": {
+        "en": "remove containers, network, .work and the sandbox images",
+        "zh": "删除容器、网络、.work 与沙箱镜像"
+      },
+      "src": "msg 170648 (phase4.sh)"
+    },
+    {
+      "t": 1321.6,
+      "track": "terminal",
+      "kind": "output",
+      "text": "  containers removed; keys kept in .work/\n  removed .work/ and the sandbox images\nCLEAN_EXIT=0",
+      "src": "msg 170651"
+    },
+    {
+      "t": 1322.0,
+      "track": "terminal",
+      "kind": "command",
+      "text": "docker ps -a --filter \"network=byre-quickstart\" --format '{{.Names}}\\t{{.Status}}'",
+      "canonicalized": true,
+      "runnable": true,
+      "section": "cleanup",
+      "why": {
+        "en": "confirm the demo containers are gone",
+        "zh": "确认演示容器已消失"
+      },
+      "src": "msg 170648 (phase4.sh)"
+    },
+    {
+      "t": 1322.0,
+      "track": "terminal",
+      "kind": "output",
+      "text": "(empty above = demo containers gone)",
+      "src": "msg 170651"
+    },
+    {
+      "t": 1322.5,
+      "track": "terminal",
+      "kind": "command",
+      "text": "docker network ls",
+      "canonicalized": true,
+      "src": "msg 170648 (phase4.sh)"
+    },
+    {
+      "t": 1322.5,
+      "track": "terminal",
+      "kind": "output",
+      "text": "NETWORK ID     NAME      DRIVER    SCOPE\n513678dfb2aa   bridge    bridge    local\nb56201c91f22   host      host      local\n6609af161db8   none      null      local",
+      "src": "msg 170651"
+    },
+    {
+      "t": 1323.0,
+      "track": "terminal",
+      "kind": "command",
+      "text": "docker images",
+      "canonicalized": true,
+      "src": "msg 170648 (phase4.sh)"
+    },
+    {
+      "t": 1323.0,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170651: the docker images warning and the directory listing are elided"
+    },
+    {
+      "t": 1323.0,
+      "track": "terminal",
+      "kind": "output",
+      "text": "IMAGE                         ID             DISK USAGE   CONTENT SIZE   EXTRA\nghcr.io/xiyuera/byre:latest   8c502be691ac       72.6MB         17.4MB",
+      "src": "msg 170651"
+    },
+    {
+      "t": 1323.4,
+      "track": "terminal",
+      "kind": "command",
+      "text": "df -h /",
+      "canonicalized": true,
+      "src": "msg 170648 (phase4.sh)"
+    },
+    {
+      "t": 1323.4,
+      "track": "terminal",
+      "kind": "output",
+      "text": "文件系统        大小  已用  可用 已用% 挂载点\n/dev/vda1        19G   18G  845M   96% /",
+      "src": "msg 170651"
+    },
+    {
+      "t": 1323.4,
+      "track": "terminal",
+      "kind": "block",
+      "text": "⋯",
+      "elided": true,
+      "src": "msg 170651: the two ls lines for the personal ssh/config paths are elided"
+    },
+    {
+      "t": 1323.4,
+      "track": "terminal",
+      "kind": "output",
+      "text": "personal known_hosts: absent\n~/.config/byre: absent",
+      "src": "msg 170651"
+    },
+    {
+      "t": 1408.5,
+      "track": "chat-agent",
+      "kind": "message",
+      "text": "byre 本地演示完成，验证通过，环境已按你的要求清理干净。\n\n**你的环境**：Ubuntu 24.04.5 x86_64，Docker 29.1.3 正常，ssh/ssh-keygen/curl/sha256sum/git 齐全，磁盘剩余 925MB，端口 2222 空闲；只有本机 default Docker 上下文，没有 kubectl 或 SSH 别名，所以没有别的候选后端。\n**我问了你一轮两个问题**（目标=本机 Docker quickstart；边界=一次性沙箱、不挂个人目录、不转发凭据、结束清理），你回复\"其它都按你的默认来……清理干净，把以后怎么启动和怎么关闭的命令告诉我\"。计划即：克隆公开仓库 → 跑 quickstart → 双连接验证租约 → 试 byre-cli → 彻底清理。\n**用的公开来源**：github.com/xiyuera/byre（git clone --depth 1，main@04e0b4d）、api.github.com 的 latest release（v1.4.1）、ghcr.io/xiyuera/byre:latest 与 ghcr.io/xiyuera/byre-sandbox:latest。\n**验证结果**：两次 ssh 拿到的主机名都是 `2ffb3e4758ab`（均 exit 0），网关日志显示同一身份 `lQ2JN25hYLlMfsAL` 的两次会话落在同一实例 sandbox:22（ttl 2分钟+宽限30秒）——同一把密钥复用同一台机器，租约行为成立。byre-cli-v1.4.1-linux-amd64 从 GitHub release 下载，SHA256 校验通过；exec hostname 同样返回 `2ffb3e4758ab`（exit 0）；复合命令退出码测试返回 3（而非 255），通过。\n**隐私**：你的 ~/.ssh/known_hosts 未被写入（至今不存在），~/.config/byre 未创建，未挂载任何个人目录、未转发任何凭据；演示主机密钥只写在 .work/known_hosts。\n**清理**：已执行 ./run.sh clean——两个容器、专用网络、.work（含临时密钥和 CLI）、两个沙箱镜像全部删除，docker ps 确认 0 容器。磁盘剩余 845MB（运行期间最低 836MB，未低于 200MB，故按约定保留网关镜像）。目前磁盘上只剩：~/byre-try 源码目录（11MB，无 .work）和网关镜像 ghcr.io/xiyuera/byre:latest（72.6MB）。\n**以后的命令**（都在 ~/byre-try/byre/examples/quickstart 下）：\n- 启动：`cd ~/byre-try/byre/examples/quickstart && ./run.sh up`\n- 查看状态：`./run.sh status`\n- 停止（保留密钥，下次秒起）：`./run.sh down`\n- 彻底清理（含 .work 和沙箱镜像）：`./run.sh clean`\n- 如连网关镜像也想删：`docker rmi ghcr.io/xiyuera/byre:latest`；源码目录不想要了：`rm -rf ~/byre-try`\n\n小提醒：quickstart 的 2222 端口监听所有网卡（本机只有内网 IP，局域网内可达，采用密钥指纹白名单认证）；网关 HTTP :8099 只在容器网络内，未映射到本机。",
+      "mode": "report",
+      "src": "msg 170654, field 6 (final_user_message_zh), de-blockquoted"
+    }
+  ]
+}
