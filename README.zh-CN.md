@@ -24,7 +24,7 @@ agent 在租约有效期内独占一个实例。
 
 ![byre Web 控制台概览](docs/assets/web-console-overview.zh-CN.png)
 
-> 状态：最新正式版为 **v1.4.0**，提供中英双语 React Web 控制台和带 token 鉴权的管理 API，支持通过
+> 状态：最新正式版为 **v1.4.1**，提供中英双语 React Web 控制台和带 token 鉴权的管理 API，支持通过
 > leader election（`ha.enabled: true`）运行多副本，并支持用自愿排空做热滚动升级。四种 provision 形态
 > （`endpoints`、`workloads`、`claims`、`command`）和基于 CRD 的租约存储都在仓库里，CI 的 `e2e` job
 > （`.github/workflows/ci.yml`）对代码改动跑自动化端到端门禁（没有容器运行时的 runner 上会跳过）。

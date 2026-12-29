@@ -24,13 +24,13 @@ control master open or remembering an identifier: the key it already authenticat
 
 ![byre web console overview](docs/assets/web-console-overview.en.png)
 
-> Status: latest release **v1.4.0**, with a bilingual React web console and token-protected management
+> Status: latest release **v1.4.1**, with a bilingual React web console and token-protected management
 > API, leader election (`ha.enabled: true`) for multi-replica deployments and voluntary drain for hot
 > rolling upgrades. All four provisioning shapes (`endpoints`, `workloads`, `claims`, `command`) and a
 > CRD-backed lease store are in the tree, and an automated end-to-end gate runs in CI (`e2e` in
 > `.github/workflows/ci.yml`, which skips on runners without a container runtime). Open SSH sessions stay
 > on the pod that holds them; see [Limits](#limits-and-things-known-to-be-wrong). The console and
-> management API below ship in **v1.4.0** (they are not in the `v1.3.0` image).
+> management API below ship from **v1.4.0** on (they are not in the `v1.3.0` image).
 
 > Renamed from `keypod` (see `docs/rename-to-byre.md`). Not affiliated with, endorsed by, or derived from
 > any same-named project; the name is a cowshed, and the licence grants no trademark rights.

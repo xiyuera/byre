@@ -46,7 +46,8 @@ mirror found on the user's machine.
    tunnels or reverse proxies.
 7. Clean up: report what was run, proof of same-instance lease, and start/stop commands. Default finish is
    `cd examples/quickstart && ./run.sh down` (removes demo containers and network, keeps `.work` keys) or
-   `./run.sh clean` (also removes `.work` and the two sandbox images; the pulled gateway image
+   `./run.sh clean` (also removes `.work`, the built `byre-quickstart-sandbox` image and the pulled
+   `ghcr.io/xiyuera/byre-sandbox:latest` base; the gateway image
    `ghcr.io/xiyuera/byre:latest` stays and may be removed with `docker rmi` only with the user's word —
    never prune or touch other images or containers), then confirm with `docker ps` that demo containers
    are gone. Keep them running only if the user asked.
