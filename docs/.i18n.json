@@ -22,7 +22,7 @@
   "./docs/handbook/operations.zh.md": {"source": "./docs/handbook/operations.md", "digest": "6e616d41413cc267f2687114ac0fda204088e68e76b849b408c38afd9a4de1e4"},
   "./docs/handbook/troubleshooting.zh.md": {"source": "./docs/handbook/troubleshooting.md", "digest": "cf84fa28a9fbef41ae71720f8e4b66364e1fb1e04f50eb640e165d2c17a1cc28"},
   "./docs/identity-on-the-pod.zh.md": {"source": "./docs/identity-on-the-pod.md", "digest": "3ce63f2ca87cce8a081448fea69d92a494259642afa1805667d0cf4177958435"},
-  "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "709186b3769b7735721d5fffa1c10ad566a53f352e432413caaa234f574b3a8f"},
+  "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "e8ca3f5e6e52da3edad85ad792323a1ed7b9c6db8d2ab6570e93706f8a52ad27"},
   "./docs/integrations/README.zh.md": {"source": "./docs/integrations/README.md", "digest": "8f88e9e241e1eaaa1f15a99ed9da27cc099bbf4da6e1dc8e8d0cf7a1e2b20865"},
   "./docs/integrations/agent-runtime.zh.md": {"source": "./docs/integrations/agent-runtime.md", "digest": "b22cda2ab4aa9c07b4a6ca12bca6354e4e2cc7a3b05834b1870f07d38081f837"},
   "./docs/limits.zh.md": {"source": "./docs/limits.md", "digest": "5a55c5d6c1bc058e33c6631fef92791d0a6199280ae3ce975b5c14c264bd25b4"},

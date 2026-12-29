@@ -43,10 +43,8 @@ The replay below is a verbatim recording of a blind onboarding run: a third-part
 prior context, given only the [copy-paste prompt](#agent-prompt), on a clean Ubuntu 24.04 machine
 in December 2026. It inspects the machine, asks one combined round of questions, installs from
 public GitHub, proves that two SSH connections from the same key land on the same instance, and
-cleans up. The demo follows the page language; switch it with the site's language selector. Its
-pasted prompt predates minor later wording tweaks, so it may differ slightly from the current
-copy. Static posters: <a href="/assets/images/agent-demo.en.png">English</a> ·
-<a href="/assets/images/agent-demo.zh.png">中文</a>.
+cleans up. The replay uses the page language. The prompt wording in the recording predates minor
+edits, so it may differ slightly from the current copy.
 
 <iframe src="/assets/agent-demo.html?lang=en" width="100%" height="660" loading="lazy" title="Animated replay of a real byre onboarding session" style="border:0;border-radius:8px"></iframe>
 
