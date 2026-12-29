@@ -85,7 +85,7 @@ cut_steps() { # $1 workflow, $2 outdir
       inrun = 1; n++; file = outdir "/" n "____" step ".sh"; print "" > file; next
     }
     inrun {
-      if ($0 ~ /^ {10}/) { print substr($0, 11) > file; next }
+      if ($0 ~ /^          /) { print substr($0, 11) > file; next }
       if ($0 ~ /^[[:space:]]*$/) { print "" > file; next }
       inrun = 0; next
     }
@@ -101,6 +101,9 @@ BASH_BIN=$(command -v bash)
 cut_steps "$workflow" "$tmp/steps"
 nsteps=$(ls "$tmp/steps"/*.sh 2>/dev/null | wc -l)
 [ "$nsteps" -ge 8 ] || fail "cut only $nsteps step bodies out of release.yml; the extraction stopped working"
+for f in "$tmp/steps"/*.sh; do
+  grep -q '[^[:space:]]' "$f" || fail "cut body $(basename "$f") is blank; the extractor produced empty scripts (would pass every check vacuously)"
+done
 
 check_static_out=$(check_static "$workflow") || fail "a step opens before the gate:
 $check_static_out"
@@ -138,6 +141,7 @@ check_static "$mut" >/dev/null 2>&1 && fail "static check misses a pre-gate asse
 cut_steps "$mut" "$tmp/mutsteps"
 smug=$(ls "$tmp/mutsteps" | grep smuggled | head -1)
 [ -n "$smug" ] || fail "the mutation produced no smuggled step body; the extractor stopped matching"
+grep -q '[^[:space:]]' "$tmp/mutsteps/$smug" || fail "the smuggled body was cut blank; extractor is broken"
 (cd "$tmp/empty" && forge_env "$tmp/bin/timeout" 30 "$BASH_BIN" -e "$tmp/mutsteps/$smug" >/dev/null 2>&1) &&
   fail "the empty-workspace drive lets a pre-gate assertion pass (self-test)"
 
