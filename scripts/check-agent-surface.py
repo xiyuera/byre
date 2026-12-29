@@ -48,20 +48,50 @@ def targets() -> list[Path]:
     return out
 
 
-def url_to_doc(url: str) -> Path | None:
+def url_to_doc(url: str) -> list[Path] | None:
     prefix = "https://byre.xiyuera.site/"
     if not url.startswith(prefix):
         return None
     rel = url[len(prefix):].split("#", 1)[0].split("?", 1)[0]
     docs = ROOT / "docs"
     if rel in ("", "llms.txt"):
-        return docs / "index.md"
+        return [docs / "index.md"]
+    if rel == "llms-full.txt":
+        # Served from the site root as a build artifact, so the bundle itself is not committed. The
+        # thing that has to exist for the URL to resolve is the generator that writes it.
+        return [ROOT / "scripts" / "build-llms-full.py"]
     if rel.endswith("/"):
         base = rel[:-1]
         return [docs / base / "index.md", docs / (base + ".md")]
     if rel.endswith(".html"):
         return [docs / (rel[:-len(".html")] + ".md")]
     return [docs / rel]
+
+
+def bundle_findings() -> list[str]:
+    """Forbidden strings the generated bundle adds on top of what the site already publishes.
+
+    `docs/.generated/llms-full.txt` is a concatenation of the nav pages, so it repeats whatever
+    those pages carry -- including the example addresses and bot account names the site has always
+    shown. Scanning it with the absolute rule above would fail on text that is already public. The
+    property worth gating is that the bundle introduces nothing new, which is also what catches a
+    generator that starts writing a host path or an internal hostname into its own header.
+    """
+    bundle = ROOT / "docs" / ".generated" / "llms-full.txt"
+    if not bundle.is_file():
+        return []
+    published = "\n".join(
+        p.read_text(encoding="utf-8", errors="replace") for p in (ROOT / "docs").rglob("*.md")
+    )
+    text = bundle.read_text(encoding="utf-8")
+    out = []
+    for label, pat in FORBIDDEN:
+        for m in pat.finditer(text):
+            if m.group(0) in published:
+                continue
+            line = text.count("\n", 0, m.start()) + 1
+            out.append("  FAIL docs/.generated/llms-full.txt:%d: %s (%r)" % (line, label, m.group(0)))
+    return out
 
 
 def main() -> int:
@@ -83,6 +113,10 @@ def main() -> int:
                 snippet = text[max(0, m.start() - 20):m.end() + 20].replace("\n", " ")
                 print("  FAIL %s:%d: %s (%r)" % (rel, line, label, snippet))
                 bad += 1
+
+    for finding in bundle_findings():
+        print(finding)
+        bad += 1
 
     llms = (ROOT / "docs" / "llms.txt").read_text(encoding="utf-8")
     urls = sorted(set(re.findall(r"https://byre\.xiyuera\.site/[A-Za-z0-9_./-]*", llms)))

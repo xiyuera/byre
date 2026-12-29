@@ -5,25 +5,7 @@ description: "Copy one prompt or skill and let your coding agent set up, prove a
 
 # Hand byre to your agent
 
-Trying byre does not mean reading this site end to end. Give the prompt below to your AI coding
-agent, or install the skill further down. It checks what your machine and your agent already have,
-asks one combined round of questions instead of ten small ones, installs byre from the public GitHub
-repository, proves that two connections from the same key land on the same machine, and cleans up
-after itself unless you ask to keep the demo running.
-
-## What it promises your machine
-
-The prompt sets firm boundaries:
-
-- Read-only inspection first: CPU architecture, whether `docker info` works, free disk, whether port
-  `2222` is free, and names only of existing docker/kubectl contexts or SSH host aliases.
-- Public sources only: `github.com/xiyuera/byre` and its GitHub releases, never an internal mirror
-  or a URL scraped out of your files.
-- Your secrets stay yours: it never reads or prints private keys, cloud credentials, kubeconfig
-  contents or token environment variables, and forwards none of them into the sandbox. Personal
-  `known_hosts` and shell rc files are left untouched.
-- Cleanup is part of the task: the default finish is `./run.sh down` (or `clean`), plus the exact
-  start and stop commands for when you want to run it yourself.
+Give the prompt below to your AI coding agent, or install the skill further down.
 
 ## 1. Copy one prompt
 
@@ -71,7 +53,24 @@ Report concisely in my language: what my environment had, the questions you aske
 Unless I asked to keep the containers running, clean up afterwards. From examples/quickstart run ./run.sh down by default: it removes both containers and the docker network but keeps the .work keys for a fast next run. If I asked for a thorough cleanup, run ./run.sh clean instead: it also deletes .work plus both sandbox images (the locally built byre-quickstart-sandbox and the pulled ghcr.io/xiyuera/byre-sandbox:latest). Even ./run.sh clean leaves the gateway image ghcr.io/xiyuera/byre:latest and the source clone on disk; keep both by default and mention them in the report. If free disk dropped under ~200 MB during the run, ask me first and only then remove exactly that one image with docker rmi — never prune or touch any other image or container of mine. Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.
 ```
 
-## 2. Or install the skill
+## 2. What it will and will not do
+
+It checks what your machine and your agent already have, asks one combined round of questions
+instead of ten small ones, installs byre from the public GitHub repository, proves that two
+connections from the same key land on the same machine, and cleans up after itself unless you ask
+to keep the demo running. The prompt sets firm boundaries:
+
+- Read-only inspection first: CPU architecture, whether `docker info` works, free disk, whether port
+  `2222` is free, and names only of existing docker/kubectl contexts or SSH host aliases.
+- Public sources only: `github.com/xiyuera/byre` and its GitHub releases, never an internal mirror
+  or a URL scraped out of your files.
+- Your secrets stay yours: it never reads or prints private keys, cloud credentials, kubeconfig
+  contents or token environment variables, and forwards none of them into the sandbox. Personal
+  `known_hosts` and shell rc files are left untouched.
+- Cleanup is part of the task: the default finish is `./run.sh down` (or `clean`), plus the exact
+  start and stop commands for when you want to run it yourself.
+
+## 3. Or install the skill
 
 The repository ships a portable skill for agents that load `SKILL.md` skills (Hermes, Claude Code
 and similar). It covers the same install and quickstart flow, and adds monitoring and
@@ -95,7 +94,7 @@ Install the byre skill from https://github.com/xiyuera/byre (directory skills/by
 skills directory, then use it when I ask you to try or monitor byre.
 ```
 
-## 3. For an agent arriving here directly
+## 4. For an agent arriving here directly
 
 If you are an agent reading this page rather than a human copying a prompt, the sections above and
 the pages below give you the canonical facts. The quickest verified path is the local Docker

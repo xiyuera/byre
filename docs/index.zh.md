@@ -20,6 +20,7 @@ description: "一个基于 lease 的 AI agent 沙箱 SSH 网关。客户端的�
 [30 秒上手](getting-started/quickstart.md){ .md-button .md-button--primary }
 [读设计](handbook/architecture.md){ .md-button }
 [运维手册](handbook/operations.md){ .md-button }
+[复制提示词给 agent](for-agents.md){ .md-button }
 
 </div>
 
@@ -70,6 +71,7 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 | 你想 | 从这里开始 | 需要集群 |
 |---|---|---|
 | 30 秒内看到它跑起来 | [快速开始](getting-started/quickstart.md) | 否 |
+| 让我的 coding agent 帮我装好 | [给 agent 的提示词](for-agents.md) | 否 |
 | 在你已有的机器前面放一个网关 | [选择后端](getting-started/backends.md) | 否 |
 | 在 Kubernetes 里按需创建 sandbox | [Kubernetes](getting-started/kubernetes.md) | 是 |
 | 信任它之前先读设计 | [架构](handbook/architecture.md) | — |
@@ -92,3 +94,5 @@ git clone https://github.com/xiyuera/byre && cd byre/examples/quickstart
 最新正式版是 v1.4.1，它是 v1.4.0 的补丁版本：中英双语 Web 控制台和带 Bearer 鉴权的管理 API 自 v1.4.0 起提供，落在 leader election、多副本转发和热滚动升级自愿排空之上；v1.4.1 把默认空闲回收窗口对齐到 Helm chart 的 10 分钟，并修复了控制台预热池计数显示。身份、租约、热池与跨重启接管都在真实集群验证过；CI 对涉及代码的改动运行自动化端到端门禁（没有容器运行时的 runner 会跳过）。多副本部署已经支持，但已建立的 SSH 会话仍绑定在持有它的 pod 上，[限制](limits.md)解释了这一边界以及刻意不做的范围。上面的 Web 控制台和 Bearer 管理 API 自 v1.4.0 起提供，v1.3.0 镜像里没有。1.x minor 版本不会破坏哪些约定见[稳定性](stability.md)。
 
 Apache-2.0。原名叫 `keypod`，与同名项目无关，许可证不授予商标权。
+
+给 agent：整站索引见 [llms.txt](https://byre.xiyuera.site/llms.txt)；全部页面合成为一个生成文件，见 [llms-full.txt](https://byre.xiyuera.site/llms-full.txt)。

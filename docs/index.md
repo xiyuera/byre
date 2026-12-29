@@ -20,6 +20,7 @@ The SSH gateway for agent sandboxes.
 [Start in 30 seconds](getting-started/quickstart.md){ .md-button .md-button--primary }
 [Read the design](handbook/architecture.md){ .md-button }
 [Operations](handbook/operations.md){ .md-button }
+[Copy a prompt to your agent](for-agents.md){ .md-button }
 
 </div>
 
@@ -76,6 +77,7 @@ released.
 | you want | start here | cluster needed |
 |---|---|---|
 | To see it work in 30 seconds | [Quick start](getting-started/quickstart.md) | no |
+| Let my coding agent set it up | [Agent prompt](for-agents.md) | no |
 | A gateway in front of machines you already have | [Choose a backend](getting-started/backends.md) | no |
 | Sandboxes created on demand in Kubernetes | [Kubernetes](getting-started/kubernetes.md) | yes |
 | To read the design before trusting it | [Architecture](handbook/architecture.md) | — |
@@ -112,3 +114,6 @@ and later; the older v1.3.0 image does not include them. What a 1.x minor versio
 
 Apache-2.0. Renamed from `keypod` — not affiliated with any same-named project, and the licence grants no
 trademark rights.
+
+Agents: [llms.txt](https://byre.xiyuera.site/llms.txt) is the site index;
+[llms-full.txt](https://byre.xiyuera.site/llms-full.txt) holds every page in one generated file.

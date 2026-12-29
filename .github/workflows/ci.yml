@@ -288,6 +288,10 @@ jobs:
         # published page is reachable from the nav (December 2026 shipped an index page with no route
         # to it -- `--strict` was green); and no public page links into the private tree.
         run: python3 scripts/check-publishing.py
+      - name: generate the llms-full bundle
+        # The whole site as one markdown file. It has to exist before the gate below, which scans
+        # it, and before the build, whose hook copies it to the site root.
+        run: python3 scripts/build-llms-full.py
       - name: public agent surface privacy and links
         # Verbatim text for outside agents must not leak internal forges or host paths,
         # and every site link listed in llms.txt must resolve to a page we publish.

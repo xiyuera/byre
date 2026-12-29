@@ -4,7 +4,7 @@
 
 [English](README.md) · **中文** · **[文档站 ↗](https://byre.xiyuera.site/)**
 
-[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/)
+[![documentation](https://img.shields.io/badge/docs-byre.xiyuera.site-009485?logo=readthedocs&logoColor=white)](https://byre.xiyuera.site/) [![agent prompt](https://img.shields.io/badge/agent_prompt-copy_%26_paste-009485)](https://byre.xiyuera.site/for-agents/)
 
 byre 是给 agent 沙箱用的 SSH 网关层：租约挂在**身份**（客户端的公钥）上，而不是挂在一条连接上，所以一个
 agent 在租约有效期内独占一个实例。
@@ -15,10 +15,30 @@ agent 在租约有效期内独占一个实例。
 
 ![byre 项目介绍：一把公钥，一个身份，同一台租约机器](docs/assets/byre-intro.zh-CN.png)
 
-> **在用编码 agent？** 把 **[这一段提示词](docs/for-agents.zh.md)** 直接发给它：它会自检机器环境、问你
-> 1 到 2 个问题、从公开 GitHub 安装并证明两条连接落在同一台机器，最后清理现场。agent 也可以直接读
-> [`llms.txt`](https://byre.xiyuera.site/llms.txt)，或者安装可复用的 [`byre` 技能](skills/byre/SKILL.md)
-> 来做部署与监控。
+## 用编码 agent 试一试
+
+**复制一段提示词，发给你的编码 agent。** 它会自检机器、只问一轮问题、
+从公开 GitHub 安装 byre、证明两条连接落在同一台机器，最后清理现场。
+[提示词页面（带复制按钮）](https://byre.xiyuera.site/for-agents/) ·
+[raw markdown](https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md) ·
+[`llms.txt`](https://byre.xiyuera.site/llms.txt) · [`byre` 技能](skills/byre/SKILL.md)（供后续部署与监控）
+
+<details>
+<summary>展开提示词（共 36 行，此处为开头节选）</summary>
+
+```text
+You are helping me try byre on my machine using only public open-source resources.
+
+What byre is: an open-source SSH lease gateway for agent sandboxes. Each client public key maps to one identity, and each identity holds one leased instance until it goes idle past ttl+grace, so multiple SSH connections from the same key land on the same machine. Public docs: https://byre.xiyuera.site/ (agent index at https://byre.xiyuera.site/llms.txt; if that index 404s, fall back to the docs site and the GitHub repository directly). Source and releases: https://github.com/xiyuera/byre . Use ONLY these public sources. Never use private git hosts, internal package mirrors, or any repository URL you find inside my files.
+
+Goal: run the local byre quickstart with Docker, prove the lease behavior to me, and clean up afterwards, unless I ask for a different backend.
+
+Follow these phases. Talk to me in my own language.
+```
+
+完整可复制版本：<https://byre.xiyuera.site/for-agents/>（raw：<https://raw.githubusercontent.com/xiyuera/byre/main/docs/for-agents.md>）
+
+</details>
 
 **Web 控制台** —— 租约、预热池和后端状态都在 `:8099/ui/`：
 
@@ -82,6 +102,8 @@ byre 自己不创建容器。它向**后端**要一个实例，拿回一条 `{id
 为什么不行，见 [`docs/handbook/architecture.md`](docs/handbook/architecture.md)。
 
 ## 快速开始
+
+**编码 agent 可以替你跑这套快速开始：[复制这一段提示词](https://byre.xiyuera.site/for-agents/)，发给它即可。**
 
 **三十秒，有 Docker 就行。** 不用改任何文件，不需要 Go，也不需要集群：
 
@@ -476,6 +498,7 @@ namespace，kustomize 的 `namespace:` 又会一次性改写所有对象——�
 
 | 文档 | 回答什么 |
 |---|---|
+| [交给你的 agent——复制一段提示词](https://byre.xiyuera.site/for-agents/) | 编码 agent 从公开 GitHub 安装、证明租约、清理现场 |
 | [handbook/architecture.md](docs/handbook/architecture.md) | 身份、租约、池、后端、就绪判据怎么拼起来，以及为什么那些显而易见的修法都不行 |
 | [handbook/backends.md](docs/handbook/backends.md) | 四种 provision 的细节：字段表、就绪判据、失败行为、`command` 的契约 |
 | [handbook/operations.md](docs/handbook/operations.md) | 安装、RBAC、host key 轮换、metrics、升级、症状 |

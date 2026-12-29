@@ -5,25 +5,7 @@ description: "复制一段提示词或安装一个技能，让编码 agent 自�
 
 # 把 byre 交给你的 agent
 
-想让agent帮你把byre装起来跑一遍，不必让它通读整站文档。把下面的提示词整段复制给它，
-或者给它装上byre技能。它会先盘点这台机器和自身已有的资源，把要问的事合并成一轮问你。它只
-从公开GitHub仓库安装，用两次连接证明落到同一台机器，最后按约定清理现场。
-
-## 它遵守的边界
-
-这段提示词把权限和数据边界写死在流程里：
-
-- 先做只读自检：CPU架构、`docker info`是否可用、磁盘余量、端口`2222`
-  是否被占用，以及现有dockercontext、kubectlcontext和SSH主机
-  别名的名称。只看名字，不读内容。
-- 只用公开来源：代码和release只取自
-  `github.com/xiyuera/byre`与其GitHubReleases，不改
-  去别的镜像站，也不用你文件里搜到的内部仓库地址。
-- 不动你的凭据：不读取、不打印私钥、云厂商密钥、kubeconfig内容和token环境变
-  量的值，也不把这些东西传进沙箱。你自己的`~/.ssh/known_hosts`和she
-  ll启动文件保持不动。
-- 清理是任务的一部分：默认收尾是`./run.sh down`（或`clean`），同时把
-  以后启动和关闭的命令留给你。想留着环境继续用，在复制后补一句让它保留运行即可。
+把下面的提示词整段复制给你的编码 agent，或者给它装上 byre 技能。
 
 ## 1. 复制这一段提示词
 
@@ -69,7 +51,25 @@ Report concisely in my language: what my environment had, the questions you aske
 Unless I asked to keep the containers running, clean up afterwards. From examples/quickstart run ./run.sh down by default: it removes both containers and the docker network but keeps the .work keys for a fast next run. If I asked for a thorough cleanup, run ./run.sh clean instead: it also deletes .work plus both sandbox images (the locally built byre-quickstart-sandbox and the pulled ghcr.io/xiyuera/byre-sandbox:latest). Even ./run.sh clean leaves the gateway image ghcr.io/xiyuera/byre:latest and the source clone on disk; keep both by default and mention them in the report. If free disk dropped under ~200 MB during the run, ask me first and only then remove exactly that one image with docker rmi — never prune or touch any other image or container of mine. Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.
 ```
 
-## 2. 或者安装技能
+## 2. 它会做什么、不会做什么
+
+它会先盘点这台机器和自身已有的资源，把要问的事合并成一轮问你，只从公开
+GitHub 仓库安装 byre，证明两条连接落在同一台机器，最后按约定清理现场。
+这段提示词把权限和数据边界写死在流程里：
+
+- 先做只读自检：CPU 架构、`docker info` 是否可用、磁盘余量、端口
+  `2222` 是否被占用，以及现有 docker context、kubectl context 和
+  SSH 主机别名的名称。只看名字，不读内容。
+- 只用公开来源：代码和 release 只取自
+  `github.com/xiyuera/byre` 与其 GitHub Releases，绝不用
+  内部镜像站，也不用你文件里搜到的内部仓库地址。
+- 不动你的凭据：不读取、不打印私钥、云厂商密钥、kubeconfig 内容和
+  token 环境变量的值，也不把这些东西传进沙箱。你自己的
+  `~/.ssh/known_hosts` 和 shell 启动文件保持不动。
+- 清理是任务的一部分：默认收尾是 `./run.sh down`（或 `clean`），同时把
+  以后启动和关闭的命令留给你。想留着环境继续用，在复制后补一句让它保留运行即可。
+
+## 3. 或者安装技能
 
 仓库附带一个通用skill（目录`skills/byre`），适合会加载`SKILL.md`
 的agent。除了本机安装和quickstart体验，它还带了部署后的监控和排障说明。
@@ -92,7 +92,7 @@ Install the byre skill from https://github.com/xiyuera/byre (directory skills/by
 skills directory, then use it when I ask you to try or monitor byre.
 ```
 
-## 3. 如果你是直接读到这一页的 agent
+## 4. 如果你是直接读到这一页的 agent
 
 站点根的`llms.txt`（
 `https://byre.xiyuera.site/llms.txt`）是给机器读的索引。
