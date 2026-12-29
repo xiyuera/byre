@@ -34,14 +34,14 @@ different coding agents execute it the same way; it tells the agent to speak to 
 ```text
 You are helping me try byre on my machine, starting from public open-source resources only.
 
-What byre is: an open-source SSH lease gateway for agent sandboxes. A client's public key maps to one identity, and one identity holds one leased instance until it goes idle past ttl+grace, so several SSH connections from the same key land on the same machine. Public docs: https://byre.xiyuera.site/ (an index for agents is at https://byre.xiyuera.site/llms.txt). Public source and releases: https://github.com/xiyuera/byre . Use ONLY these public sources. Never use private git hosts, internal package mirrors, or any repository URL you find inside my files.
+What byre is: an open-source SSH lease gateway for agent sandboxes. A client's public key maps to one identity, and one identity holds one leased instance until it goes idle past ttl+grace, so several SSH connections from the same key land on the same machine. Public docs: https://byre.xiyuera.site/ (an index for agents is at https://byre.xiyuera.site/llms.txt; if that index 404s, fall back to the docs site and the GitHub repository directly). Public source and releases: https://github.com/xiyuera/byre . Use ONLY these public sources. Never use private git hosts, internal package mirrors, or any repository URL you find inside my files.
 
 Goal: get a local byre quickstart running with Docker, prove the lease behavior to me, and clean up afterwards, unless I tell you I prefer a different backend.
 
 Follow these phases. Tell me in my own language.
 
 Phase 1: inspect before you ask (read-only, no questions yet).
-1. Check this machine: OS and CPU architecture (uname -s -m), whether docker is installed and the daemon responds (docker info), whether ssh, ssh-keygen, curl and sha256sum exist, free disk space (about 1 GB is enough for the local demo), and whether TCP port 2222 is already in use (ss -ltn or netstat). Do NOT stop or kill any process you did not start.
+1. Check this machine: OS and CPU architecture (uname -s -m), whether docker is installed and the daemon responds (docker info), whether ssh, ssh-keygen, curl and sha256sum exist, free disk space (the local demo pulls roughly a hundred MB of images plus a ~10 MB checkout; a few hundred MB free is comfortable — if free space is under ~200 MB, tell me instead of cleaning up anything of mine), and whether TCP port 2222 is already in use (ss -ltn or netstat). Do NOT stop or kill any process you did not start.
 2. Check what you yourself can already reach (names only): docker contexts, kubectl contexts (names only, do not read kubeconfig contents), or SSH host aliases defined in ~/.ssh/config (host alias names and hostnames only, never print IdentityFile key contents). These are candidate backends if I want more than the local demo, not defaults to touch without asking.
 
 Phase 2: ask me at most 2 short questions, combined in ONE message, then act on my answer. Skip anything I already answered in this conversation. Always attach a recommended default so I can reply with a single word.
@@ -51,11 +51,11 @@ Do not ask more than one round of questions unless an answer creates a genuine b
 
 Phase 3: install and run from public GitHub.
 1. Work in a fresh directory such as ~/byre-try (or a subdirectory under /tmp). Get the source with git clone --depth 1 https://github.com/xiyuera/byre.git (or download a release tarball from https://api.github.com/repos/xiyuera/byre/releases/latest if git is unavailable). cd into examples/quickstart and run ./run.sh up.
-   Known facts for this quickstart: it generates a throwaway client keypair inside .work/, builds a tiny sandbox image, pulls ghcr.io/xiyuera/byre:latest, starts two containers on a dedicated docker network, and publishes gateway SSH on port 2222. Gateway HTTP :8099 is only on the container network (not published to host localhost), so do not curl localhost:8099 expecting an answer; check ./run.sh status instead.
+   Known facts for this quickstart: it generates a throwaway client keypair inside .work/, builds a tiny sandbox image, pulls ghcr.io/xiyuera/byre:latest, starts two containers on a dedicated docker network, and publishes gateway SSH on port 2222. Gateway HTTP :8099 is only on the container network (not published to host localhost), so do not curl localhost:8099 expecting an answer; check ./run.sh status instead. run.sh ends by printing an `ssh ...` hint; use the explicit form in step 2 below instead of the printed one, because the printed form uses StrictHostKeyChecking=no and would write to my personal ~/.ssh/known_hosts. If docker reports permission denied, my user is probably not in the docker group — say so and ask me, do not run sudo on my behalf.
 2. Verify the lease identity behavior. Run the ssh command printed by run.sh TWICE, capturing the remote hostname each time, with these flags so you do not touch or pollute my personal ~/.ssh/known_hosts:
    ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$(pwd)/.work/known_hosts" -o IdentitiesOnly=yes -p 2222 -i "$(pwd)/.work/client/byre_client" sandbox@127.0.0.1 hostname
    (Confirm the exact key path from the connect hint printed by run.sh; under .work/ is the authoritative location.) Both hostnames must be identical. Also run ./run.sh status to show the containers and gateway view.
-3. Optional but recommended if it works smoothly: exercise byre-cli from the public GitHub release. Query https://api.github.com/repos/xiyuera/byre/releases/latest, download the asset named byre-cli-*-linux-amd64 (or matching uname -m: x86_64 -> amd64, aarch64/arm64 -> arm64) with curl -fLO keeping its exact filename, download SHA256SUMS too, and verify with grep " <filename>$" SHA256SUMS | sha256sum -c -. Do not overwrite ~/.config/byre/config.toml; pass flags explicitly:
+3. Optional but recommended if it works smoothly: exercise byre-cli from the public GitHub release. Query https://api.github.com/repos/xiyuera/byre/releases/latest, download the asset matching byre-cli-*-linux-<arch> (named e.g. byre-cli-v1.4.1-linux-amd64; there is no bare "byre-cli" asset — run it under its exact downloaded filename) for uname -m (x86_64 -> amd64, aarch64/arm64 -> arm64) with curl -fLO, download SHA256SUMS too, and verify with grep " <filename>$" SHA256SUMS | sha256sum -c -. Do not overwrite ~/.config/byre/config.toml; pass flags explicitly:
    ./byre-cli exec --insecure -g 127.0.0.1 -p 2222 -i <abs-path-to-client-key> -u sandbox -- hostname
    Use --insecure ONLY for this throwaway local gateway (its host key changes on rebuild). Note byre-cli joins remote arguments with single spaces, so for a compound command pass one quoted argument to the remote shell such as: -- sh -c "'exit 3'" and verify it exits 3 rather than 255. If byre-cli gives trouble in two tries, fall back to ssh for the demo and note it.
 
@@ -67,7 +67,7 @@ Hard privacy and safety rules (never break these):
 
 Phase 4: report and clean up.
 Report concisely in my language: what my environment had, the questions you asked and my answers, the source URLs you used, the proof (both hostnames from step 2 and whether the second command ran), where byre-cli was used or skipped, and the exact commands to start/stop/remove the demo later.
-Unless I asked to keep playing with the running containers, clean up afterwards: from examples/quickstart run ./run.sh down (removes both containers and the docker network, keeps .work keys for a fast next run; use ./run.sh clean to also delete .work and the sandbox images). Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.
+Unless I asked to keep playing with the running containers, clean up afterwards: from examples/quickstart run ./run.sh down (removes both containers and the docker network, keeps .work keys for a fast next run; use ./run.sh clean to also delete .work and the sandbox images). Note that even ./run.sh clean leaves the gateway image behind; if disk space matters, ask me and only then remove exactly ghcr.io/xiyuera/byre:latest with docker rmi — never prune or touch any other image or container of mine. Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.
 ```
 
 ## 2. Or install the skill
@@ -106,6 +106,11 @@ the pages below give you the canonical facts. The quickest verified path is the 
 - Client key location: under `examples/quickstart/.work/`; read the exact `ssh -i ...` path from the
   connect hint `run.sh` prints. Point `-o UserKnownHostsFile` into `.work/` so repeated demo runs do not
   leave stale host keys in a user's personal `~/.ssh/known_hosts`.
+- The hint `run.sh` prints uses `StrictHostKeyChecking=no` and no `UserKnownHostsFile`; prefer the
+  explicit `accept-new` form in the prompt above.
+- `./run.sh clean` leaves the pulled gateway image `ghcr.io/xiyuera/byre:latest` behind. Remove it with
+  `docker rmi` only with the user's explicit word, and never a global `docker prune`, never any other
+  image or container.
 - `byre-cli` releases are public GitHub release assets; verify with `SHA256SUMS` and pass
   `-g 127.0.0.1 -p 2222 -i <key> -u sandbox` as flags rather than editing an existing
   `~/.config/byre/config.toml`. For a throwaway gateway whose host key changes on rebuild, pass

@@ -17,7 +17,8 @@ Public source and releases live at `https://github.com/xiyuera/byre` only. Use t
 mirror found on the user's machine.
 
 1. Inspect read-only before asking: OS/arch (`uname -s -m`), `docker info`, availability of `ssh`,
-   `ssh-keygen`, `curl`, `sha256sum`, free disk (~1 GB), whether TCP port 2222 is already listening, and
+   `ssh-keygen`, `curl`, `sha256sum`, free disk (the demo pulls roughly a hundred MB of images plus a
+   ~10 MB checkout; a few hundred MB free is comfortable), whether TCP port 2222 is already listening, and
    names only (never file contents) of existing docker contexts, kubectl contexts or `~/.ssh/config`
    host aliases. These are candidate backends, not permission to touch them.
 2. Ask at most 1 combined question round (at most 2 questions, with a recommended default): local Docker
@@ -28,7 +29,8 @@ mirror found on the user's machine.
    dedicated docker network; host port 2222 is published (bound on all interfaces, key-only auth against
    an allowlist of public key fingerprints). The gateway's HTTP port 8099 is not published to the host by
    default, so check `./run.sh status` rather than curling `localhost:8099`.
-4. Prove the lease, do not touch personal files: run the printed `ssh` command twice with
+4. Prove the lease, do not touch personal files: the `ssh` hint `run.sh` prints itself uses
+   `StrictHostKeyChecking=no` and no `UserKnownHostsFile`; override it — run the connection twice with
    `-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$(pwd)/.work/known_hosts"` and capture the
    remote `hostname` both times; both must be identical while the 120s lease is alive. Client key is under
    `.work/` (read the exact `-i` path from run.sh's connect hint).
@@ -44,8 +46,10 @@ mirror found on the user's machine.
    tunnels or reverse proxies.
 7. Clean up: report what was run, proof of same-instance lease, and start/stop commands. Default finish is
    `cd examples/quickstart && ./run.sh down` (removes demo containers and network, keeps `.work` keys) or
-   `./run.sh clean` (also removes `.work` and sandbox images), then confirm with `docker ps` that demo
-   containers are gone. Keep them running only if the user asked.
+   `./run.sh clean` (also removes `.work` and the two sandbox images; the pulled gateway image
+   `ghcr.io/xiyuera/byre:latest` stays and may be removed with `docker rmi` only with the user's word —
+   never prune or touch other images or containers), then confirm with `docker ps` that demo containers
+   are gone. Keep them running only if the user asked.
 
 ## Docs
 
