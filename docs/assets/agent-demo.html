@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>byre · 真实上手会话回放</title>
+<style>
+:root{
+  --bg:#14161b; --panel:#1a1d24; --panel2:#14171d; --border:#262a33;
+  --text:#d6dae2; --muted:#868d9b; --dim:#5b6270;
+  --green:#3fb950; --ps1:#7ee787; --code:#e6edf3; --out:#c6cdd8;
+  --userbubble:#2c3546; --agentbubble:#212630; --accent:#6ea8fe;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden}
+.mono{font-family:var(--mono)}
+.app{height:100%;max-width:1440px;margin:0 auto;display:flex;flex-direction:column;padding:14px 18px 10px;gap:10px;animation:appin .5s ease .05s}
+@keyframes appin{from{transform:translateY(6px)}to{transform:none}}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex:0 0 auto}
+.title{font-size:15px;font-weight:650;letter-spacing:.2px}
+.chip{font-size:11.5px;color:var(--muted);margin-top:3px}
+.topright{display:flex;align-items:center;gap:12px}
+.clockchip{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:5px 10px}
+.clockdot{width:7px;height:7px;border-radius:50%;background:var(--green);opacity:.9}
+.clock{font-family:var(--mono);font-size:12.5px;color:var(--text);min-width:64px;text-align:center}
+.langtoggle{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--panel)}
+.langbtn{appearance:none;border:0;background:transparent;color:var(--muted);font:500 12px var(--sans);padding:6px 11px;cursor:pointer}
+.langbtn.on{background:#2a3140;color:var(--text)}
+main.cols{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(300px,2fr) minmax(380px,3fr);gap:14px}
+.pane{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.panehead{flex:0 0 auto;font-size:11px;letter-spacing:.6px;color:var(--muted);padding:9px 14px;border-bottom:1px solid var(--border);background:var(--panel2)}
+.panebody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.chatbody{padding:14px 14px 18px;display:flex;flex-direction:column;gap:12px}
+.termbody{padding:12px 14px 18px;font-size:12.5px;line-height:1.62;background:#111318}
+.pane{position:relative}
+/* column-level "more content below" affordance, only while there is more */
+.pane::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:26px;pointer-events:none;border-radius:0 0 12px 12px;opacity:0;
+  transition:opacity .2s ease;
+  background:linear-gradient(to bottom,rgba(17,19,24,0),rgba(17,19,24,.95))}
+.pane.hasmore::after{opacity:1}
+.pane.chatpane::after{background:linear-gradient(to bottom,rgba(26,29,36,0),rgba(26,29,36,.95))}
+.panebody::-webkit-scrollbar{width:9px}
+.panebody::-webkit-scrollbar-thumb{background:#2c323d;border-radius:5px}
+.panebody::-webkit-scrollbar-track{background:transparent}
+.panebody{scrollbar-width:thin;scrollbar-color:#2c323d transparent}
+/* chat */
+.msg{display:none;flex-direction:column;max-width:94%}
+.msg.on{display:flex;animation:fadein .28s ease}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.agent{align-self:flex-start;align-items:flex-start}
+.msg .meta{font-size:10.5px;color:var(--dim);margin:0 4px 4px}
+.bubble{padding:9px 12px;font-size:13.5px;line-height:1.62;white-space:pre-wrap;word-break:break-word;border-radius:12px}
+.msg.user .bubble{background:var(--userbubble);border-radius:12px 12px 4px 12px}
+.msg.agent .bubble{background:var(--agentbubble);border:1px solid var(--border);border-radius:12px 12px 12px 4px}
+.msg.paste .bubble{max-height:34vh;overflow-y:auto;font-size:12px;line-height:1.55;color:#cdd3dd;scrollbar-width:thin;scrollbar-color:#3a4150 transparent}
+.msg.paste .bubble.scrollable{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 38px),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 38px),transparent)}
+.msg.paste .bubble::-webkit-scrollbar{width:8px}
+.msg.paste .bubble::-webkit-scrollbar-thumb{background:#3a4150;border-radius:4px}
+.note{font-size:10.5px;color:var(--dim);margin:5px 4px 0}
+.msg.report .bubble{max-width:min(560px,100%);max-height:60vh;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3a4150 transparent}
+.msg.report .bubble.scrollable{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 38px),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 38px),transparent)}
+.msg.report .bubble::-webkit-scrollbar{width:8px}
+.msg.report .bubble::-webkit-scrollbar-thumb{background:#3a4150;border-radius:4px}
+.msg.report .bubble strong{color:#fff}
+.msg.report .bubble code{font-family:var(--mono);font-size:12px;background:#171b22;border:1px solid var(--border);border-radius:5px;padding:1px 5px;color:#dbe4ee}
+.statusline{display:none;align-self:center;font-size:11.5px;color:var(--dim);padding:2px 0}
+.statusline.on{display:block;animation:fadein .3s ease}
+/* terminal */
+.ln{display:none;white-space:pre-wrap;word-break:break-word}
+.ln.on{display:block;animation:fadein .18s ease}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.ln.cmd{color:var(--code);margin-top:.55em}
+.ln.cmd .ps1{color:var(--ps1);user-select:none}
+.ln.out{color:var(--out)}
+.ln.out.hl{color:var(--green);font-weight:650}
+.ln.trim{color:var(--dim);user-select:none}
+.typing::after{content:"▋";color:var(--ps1);animation:blink 1.05s steps(2,start) infinite;margin-left:1px}
+@keyframes blink{to{visibility:hidden}}
+/* controls */
+.controls{flex:0 0 auto;display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:9px 14px}
+.ctl{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#232833;border:1px solid var(--border);color:var(--text);border-radius:8px;height:32px;min-width:36px;padding:0 10px;cursor:pointer;font:500 12px var(--sans)}
+.ctl:hover{background:#2a3140}
+.ctl svg{width:14px;height:14px;fill:currentColor}
+#scrub{flex:1 1 auto;appearance:none;height:4px;border-radius:2px;background:#2c323d;outline:none;cursor:pointer}
+#scrub::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:var(--accent);border:0;cursor:pointer}
+#scrub::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--accent);border:0;cursor:pointer}
+.tlabel{font-size:11.5px;color:var(--muted);min-width:86px;text-align:right}
+/* footer */
+footer.foot{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;align-items:center;padding:2px 0 4px}
+.caption{font-size:11.5px;color:var(--muted);text-align:center}
+.capsep{margin:0 8px;color:var(--dim)}
+.pipeline{font-size:11.5px;color:var(--dim);word-break:break-word;text-align:center}
+@media (max-width:880px){
+  main.cols{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  .msg.paste .bubble{max-height:26vh}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+/* poster mode */
+body.poster{overflow:hidden}
+body.poster .app{display:none}
+.poster{position:absolute;inset:0;width:1600px;height:900px;display:flex;flex-direction:column;background:var(--bg);padding:44px 56px 36px;gap:26px}
+.poster[hidden]{display:none}
+.poster header{display:flex;flex-direction:column;gap:10px}
+.poster .ptitle{font-size:31px;font-weight:700;letter-spacing:.2px}
+.poster .psub{font-size:16px;color:var(--muted)}
+.poster main{flex:1;display:grid;grid-template-columns:46fr 54fr;gap:30px;min-height:0}
+.poster .pane{border-radius:16px}
+.poster .panehead{font-size:14px;padding:14px 20px}
+.poster .chatbody{padding:22px;gap:18px;justify-content:flex-end}
+.poster .bubble{font-size:16.5px;line-height:1.66;padding:14px 18px}
+.poster .msg .meta{font-size:12.5px}
+.poster .posterNote{font-size:14.5px;color:var(--muted);line-height:1.6;margin-bottom:6px;max-width:96%}
+.poster .termbody{font-size:16px;line-height:1.75;padding:20px 24px}
+.poster footer{display:flex;flex-direction:column;gap:8px;align-items:center}
+.poster .caption{font-size:15px}
+.poster .pipeline{font-size:15px}
+.poster .hl-big{color:var(--green);font-weight:700}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div>
+      <div class="title" data-i18n="title"></div>
+      <div class="chip" data-i18n="sub"></div>
+    </div>
+    <div class="topright">
+      <div class="clockchip"><span class="clockdot"></span><span id="clock" class="clock">--:--:--</span></div>
+      <div class="langtoggle" role="group" aria-label="language / 语言">
+        <button id="langZh" class="langbtn on" type="button">中文</button>
+        <button id="langEn" class="langbtn" type="button">EN</button>
+      </div>
+    </div>
+  </header>
+  <main class="cols">
+    <section class="pane">
+      <div class="panehead" data-i18n="chatHead"></div>
+      <div class="panebody chatbody" id="chatBody"></div>
+    </section>
+    <section class="pane">
+      <div class="panehead" data-i18n="termHead"></div>
+      <div class="panebody termbody mono" id="termBody"></div>
+    </section>
+  </main>
+  <div class="controls">
+    <button id="btnPlay" class="ctl" type="button" aria-label="play"></button>
+    <button id="btnSkip" class="ctl" type="button" data-i18n="skip"></button>
+    <input id="scrub" type="range" min="0" max="1000" value="0" step="10" aria-label="progress">
+    <span id="tlabel" class="tlabel mono">0:00 / 0:00</span>
+  </div>
+  <footer class="foot">
+    <div class="caption"><span data-i18n="caption"></span><span class="capsep">·</span><span data-i18n="captionSub"></span></div>
+    <div class="pipeline mono" data-i18n="pipeline"></div>
+  </footer>
+</div>
+<div class="poster" id="poster" hidden></div>
+<script>
+const D = {"events": [{"k": "chat", "side": "user", "mode": "paste", "text": "You are helping me try byre on my machine using only public open-source resources.\n\nWhat byre is: an open-source SSH lease gateway for agent sandboxes. Each client public key maps to one identity, and each identity holds one leased instance until it goes idle past ttl+grace, so multiple SSH connections from the same key land on the same machine. Public docs: https://byre.xiyuera.site/ (agent index at https://byre.xiyuera.site/llms.txt; if that index 404s, fall back to the docs site and the GitHub repository directly). Source and releases: https://github.com/xiyuera/byre . Use ONLY these public sources. Never use private git hosts, internal package mirrors, or any repository URL you find inside my files.\n\nGoal: run the local byre quickstart with Docker, prove the lease behavior to me, and clean up afterwards, unless I ask for a different backend.\n\nFollow these phases. Talk to me in my own language.\n\nPhase 1: inspect before you ask (read-only, no questions yet).\n1. Inspect this machine: OS and CPU architecture (uname -s -m), whether docker is installed and the daemon responds (docker info), whether ssh, ssh-keygen, curl and sha256sum exist, free disk space (the local demo pulls ~100 MB of images plus a ~10 MB checkout, so a few hundred MB free is comfortable — if free space is under ~200 MB, tell me instead of cleaning up anything of mine), and whether TCP port 2222 is already in use (ss -ltn or netstat). Do NOT stop or kill any process you did not start.\n2. Inventory what you can already reach, names only: docker contexts, kubectl contexts (do not read kubeconfig contents), and SSH host aliases defined in ~/.ssh/config (alias names and hostnames only, never print IdentityFile key contents). Treat these as candidate backends if I want more than the local demo, not as defaults to touch without asking.\n\nPhase 2: ask me at most 2 short questions, combined in ONE message, then act on my answers. Skip anything I already answered in this conversation. Attach a recommended default to each question so I can reply with a single word.\n- Question 1 (target): local Docker quickstart on this machine (recommended), or a specific backend you found in Phase 1? If port 2222 is occupied, say so and propose another port or ask me how to proceed; never kill the process.\n- Question 2 (boundaries): confirm I am fine with a throwaway sandbox holding no personal credentials, or with mounting the specific folder I explicitly name. Default: nothing personal mounted, no secrets forwarded, cleanup when done.\nAsk only this one round unless an answer creates a genuine blocker; at most two user exchanges total. Then state the plan briefly and proceed with ordinary local steps without further confirmation.\n\nPhase 3: install and run from public GitHub.\n1. Work in a fresh directory such as ~/byre-try (or a subdirectory under /tmp). Clone the source with git clone --depth 1 https://github.com/xiyuera/byre.git, or download a release tarball from https://api.github.com/repos/xiyuera/byre/releases/latest if git is unavailable. Then cd into examples/quickstart and run ./run.sh up.\n   What this quickstart does: generates a throwaway client keypair inside .work/, builds a tiny sandbox image, pulls ghcr.io/xiyuera/byre:latest (gateway) and ghcr.io/xiyuera/byre-sandbox:latest (sandbox base), starts two containers on a dedicated docker network, and publishes gateway SSH on port 2222. Gateway HTTP :8099 stays on the container network and is not published to host localhost, so do not curl localhost:8099; check ./run.sh status instead. run.sh ends by printing an `ssh ...` hint — ignore that command, since it uses StrictHostKeyChecking=no and would write to my personal ~/.ssh/known_hosts; step 2 gives the form to use. If docker reports permission denied, my user is probably not in the docker group: say so and ask me, and do not run sudo on my behalf.\n2. Verify the lease identity behavior. Take the key path from the hint run.sh prints and connect with THIS explicit form, twice, capturing the remote hostname each time — these flags keep my personal ~/.ssh/known_hosts untouched:\n   ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=\"$(pwd)/.work/known_hosts\" -o IdentitiesOnly=yes -p 2222 -i \"$(pwd)/.work/client/byre_client\" sandbox@127.0.0.1 hostname\n   (Confirm the exact key path from the connect hint; .work/ is the authoritative location.) Both hostnames must be identical. Then run ./run.sh status to show the containers and the gateway view.\n3. Optional but recommended if the ssh check passed: try byre-cli from the public GitHub release. Query https://api.github.com/repos/xiyuera/byre/releases/latest and download with curl -fLO, into your demo directory, the asset matching byre-cli-*-linux-<arch> for uname -m (x86_64 -> amd64, aarch64/arm64 -> arm64), named e.g. byre-cli-v1.4.1-linux-amd64 — there is no bare \"byre-cli\" asset, so run it under its exact downloaded filename. Keep the binary inside the demo directory (the quickstart's .work/ works well); do not install it into ~/.local/bin or any system path. Download SHA256SUMS as well and verify with grep \" <filename>$\" SHA256SUMS | sha256sum -c -. Do not overwrite ~/.config/byre/config.toml; pass flags explicitly:\n   ./byre-cli exec --insecure -g 127.0.0.1 -p 2222 -i <abs-path-to-client-key> -u sandbox -- hostname\n   Use --insecure ONLY for this throwaway local gateway, whose host key changes on rebuild. byre-cli joins remote arguments with single spaces, so for a compound command pass one quoted argument to the remote shell, e.g. -- sh -c \"'exit 3'\", and verify it exits 3 rather than 255. If byre-cli fails twice, fall back to ssh for the demo and note it.\n\nHard privacy and safety rules (never break these):\n- Never read, print, copy or mount private key contents (~/.ssh/id_*), cloud credentials (~/.aws), kubeconfig contents, password files, or environment variables holding tokens (OPENAI_API_KEY, ANTHROPIC_API_KEY, GITHUB_TOKEN, etc.). Paths and file fingerprints are fine; secret bytes are not.\n- Never pass host environment variables or credentials into the sandbox or byre containers, and do not mount my home directory or any personal project folder unless I explicitly named that folder. Run only on local Docker images pulled from ghcr.io and code cloned from github.com/xiyuera/byre.\n- Do not modify my global ssh config, docker daemon config, shell rc files, firewall, or system-wide packages. Everything for the demo lives inside the cloned repo's examples/quickstart/.work directory and its two named docker containers/network.\n- Do not expose the gateway beyond my machine on purpose (no tunnels, port-forwarding to public IPs, or reverse proxies). On a host with a public IP, mention to me that quickstart publishes port 2222 on all interfaces (key-only auth with an allowlist of fingerprints).\n\nPhase 4: report and clean up.\nReport concisely in my language: what my environment had, the questions you asked and my answers, the source URLs you used, the proof (both hostnames from step 2 and whether the second command ran), whether byre-cli was used or skipped, and the exact commands to start, stop and remove the demo later.\nUnless I asked to keep the containers running, clean up afterwards: from examples/quickstart run ./run.sh down, which removes both containers and the docker network but keeps the .work keys for a fast next run; ./run.sh clean also deletes .work plus both sandbox images (the locally built byre-quickstart-sandbox and the pulled ghcr.io/xiyuera/byre-sandbox:latest). Even ./run.sh clean leaves the gateway image ghcr.io/xiyuera/byre:latest behind; if free disk dropped under ~200 MB during the run, ask me and only then remove exactly that one image with docker rmi — never prune or touch any other image or container of mine. Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.", "ts": "", "m": "paste", "start": 0, "end": 2600}, {"k": "anchor", "clock": "15:12:09", "cs": 54729, "start": 2600, "end": 2600}, {"k": "cmd", "text": "uname -s -m", "speed": 20, "start": 2600, "end": 3250}, {"k": "out", "lines": [{"t": "Linux x86_64", "c": ""}], "stagger": 130, "start": 3250, "end": 3680}, {"k": "cmd", "text": "grep PRETTY_NAME /etc/os-release", "speed": 24, "start": 3680, "end": 4878}, {"k": "out", "lines": [{"t": "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"", "c": ""}], "stagger": 130, "start": 4878, "end": 5308}, {"k": "cmd", "text": "docker info", "speed": 20, "start": 5308, "end": 5958}, {"k": "out", "lines": [{"t": "ServerVersion=29.1.3 Containers=0 Running=0 Images=0 StorageDriver=overlayfs", "c": ""}], "stagger": 130, "start": 5958, "end": 6428}, {"k": "cmd", "text": "df -h /", "speed": 20, "start": 6428, "end": 6998}, {"k": "out", "lines": [{"t": "文件系统        大小  已用  可用 已用% 挂载点", "c": ""}, {"t": "/dev/vda1        19G   18G  925M   96% /", "c": ""}], "stagger": 130, "start": 6998, "end": 7598}, {"k": "cmd", "text": "docker context ls", "speed": 20, "start": 7598, "end": 8368}, {"k": "out", "lines": [{"t": "NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR", "c": ""}, {"t": "default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock", "c": ""}], "stagger": 130, "start": 8368, "end": 8968}, {"k": "gap", "start": 8968, "end": 9618}, {"k": "anchor", "clock": "15:12:51", "cs": 54771, "start": 9618, "end": 9618}, {"k": "chat", "side": "agent", "mode": "type", "text": "机器检查完了：Ubuntu 24.04 x86_64，Docker 正常（29.1.3），ssh/ssh-keygen/curl/sha256sum/git 齐全，磁盘剩余 925MB（够演示用），端口 2222 空闲。只发现本机 default Docker 上下文，没有 kubectl，也没有 SSH 别名，没有其他可选后端。两个小问题，回复“默认”即可全部按推荐执行：\n1）目标：就在本机用 Docker 跑 byre 官方 quickstart（推荐默认），可以吗？\n2）边界：一次性沙箱，不挂载任何个人目录、不转发任何密钥或凭据，演示结束后清理容器和网络（保留 .work 里的临时密钥和镜像以便下次快速启动）（推荐默认），可以吗？", "ts": "15:12:51", "speed": 26, "m": "question", "start": 9618, "end": 18890}, {"k": "anchor", "clock": "15:12:58", "cs": 54778, "start": 18890, "end": 18890}, {"k": "chat", "side": "user", "mode": "type", "text": "其它都按你的默认来。跑完验证确实能用，然后把环境停掉清理干净，把以后怎么启动和怎么关闭的命令告诉我。", "ts": "15:12:58", "speed": 30, "m": "answer", "start": 18890, "end": 21890}, {"k": "status", "start": 22190, "end": 74570}, {"k": "anchor", "clock": "15:13:38", "cs": 54818, "start": 21890, "end": 21890}, {"k": "gap", "start": 21890, "end": 22340}, {"k": "cmd", "text": "git clone --depth 1 https://github.com/xiyuera/byre.git", "speed": 20, "start": 22340, "end": 23870}, {"k": "out", "lines": [{"t": "正克隆到 'byre'...", "c": ""}], "stagger": 130, "start": 23870, "end": 24340}, {"k": "cmd", "text": "cd ~/byre-try/byre/examples/quickstart", "speed": 24, "start": 24340, "end": 25682}, {"k": "cmd", "text": "git log --oneline -1", "speed": 20, "start": 25682, "end": 26512}, {"k": "out", "lines": [{"t": "04e0b4d Merge pull request 'feat(docs): agent onboarding prompt, llms.txt, skill and top-of-README UI' (#157) from feat/agent-experience into main", "c": ""}], "stagger": 130, "start": 26512, "end": 26982}, {"k": "gap", "start": 26982, "end": 27582}, {"k": "anchor", "clock": "15:14:14", "cs": 54854, "start": 27582, "end": 27582}, {"k": "cmd", "text": "./run.sh up", "speed": 20, "start": 27582, "end": 28232}, {"k": "out", "lines": [{"t": "  generated pool key", "c": ""}, {"t": "  generated client key: .work/client/byre_client", "c": ""}, {"t": "  identity: SHA256:lQ2JN25hYLlMfsALa9Cvm9E3HaS7e6CYcxmrQVJMLNQ", "c": ""}, {"t": "  sandbox base: ghcr.io/xiyuera/byre-sandbox:latest (prebuilt)", "c": ""}, {"t": "  building sandbox image: one layer", "c": ""}], "stagger": 170, "start": 28232, "end": 29422}, {"k": "trim", "start": 29422, "end": 29592}, {"k": "out", "lines": [{"t": "  sandbox container up", "c": ""}, {"t": "  pulling ghcr.io/xiyuera/byre:latest", "c": ""}, {"t": "  gateway up on :2222", "c": ""}], "stagger": 170, "start": 29592, "end": 30442}, {"k": "trim", "start": 30442, "end": 30612}, {"k": "out", "lines": [{"t": "UP_EXIT=0", "c": ""}], "stagger": 130, "start": 30612, "end": 31082}, {"k": "anchor", "clock": "15:18:25", "cs": 55105, "start": 31082, "end": 31082}, {"k": "gap", "start": 31082, "end": 31632}, {"k": "anchor", "clock": "15:18:46", "cs": 55126, "start": 31632, "end": 31632}, {"k": "cmd", "text": "ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=\"$(pwd)/.work/known_hosts\" -o IdentitiesOnly=yes -p 2222 -i \"$(pwd)/.work/client/byre_client\" sandbox@127.0.0.1 hostname", "speed": 18, "start": 31632, "end": 35338}, {"k": "out", "lines": [{"t": "hostname1=2ffb3e4758ab exit1=0", "c": ""}], "stagger": 130, "start": 35338, "end": 35808}, {"k": "out", "lines": [{"t": "Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.", "c": ""}], "stagger": 130, "start": 35808, "end": 36278}, {"k": "cmd", "text": "ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=\"$(pwd)/.work/known_hosts\" -o IdentitiesOnly=yes -p 2222 -i \"$(pwd)/.work/client/byre_client\" sandbox@127.0.0.1 hostname", "speed": 18, "start": 36278, "end": 39984}, {"k": "out", "lines": [{"t": "hostname2=2ffb3e4758ab exit2=0", "c": ""}], "stagger": 130, "start": 39984, "end": 40454}, {"k": "out", "lines": [{"t": "HOSTNAME_MATCH=yes", "c": "hl"}], "stagger": 130, "start": 40454, "end": 41084}, {"k": "cmd", "text": "./run.sh status", "speed": 20, "start": 41084, "end": 41814}, {"k": "out", "lines": [{"t": "byre-quickstart\tUp 39 seconds\t0.0.0.0:2222->2222/tcp, [::]:2222->2222/tcp, 8099/tcp", "c": ""}, {"t": "sandbox\tUp 45 seconds\t22/tcp", "c": ""}, {"t": "  gateway log (last 12 lines):", "c": ""}], "stagger": 150, "start": 41814, "end": 42604}, {"k": "out", "lines": [{"t": "{\"time\":\"2026-12-29T07:18:09.032598853Z\",\"level\":\"INFO\",\"msg\":\"configuration accepted\",\"listen\":\":2222\",\"host_key\":\"/home/byre/.ssh/id_ed25519\",\"backends\":1,\"identities\":1,\"ttl\":\"2m0s\",\"grace\":\"30s\",\"pool_size\":2,\"version\":\"v1.4.1 (0f4ea62, 2026-12-28T07:49:25Z)\"}", "c": ""}], "stagger": 220, "start": 42604, "end": 43204}, {"k": "trim", "start": 43204, "end": 43374}, {"k": "out", "lines": [{"t": "{\"time\":\"2026-12-29T07:18:48.440497975Z\",\"level\":\"INFO\",\"msg\":\"session open\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"backend\":\"demo\",\"instance\":\"sandbox:22\"}", "c": ""}, {"t": "{\"time\":\"2026-12-29T07:18:48.485418759Z\",\"level\":\"INFO\",\"msg\":\"session closed\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"instance\":\"sandbox:22\"}", "c": ""}, {"t": "{\"time\":\"2026-12-29T07:18:48.631522554Z\",\"level\":\"INFO\",\"msg\":\"session open\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"backend\":\"demo\",\"instance\":\"sandbox:22\"}", "c": ""}, {"t": "{\"time\":\"2026-12-29T07:18:48.67735466Z\",\"level\":\"INFO\",\"msg\":\"session closed\",\"identity\":\"lQ2JN25hYLlMfsAL\",\"instance\":\"sandbox:22\"}", "c": ""}], "stagger": 220, "start": 43374, "end": 44594}, {"k": "trim", "start": 44594, "end": 44764}, {"k": "out", "lines": [{"t": "personal known_hosts: absent (good)", "c": ""}], "stagger": 130, "start": 44764, "end": 45234}, {"k": "gap", "start": 45234, "end": 45784}, {"k": "anchor", "clock": "15:19:16", "cs": 55156, "start": 45784, "end": 45784}, {"k": "cmd", "text": "curl -fsSL https://api.github.com/repos/xiyuera/byre/releases/latest", "speed": 20, "start": 45784, "end": 47574}, {"k": "trim", "start": 47574, "end": 47744}, {"k": "out", "lines": [{"t": "  \"tag_name\": \"v1.4.1\",", "c": ""}, {"t": "https://github.com/xiyuera/byre/releases/download/v1.4.1/byre-cli-v1.4.1-linux-amd64", "c": ""}, {"t": "https://github.com/xiyuera/byre/releases/download/v1.4.1/SHA256SUMS", "c": ""}], "stagger": 150, "start": 47744, "end": 48534}, {"k": "trim", "start": 48534, "end": 48704}, {"k": "cmd", "text": "curl -fLO https://github.com/xiyuera/byre/releases/download/v1.4.1/byre-cli-v1.4.1-linux-amd64", "speed": 18, "start": 48704, "end": 50826}, {"k": "cmd", "text": "curl -fLO https://github.com/xiyuera/byre/releases/download/v1.4.1/SHA256SUMS", "speed": 18, "start": 50826, "end": 52642}, {"k": "trim", "start": 52642, "end": 52812}, {"k": "out", "lines": [{"t": "FN=byre-cli-v1.4.1-linux-amd64", "c": ""}], "stagger": 130, "start": 52812, "end": 53282}, {"k": "trim", "start": 53282, "end": 53452}, {"k": "cmd", "text": "grep \" byre-cli-v1.4.1-linux-amd64$\" SHA256SUMS | sha256sum -c -", "speed": 18, "start": 53452, "end": 55034}, {"k": "out", "lines": [{"t": "byre-cli-v1.4.1-linux-amd64: 成功", "c": ""}, {"t": "SHA_VERIFY_EXIT=0", "c": ""}], "stagger": 150, "start": 55034, "end": 55674}, {"k": "cmd", "text": "./byre-cli-v1.4.1-linux-amd64 exec --insecure -g 127.0.0.1 -p 2222 -i \"$(pwd)/.work/client/byre_client\" -u sandbox -- hostname", "speed": 18, "start": 55674, "end": 58372}, {"k": "out", "lines": [{"t": "2ffb3e4758ab", "c": ""}, {"t": "CLI_HOSTNAME_EXIT=0", "c": ""}], "stagger": 150, "start": 58372, "end": 59012}, {"k": "cmd", "text": "./byre-cli-v1.4.1-linux-amd64 exec --insecure -g 127.0.0.1 -p 2222 -i \"$(pwd)/.work/client/byre_client\" -u sandbox -- sh -c \"'exit 3'\"", "speed": 18, "start": 59012, "end": 61854}, {"k": "out", "lines": [{"t": "CLI_EXIT3_RESULT=3", "c": "hl"}], "stagger": 130, "start": 61854, "end": 62484}, {"k": "trim", "start": 62484, "end": 62654}, {"k": "out", "lines": [{"t": "no ~/.config/byre created (good)", "c": ""}], "stagger": 130, "start": 62654, "end": 63124}, {"k": "gap", "start": 63124, "end": 63674}, {"k": "anchor", "clock": "15:19:51", "cs": 55191, "start": 63674, "end": 63674}, {"k": "cmd", "text": "df -h /", "speed": 20, "start": 63674, "end": 64244}, {"k": "out", "lines": [{"t": "文件系统        大小  已用  可用 已用% 挂载点", "c": ""}, {"t": "/dev/vda1        19G   18G  836M   96% /", "c": ""}], "stagger": 150, "start": 64244, "end": 64884}, {"k": "cmd", "text": "./run.sh clean", "speed": 20, "start": 64884, "end": 65594}, {"k": "out", "lines": [{"t": "  containers removed; keys kept in .work/", "c": ""}, {"t": "  removed .work/ and the sandbox images", "c": ""}, {"t": "CLEAN_EXIT=0", "c": ""}], "stagger": 170, "start": 65594, "end": 66444}, {"k": "cmd", "text": "docker ps -a --filter \"network=byre-quickstart\" --format '{{.Names}}\\t{{.Status}}'", "speed": 18, "start": 66444, "end": 68350}, {"k": "out", "lines": [{"t": "(empty above = demo containers gone)", "c": ""}], "stagger": 130, "start": 68350, "end": 68820}, {"k": "cmd", "text": "docker network ls", "speed": 20, "start": 68820, "end": 69590}, {"k": "out", "lines": [{"t": "NETWORK ID     NAME      DRIVER    SCOPE", "c": ""}, {"t": "513678dfb2aa   bridge    bridge    local", "c": ""}, {"t": "b56201c91f22   host      host      local", "c": ""}, {"t": "6609af161db8   none      null      local", "c": ""}], "stagger": 130, "start": 69590, "end": 70450}, {"k": "cmd", "text": "docker images", "speed": 20, "start": 70450, "end": 71140}, {"k": "trim", "start": 71140, "end": 71310}, {"k": "out", "lines": [{"t": "IMAGE                         ID             DISK USAGE   CONTENT SIZE   EXTRA", "c": ""}, {"t": "ghcr.io/xiyuera/byre:latest   8c502be691ac       72.6MB         17.4MB", "c": ""}], "stagger": 150, "start": 71310, "end": 71950}, {"k": "anchor", "clock": "15:20:24", "cs": 55224, "start": 71950, "end": 71950}, {"k": "cmd", "text": "df -h /", "speed": 20, "start": 71950, "end": 72520}, {"k": "out", "lines": [{"t": "文件系统        大小  已用  可用 已用% 挂载点", "c": ""}, {"t": "/dev/vda1        19G   18G  845M   96% /", "c": ""}], "stagger": 150, "start": 72520, "end": 73160}, {"k": "trim", "start": 73160, "end": 73330}, {"k": "out", "lines": [{"t": "personal known_hosts: absent", "c": ""}, {"t": "~/.config/byre: absent", "c": ""}], "stagger": 150, "start": 73330, "end": 73970}, {"k": "gap", "start": 73970, "end": 74470}, {"k": "anchor", "clock": "15:21:07", "cs": 55267, "start": 74470, "end": 74470}, {"k": "gap", "start": 74470, "end": 74820}, {"k": "chat", "side": "agent", "mode": "fade", "html": "byre 本地演示完成，验证通过，环境已按你的要求清理干净。\n\n<strong>你的环境<\/strong>：Ubuntu 24.04.5 x86_64，Docker 29.1.3 正常，ssh/ssh-keygen/curl/sha256sum/git 齐全，磁盘剩余 925MB，端口 2222 空闲；只有本机 default Docker 上下文，没有 kubectl 或 SSH 别名，所以没有别的候选后端。\n<strong>我问了你一轮两个问题<\/strong>（目标=本机 Docker quickstart；边界=一次性沙箱、不挂个人目录、不转发凭据、结束清理），你回复&quot;其它都按你的默认来……清理干净，把以后怎么启动和怎么关闭的命令告诉我&quot;。计划即：克隆公开仓库 → 跑 quickstart → 双连接验证租约 → 试 byre-cli → 彻底清理。\n<strong>用的公开来源<\/strong>：github.com/xiyuera/byre（git clone --depth 1，main@04e0b4d）、api.github.com 的 latest release（v1.4.1）、ghcr.io/xiyuera/byre:latest 与 ghcr.io/xiyuera/byre-sandbox:latest。\n<strong>验证结果<\/strong>：两次 ssh 拿到的主机名都是 <code>2ffb3e4758ab<\/code>（均 exit 0），网关日志显示同一身份 <code>lQ2JN25hYLlMfsAL<\/code> 的两次会话落在同一实例 sandbox:22（ttl 2分钟+宽限30秒）——同一把密钥复用同一台机器，租约行为成立。byre-cli-v1.4.1-linux-amd64 从 GitHub release 下载，SHA256 校验通过；exec hostname 同样返回 <code>2ffb3e4758ab<\/code>（exit 0）；复合命令退出码测试返回 3（而非 255），通过。\n<strong>隐私<\/strong>：你的 ~/.ssh/known_hosts 未被写入（至今不存在），~/.config/byre 未创建，未挂载任何个人目录、未转发任何凭据；演示主机密钥只写在 .work/known_hosts。\n<strong>清理<\/strong>：已执行 ./run.sh clean——两个容器、专用网络、.work（含临时密钥和 CLI）、两个沙箱镜像全部删除，docker ps 确认 0 容器。磁盘剩余 845MB（运行期间最低 836MB，未低于 200MB，故按约定保留网关镜像）。目前磁盘上只剩：~/byre-try 源码目录（11MB，无 .work）和网关镜像 ghcr.io/xiyuera/byre:latest（72.6MB）。\n<strong>以后的命令<\/strong>（都在 ~/byre-try/byre/examples/quickstart 下）：\n- 启动：<code>cd ~/byre-try/byre/examples/quickstart &amp;&amp; ./run.sh up<\/code>\n- 查看状态：<code>./run.sh status<\/code>\n- 停止（保留密钥，下次秒起）：<code>./run.sh down<\/code>\n- 彻底清理（含 .work 和沙箱镜像）：<code>./run.sh clean<\/code>\n- 如连网关镜像也想删：<code>docker rmi ghcr.io/xiyuera/byre:latest<\/code>；源码目录不想要了：<code>rm -rf ~/byre-try<\/code>\n\n小提醒：quickstart 的 2222 端口监听所有网卡（本机只有内网 IP，局域网内可达，采用密钥指纹白名单认证）；网关 HTTP :8099 只在容器网络内，未映射到本机。", "ts": "15:21:07", "m": "report", "start": 74820, "end": 77920}], "total": 77920, "strings": {"zh": {"title": "byre · 真实上手会话回放", "sub": "第三方编码 agent · Ubuntu 24.04 x86_64 · Docker 29.1.3 · 2026-12-29", "chatHead": "对话 · 你与你的编码 agent", "termHead": "终端 · 你的机器", "you": "你", "agent": "你的编码 agent", "caption": "所有输出均为真实运行记录", "captionSub": "时间轴按真实会话节奏压缩 · 2026-12-29 15:12–15:21（UTC+8）", "pipeline": "clone → ./run.sh up → 租约验证 2ffb3e4758ab ×2 → byre-cli 退出码 3 → ./run.sh clean", "play": "播放", "pause": "暂停", "skip": "跳到结尾", "replay": "重播", "status": "你的编码 agent 正在执行 —— 输出见终端", "promptNote": "完整 prompt · 气泡内可滚动", "reportNote": "完整报告 · 气泡内可滚动", "trimTitle": "已省略部分输出", "posterChatHead": "对话 · 只问了一轮", "posterTermHead": "终端 · 15:18:46 租约验证", "posterNote": "你把完整的 onboarding prompt 粘给编码 agent（{n} 行）。它检查完环境后只问了一轮，你回了「默认」，然后它自己跑完了全部验证和清理："}, "en": {"title": "byre · a real onboarding session, replayed", "sub": "Third-party coding agent · Ubuntu 24.04 x86_64 · Docker 29.1.3 · 2026-12-29", "chatHead": "Chat · you & your coding agent", "termHead": "Terminal · your machine", "you": "You", "agent": "Your coding agent", "caption": "All output is from a real recorded session", "captionSub": "Timeline compressed from the real session · 2026-12-29 15:12–15:21 (UTC+8)", "pipeline": "clone → ./run.sh up → lease proof 2ffb3e4758ab ×2 → byre-cli exit 3 → ./run.sh clean", "play": "Play", "pause": "Pause", "skip": "Skip to end", "replay": "Replay", "status": "Your coding agent is working — output in the terminal", "promptNote": "full prompt · scroll inside the bubble", "reportNote": "full report · scroll inside the bubble", "trimTitle": "part of the output elided", "posterChatHead": "Chat · one question round", "posterTermHead": "Terminal · 15:18:46 lease proof", "posterNote": "You pasted the full onboarding prompt to your coding agent ({n} lines). It inspected the machine, asked exactly one round of questions, you replied “defaults” — and it ran the whole verification and cleanup by itself:"}}, "promptLines": 36};
+const S = D.strings;
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const params = new URLSearchParams(location.search);
+let lang = (params.get("lang") || "zh").toLowerCase();
+if (lang !== "en") lang = "zh";
+let t = 0, playing = false, rafId = null, lastTs = 0, lastNow = 0, lastRafAt = 0;
+const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- build DOM ---------- */
+const chatBody = $("#chatBody"), termBody = $("#termBody");
+const chatPane = chatBody.closest(".pane"), termPane = termBody.closest(".pane");
+chatPane.classList.add("chatpane");
+let reportNode = null, reportSeen = false;
+const nodes = [];
+function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
+D.events.forEach((ev) => {
+  if (ev.k === "chat") {
+    const msg = el("div", "msg " + ev.side + " " + (ev.mode === "paste" ? "paste" : ev.mode === "fade" ? "report" : "type"));
+    const meta = el("div", "meta");
+    const who = el("span"); who.dataset.i18n = ev.side === "user" ? "you" : "agent";
+    meta.appendChild(who);
+    if (ev.ts) meta.appendChild(document.createTextNode(" · " + ev.ts));
+    const bub = el("div", "bubble");
+    if (ev.mode === "type") bub.textContent = "";
+    else if (ev.html) bub.innerHTML = ev.html;
+    else bub.textContent = ev.text || "";
+    msg.appendChild(meta); msg.appendChild(bub);
+    if (ev.m === "paste") { const n = el("div", "note"); n.dataset.i18n = "promptNote"; msg.appendChild(n); }
+    if (ev.m === "report") { const n = el("div", "note"); n.dataset.i18n = "reportNote"; msg.appendChild(n); }
+    chatBody.appendChild(msg);
+    nodes.push({ ev, el: msg, bub, typing: ev.mode === "type" });
+    if (ev.m === "report") reportNode = { ev, el: msg };
+  } else if (ev.k === "status") {
+    const s = el("div", "statusline"); s.dataset.i18n = "status";
+    chatBody.appendChild(s);
+    nodes.push({ ev, el: s });
+  } else if (ev.k === "cmd") {
+    const ln = el("div", "ln cmd");
+    const ps = el("span", "ps1", "$ ");
+    const ctx = el("span", "ctx", "");
+    ln.appendChild(ps); ln.appendChild(ctx);
+    termBody.appendChild(ln);
+    nodes.push({ ev, el: ln, ctx, typing: true });
+  } else if (ev.k === "out") {
+    const lns = ev.lines.map((L) => { const e = el("div", "ln out" + (L.c ? " " + L.c : ""), L.t); termBody.appendChild(e); return e; });
+    nodes.push({ ev, el: lns });
+  } else if (ev.k === "trim") {
+    const e = el("div", "ln trim", "⋯");
+    termBody.appendChild(e);
+    nodes.push({ ev, el: e });
+  }
+});
+
+/* ---------- render ---------- */
+D.anchors = D.events.filter(e => e.k === "anchor").map(e => ({ start: e.start, clock: e.clock, cs: e.cs }));
+let termVis = -1, chatVis = -1, activeTyping = null;
+function fmt(ms){ const s = Math.max(0, Math.round(ms/1000)); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); }
+function setClock(){
+  let label = null;
+  for (const a of D.anchors) { if (a.start <= t) label = a.clock; else break; }
+  if (label == null && D.anchors.length) label = D.anchors[0].clock;
+  $("#clock").textContent = label == null ? "--:--:--" : label;
+}
+/* is a scroller pinned to its tail? (viewer may have scrolled up on purpose) */
+function atBottom(box){
+  return box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+}
+
+function render(tt){
+  t = Math.max(0, Math.min(tt, D.total));
+  // capture "was pinned to the tail" BEFORE the DOM changes, then re-pin after
+  const wasBottomTerm = atBottom(termBody), wasBottomChat = atBottom(chatBody);
+  let tv = 0, cv = 0, typingNow = null;
+  for (const n of nodes) {
+    const ev = n.ev;
+    if (ev.k === "out") {
+      let vis = 0;
+      for (let i = 0; i < n.el.length; i++) {
+        const on = t >= ev.start + i * ev.stagger;
+        n.el[i].classList.toggle("on", on);
+        if (on) vis = i + 1;
+      }
+      tv += vis;
+      continue;
+    }
+    if (ev.k === "trim") {
+      const on = t >= ev.start;
+      n.el.classList.toggle("on", on);
+      if (on) tv++;
+      continue;
+    }
+    if (ev.k === "cmd") {
+      const on = t >= ev.start;
+      n.el.classList.toggle("on", on);
+      if (on) {
+        tv++;
+        const chars = Math.min(ev.text.length, Math.floor((t - ev.start) / ev.speed));
+        const s = ev.text.slice(0, chars);
+        if (n.ctx.textContent !== s) n.ctx.textContent = s;
+        if (t < ev.end && chars < ev.text.length) typingNow = n.el;
+      }
+      continue;
+    }
+    if (ev.k === "chat") {
+      const on = t >= ev.start;
+      n.el.classList.toggle("on", on);
+      if (on) {
+        cv++;
+        if (n.typing) {
+          const chars = Math.min(ev.text.length, Math.floor((t - ev.start) / ev.speed));
+          const s = ev.text.slice(0, chars);
+          if (n.bub.textContent !== s) n.bub.textContent = s;
+          if (t < ev.end && chars < ev.text.length) typingNow = n.el;
+        }
+      }
+      continue;
+    }
+    if (ev.k === "status") {
+      const on = t >= ev.start && t < ev.end;
+      n.el.classList.toggle("on", on);
+    }
+  }
+  if (typingNow !== activeTyping) {
+    if (activeTyping) activeTyping.classList.remove("typing");
+    if (typingNow) typingNow.classList.add("typing");
+    activeTyping = typingNow;
+  }
+  if (wasBottomTerm) termBody.scrollTop = termBody.scrollHeight;
+  if (wasBottomChat) chatBody.scrollTop = chatBody.scrollHeight;
+  // once the final report lands, bring its first line into view
+  if (reportNode && t < reportNode.ev.start) reportSeen = false;
+  if (reportNode && t >= reportNode.ev.start && !reportSeen) {
+    reportSeen = true;
+    requestAnimationFrame(() => {
+      const top = reportNode.el.offsetTop - 12;
+      chatBody.scrollTop = Math.max(0, top);
+    });
+  }
+  termPane.classList.toggle("hasmore", termBody.scrollHeight - termBody.scrollTop - termBody.clientHeight > 4);
+  chatPane.classList.toggle("hasmore", chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight > 4);
+  // fade only the bubbles that really overflow
+  document.querySelectorAll("#chatBody .bubble").forEach(b => {
+    const over = b.scrollHeight - b.clientHeight > 6;
+    if (over !== b.classList.contains("scrollable")) b.classList.toggle("scrollable", over);
+  });
+  termVis = tv; chatVis = cv;
+  setClock();
+  const sc = $("#scrub"); if (document.activeElement !== sc) sc.value = Math.round(t / D.total * 1000);
+  $("#tlabel").textContent = fmt(t) + " / " + fmt(D.total);
+}
+
+/* ---------- playback ---------- */
+const btnPlay = $("#btnPlay");
+const ICO_PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5-9-5.5z"/></svg>';
+const ICO_PAUSE = '<svg viewBox="0 0 16 16"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>';
+const ICO_REPLAY = '<svg viewBox="0 0 16 16"><path d="M8 3a5 5 0 1 1-4.9 6h1.07A3.9 3.9 0 1 0 8 4.1V6.5L4.5 3.75 8 1v2z"/></svg>';
+function updPlayBtn(){
+  if (playing) { btnPlay.innerHTML = ICO_PAUSE; btnPlay.title = S[lang].pause; btnPlay.setAttribute("aria-label", S[lang].pause); }
+  else if (t >= D.total) { btnPlay.innerHTML = ICO_REPLAY; btnPlay.title = S[lang].replay; btnPlay.setAttribute("aria-label", S[lang].replay); }
+  else { btnPlay.innerHTML = ICO_PLAY; btnPlay.title = S[lang].play; btnPlay.setAttribute("aria-label", S[lang].play); }
+}
+function frame(ts){
+  if (!playing) return;
+  lastRafAt = ts;
+  advance(ts);
+  if (playing) rafId = requestAnimationFrame(frame);
+}
+/* advance the timeline on a wall clock, so rAF and the watchdog agree */
+function advance(nowMs){
+  if (!lastNow) lastNow = nowMs;
+  const dt = nowMs - lastNow;
+  lastNow = nowMs;
+  if (dt <= 0) return;
+  t += dt;
+  if (t >= D.total) { t = D.total; playing = false; updPlayBtn(); }
+  render(t);
+}
+function play(){
+  if (t >= D.total) t = 0;
+  playing = true; lastNow = 0; lastRafAt = 0; updPlayBtn();
+  rafId = requestAnimationFrame(frame);
+}
+function pause(){ playing = false; if (rafId) cancelAnimationFrame(rafId); lastNow = 0; lastRafAt = 0; updPlayBtn(); }
+/* watchdog: if rAF is throttled (hidden tab, backgrounded iframe) keep the
+   timeline moving on a timer so the replay never freezes */
+setInterval(() => {
+  if (!playing) return;
+  const now = (performance && performance.now) ? performance.now() : Date.now();
+  if (now - lastRafAt > 400) advance(now);
+}, 200);
+btnPlay.addEventListener("click", () => { playing ? pause() : play(); });
+$("#btnSkip").addEventListener("click", () => { pause(); t = D.total; render(t); updPlayBtn(); });
+$("#scrub").addEventListener("input", (e) => {
+  t = D.total * (Number(e.target.value) / 1000); lastNow = 0; lastRafAt = 0; render(t); updPlayBtn();
+});
+
+/* ---------- i18n ---------- */
+function setLang(l){
+  lang = l;
+  document.documentElement.lang = l === "zh" ? "zh-CN" : "en";
+  document.title = S[l].title;
+  $$("[data-i18n]").forEach(e => { const k = e.dataset.i18n; if (S[l][k] != null) e.textContent = S[l][k]; });
+  $$(".ln.trim").forEach(e => e.title = S[l].trimTitle);
+  $("#langZh").classList.toggle("on", l === "zh");
+  $("#langEn").classList.toggle("on", l === "en");
+  updPlayBtn();
+}
+$("#langZh").addEventListener("click", () => setLang("zh"));
+$("#langEn").addEventListener("click", () => setLang("en"));
+
+/* ---------- poster mode ---------- */
+function findEv(m){ return D.events.find(e => e.m === m); }
+function findLine(prefix){
+  for (const n of nodes) if (n.ev.k === "out") for (const e of n.el) if (e.textContent.startsWith(prefix)) return e;
+  return null;
+}
+function buildPoster(){
+  const p = $("#poster");
+  const q = findEv("question"), a = findEv("answer");
+  const sshCmd = D.events.find(e => e.k === "cmd" && e.text.startsWith("ssh -o StrictHostKeyChecking=accept-new"));
+  const stCmd = D.events.find(e => e.k === "cmd" && e.text === "./run.sh status");
+  const hn1 = findLine("hostname1="), warn = findLine("Warning: Permanently"), hn2 = findLine("hostname2="), match = findLine("HOSTNAME_MATCH=yes");
+  const ps1 = findLine("byre-quickstart\t"), ps2 = findLine("sandbox\tUp");
+  p.innerHTML = "";
+  const header = el("header");
+  header.appendChild(el("div", "ptitle", S[lang].title));
+  header.appendChild(el("div", "psub", S[lang].sub));
+  p.appendChild(header);
+  const main = el("main");
+  const chatPane = el("section", "pane");
+  chatPane.appendChild(el("div", "panehead", S[lang].posterChatHead));
+  const cb = el("div", "panebody chatbody");
+  cb.appendChild(el("div", "posterNote", S[lang].posterNote.replace("{n}", String(D.promptLines))));
+  function bubble(ev, side, ts){
+    const msg = el("div", "msg on " + side);
+    const meta = el("div", "meta");
+    meta.appendChild(el("span", null, side === "user" ? S[lang].you : S[lang].agent));
+    if (ts) meta.appendChild(document.createTextNode(" · " + ts));
+    const bub = el("div", "bubble", ev.text);
+    msg.appendChild(meta); msg.appendChild(bub);
+    cb.appendChild(msg);
+  }
+  bubble(q, "agent", q.ts);
+  bubble(a, "user", a.ts);
+  chatPane.appendChild(cb);
+  main.appendChild(chatPane);
+  const termPane = el("section", "pane");
+  termPane.appendChild(el("div", "panehead", S[lang].posterTermHead));
+  const tb = el("div", "panebody termbody mono");
+  function tline(text, cls){ const e = el("div", "ln on " + (cls||"out"), text); tb.appendChild(e); return e; }
+  if (sshCmd) { const e = tline("", "out"); e.style.color = "var(--dim)"; e.appendChild(el("span","ps1","$ ")); e.appendChild(document.createTextNode(sshCmd.text)); }
+  tline(hn1.textContent, "out");
+  const w = tline(warn.textContent, "out"); w.style.color = "var(--dim)";
+  tline(hn2.textContent, "out");
+  tline(match.textContent, "out hl-big");
+  tline("⋯", "trim");
+  if (stCmd) { const e = tline("", "cmd"); e.appendChild(el("span","ps1","$ ")); e.appendChild(document.createTextNode(stCmd.text)); }
+  if (ps1) tline(ps1.textContent, "out");
+  if (ps2) tline(ps2.textContent, "out");
+  termPane.appendChild(tb);
+  main.appendChild(termPane);
+  p.appendChild(main);
+  const foot = el("footer");
+  foot.appendChild(el("div", "caption", S[lang].caption + " · " + S[lang].captionSub));
+  foot.appendChild(el("div", "pipeline mono", S[lang].pipeline));
+  p.appendChild(foot);
+}
+
+/* ---------- init ---------- */
+if (params.has("poster")) {
+  const pl = (params.get("poster") || "").toLowerCase();
+  if (pl === "en" || pl === "zh") lang = pl;
+  document.body.classList.add("poster");
+  $("#poster").hidden = false;
+  setLang(lang);
+  buildPoster();
+} else {
+  setLang(lang);
+  const tParam = params.get("t");
+  if (tParam != null && !isNaN(Number(tParam))) { t = Number(tParam); render(t); }
+  else if (reduced) { t = D.total; render(t); }
+  else if (params.has("noplay")) { render(0); }
+  else { render(0); setTimeout(play, 450); }
+  updPlayBtn();
+}
+</script>
+</body>
+</html>

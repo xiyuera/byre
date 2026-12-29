@@ -13,7 +13,7 @@
   "./docs/examples/pod-image.zh.md": {"source": "./docs/examples/pod-image.md", "digest": "5fb7768ebdc5016c3529e7e748a90c47ba612940b3f36132c4664d2596e4037e"},
   "./docs/examples/quickstart.zh.md": {"source": "./docs/examples/quickstart.md", "digest": "863fcff11016efb368979bedd9d01b10bade0af84e449f1f9b2c682b6d368f3f"},
   "./docs/examples/static-endpoints.zh.md": {"source": "./docs/examples/static-endpoints.md", "digest": "d69319d068baea27c3725cc1e6bd5ae2bc39638fd60c24767e7e6725dd65d801"},
-  "./docs/for-agents.zh.md": {"source": "./docs/for-agents.md", "digest": "3f8aa4f93a9826a0cd956bb2fd108acb23fe6f88bf462a072091cb724098ab96"},
+  "./docs/for-agents.zh.md": {"source": "./docs/for-agents.md", "digest": "069f3e678f0bad99b06366faaa0e5e42fcfb22a6b80c00fc6d8face2d2679d2a"},
   "./docs/getting-started/backends.zh.md": {"source": "./docs/getting-started/backends.md", "digest": "bf13991fa111725413f99375e476e355b7c2303d49140689c858305639baff6f"},
   "./docs/getting-started/kubernetes.zh.md": {"source": "./docs/getting-started/kubernetes.md", "digest": "314b948c915ea8cac3936cb5dc45a49ef5072063fdc5c5116171e48576cff9ac"},
   "./docs/getting-started/quickstart.zh.md": {"source": "./docs/getting-started/quickstart.md", "digest": "22f6bf6284d285be9ef4b917b4b6472c442906121d18a02630fce7b2f35c1cf4"},

@@ -51,6 +51,18 @@ Report concisely in my language: what my environment had, the questions you aske
 Unless I asked to keep the containers running, clean up afterwards. From examples/quickstart run ./run.sh down by default: it removes both containers and the docker network but keeps the .work keys for a fast next run. If I asked for a thorough cleanup, run ./run.sh clean instead: it also deletes .work plus both sandbox images (the locally built byre-quickstart-sandbox and the pulled ghcr.io/xiyuera/byre-sandbox:latest). Even ./run.sh clean leaves the gateway image ghcr.io/xiyuera/byre:latest and the source clone on disk; keep both by default and mention them in the report. If free disk dropped under ~200 MB during the run, ask me first and only then remove exactly that one image with docker rmi — never prune or touch any other image or container of mine. Confirm with docker ps (filtered by the demo network or names) that the demo containers are gone, and tell me what state remains on disk.
 ```
 
+### 看一次真实会话
+
+下面是一段盲测接入的完整回放：2026年12月，一台干净的Ubuntu 24.04
+机器，第三方agent零上下文，只拿到上面这段提示词，自己完成自检、一轮
+合并提问、从公开GitHub安装、验证租约行为并清理现场。
+
+<iframe src="/assets/agent-demo.html" width="100%" height="660" loading="lazy" title="byre 真实接入会话的动画回放" style="border:0;border-radius:8px"></iframe>
+
+回放录制于提示词个别措辞微调之前，粘贴的文本可能与当前版本略有出入。
+静态海报：<a href="/assets/images/agent-demo.zh.png">中文</a> ·
+<a href="/assets/images/agent-demo.en.png">English</a>。
+
 ## 2. 它会做什么、不会做什么
 
 它会先盘点这台机器和自身已有的资源，把要问的事合并成一轮问你，只从公开
