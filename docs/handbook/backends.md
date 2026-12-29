@@ -39,8 +39,9 @@ configuration error that names the replacement, rather than an unknown-field err
 
 ## The file: the fields outside any backend
 
-The provision blocks below do not stand alone; they sit next to four top-level keys. Everything a file
-can say, in one place:
+The provision blocks below do not stand alone; they sit next to four top-level keys. Run on its own, a
+fragment exits 2 with `at least one identity is required` — that is the fragment being a fragment, not a
+mistake in it. Everything a file can say, in one place:
 
 | field | required | default | meaning |
 |---|---|---|---|
@@ -116,6 +117,9 @@ Nothing is created, nothing is destroyed. `Acquire` returns the endpoint already
 otherwise the next free one in round-robin order. Capacity is `len(endpoints)`; beyond it, `Acquire`
 returns `no capacity`. The gateway logs that error and closes the connection, so the client sees a
 failed session open ([Concurrency](concurrency.md#symptoms)).
+
+The instance name in the log and in `/metrics` is the endpoint's own `host:port`; only `claims` and
+`workloads` produce names of their own shape (`byre-…`). Nothing is renamed on the way through.
 
 **No pool.** The driver does not implement `Create`, so `pool_size` has no effect and
 `byre_pool_warm{backend="lab"}` stays 0.

@@ -234,6 +234,17 @@ kubectl -n byre-system set image deploy/byre byre=<registry>/byre@<digest>
 instances it leases happens in a *different* namespace, and kustomize's `namespace:` rewrites every
 object at once, so that grant is a separate apply (`deploy/instances-rbac.example.yaml`).
 
+The example file carries two namespace placeholders; fill them in and apply it on its own:
+
+```sh
+INSTANCES_NS=<instances-ns> GATEWAY_NS=byre-system \
+  sed -e "s/__INSTANCES_NS__/$INSTANCES_NS/g" -e "s/__GATEWAY_NS__/$GATEWAY_NS/g" \
+  deploy/instances-rbac.example.yaml | kubectl apply -f -
+```
+
+The instance namespace must equal `backends[].namespace`, and the gateway namespace must equal the
+kustomization's `namespace:`.
+
 Skipping it produces the most misleading failure this project has: `/healthz` is green, the pool never
 warms, and every checkout returns 403 — which reads as "the backend is down". Check it first when the
 gateway is alive but cannot hand out instances:
@@ -536,6 +547,8 @@ Management authentication is controlled by one environment variable on `byred`, 
   with a different body returns `409 idempotency_conflict`) and `Content-Type: application/json`.
   Replaying the same key and body returns the cached response instead of running the write twice.
   `GET /api/v1/admin/capabilities` and `GET /api/v1/admin/operations/{id}` need only the Bearer header.
+  For the legacy `POST /drain`, `Idempotency-Key` is optional on an empty-body call; every
+  `/api/v1/admin/*` write call requires it.
 - When a browser sends an `Origin` header on a write, it must match the request `Host` (`403` otherwise);
   plain CLI `curl` calls without `Origin` are accepted. Requests hitting a follower are forwarded to the
   current leader's internal address, so write execution happens on the leader.

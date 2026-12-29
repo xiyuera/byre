@@ -228,6 +228,17 @@ kubectl -n byre-system set image deploy/byre byre=<registry>/byre@<digest>
 instance 的创建和删除发生在*另一个* namespace，而 kustomize 的 `namespace:` 会一次性重写
 每个对象，所以那个授权是单独的 apply（`deploy/instances-rbac.example.yaml`）。
 
+示例文件里有两个 namespace 占位符，填好后单独 apply：
+
+```sh
+INSTANCES_NS=<instances-ns> GATEWAY_NS=byre-system \
+  sed -e "s/__INSTANCES_NS__/$INSTANCES_NS/g" -e "s/__GATEWAY_NS__/$GATEWAY_NS/g" \
+  deploy/instances-rbac.example.yaml | kubectl apply -f -
+```
+
+instance namespace 必须等于 `backends[].namespace`，gateway namespace 必须等于 kustomization 的
+`namespace:`。
+
 跳过它会产出本项目最具误导性的故障：`/healthz` 是绿的，pool 从不
 预热，每次 checkout 返回 403——读起来像是「backend 挂了」。当 gateway 活着但发不出
 instance 时，第一个就查它：
@@ -510,7 +521,8 @@ kubectl port-forward -n byre-system svc/byre 8099:8099
 - 受保护的写端点还要求 16–128 个可见字符的 `Idempotency-Key`（同一个 key 配不同 body 会返回 `409
   idempotency_conflict`），以及 `Content-Type: application/json`。相同 key 与相同 body 的重试直接返回首次
   结果，不会把操作执行第二遍。`GET /api/v1/admin/capabilities` 与 `GET /api/v1/admin/operations/{id}` 只需
-  Bearer 头。
+  Bearer 头。旧版兼容入口 `POST /drain` 在空 body 调用时可以不传 `Idempotency-Key`；
+  `/api/v1/admin/*` 下的所有写请求都必须带。
 - 浏览器写请求如果带 `Origin`，其 Host 部分必须与请求 `Host` 一致，否则返回 `403`；不带 `Origin` 的 `curl`
   命令正常放行。发到 follower 上的写请求会被转发给当前 leader 的内部地址执行。
 

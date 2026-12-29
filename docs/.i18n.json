@@ -1,5 +1,5 @@
 {
-  "./README.zh-CN.md": {"source": "./README.md", "digest": "06d126a44a7ba4df3d11b07a0938047c5a5aa164e3e6c660e80f15891335eb80"},
+  "./README.zh-CN.md": {"source": "./README.md", "digest": "5900e4dc9bef9fbfe9babc822b0674f6c209d00aef020d98784b730696791797"},
   "./docs/agent-ssh-build-failed.zh.md": {"source": "./docs/agent-ssh-build-failed.md", "digest": "b95df6d2c79a807ffd13b70d444e88b9f3ab8706983e35c52ebe8e38ae56206c"},
   "./docs/byre-exec.zh.md": {"source": "./docs/byre-exec.md", "digest": "344c85eac29fa108dbcd35cbeb74c32bbf0d013994205bd6d558ce0a0ae6e9dc"},
   "./docs/code-of-conduct.zh.md": {"source": "./docs/code-of-conduct.md", "digest": "a62af56adfa76b9d922caff975db0d462abe6ec6a61dded455d84d3077e08b4f"},
@@ -18,9 +18,9 @@
   "./docs/getting-started/kubernetes.zh.md": {"source": "./docs/getting-started/kubernetes.md", "digest": "314b948c915ea8cac3936cb5dc45a49ef5072063fdc5c5116171e48576cff9ac"},
   "./docs/getting-started/quickstart.zh.md": {"source": "./docs/getting-started/quickstart.md", "digest": "22f6bf6284d285be9ef4b917b4b6472c442906121d18a02630fce7b2f35c1cf4"},
   "./docs/handbook/architecture.zh.md": {"source": "./docs/handbook/architecture.md", "digest": "85a788a1b875ea91bbdb96990c3e0246e698246c699bf5fff7ca9df176370a94"},
-  "./docs/handbook/backends.zh.md": {"source": "./docs/handbook/backends.md", "digest": "cd26347dbac6ab6ff7f572722625f9cc9c69cad051c40336e2c59c9a1ade3f02"},
+  "./docs/handbook/backends.zh.md": {"source": "./docs/handbook/backends.md", "digest": "2956b67808dab1e3c67951a20546e193432fe9afd79702925908d61211a68a08"},
   "./docs/handbook/concurrency.zh.md": {"source": "./docs/handbook/concurrency.md", "digest": "65ed67ca685c33e16cbdb7e686016f8aba66b7a0f6a778405c75ce7dc7721c35"},
-  "./docs/handbook/operations.zh.md": {"source": "./docs/handbook/operations.md", "digest": "5e2917953716f9297c4a63780519bb05b2cde163a6e97650d45d5756925f1c80"},
+  "./docs/handbook/operations.zh.md": {"source": "./docs/handbook/operations.md", "digest": "dbf20e0ab77b1fdcf26f098206811de8f5ac75b34373e03be60491667d2f30b7"},
   "./docs/handbook/troubleshooting.zh.md": {"source": "./docs/handbook/troubleshooting.md", "digest": "cf84fa28a9fbef41ae71720f8e4b66364e1fb1e04f50eb640e165d2c17a1cc28"},
   "./docs/identity-on-the-pod.zh.md": {"source": "./docs/identity-on-the-pod.md", "digest": "3ce63f2ca87cce8a081448fea69d92a494259642afa1805667d0cf4177958435"},
   "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "5ff82b795e5c34eca58fe3709bd3ce8241a59edfce0b8284a353431722c8f3de"},

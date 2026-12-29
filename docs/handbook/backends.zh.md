@@ -38,7 +38,9 @@ backends:
 
 ## 文件：backend 之外的字段
 
-下面的 provision 块不独立存在；它们和四个顶层键并列。一个文件能表达的全部内容，都在这里：
+下面的 provision 块不独立存在；它们和四个顶层键并列。单独拿一个片段去跑，进程会以退出码 2 结束，报
+`at least one identity is required`。那是片段本来就是片段，不是它写错了。一个文件能表达的全部内容，
+都在这里：
 
 | 字段 | 必填 | 默认 | 含义 |
 |---|---|---|---|
@@ -114,6 +116,9 @@ socket 激活的 sshd 在能说话之前就接受连接，而一个发出半个 
 否则按轮询顺序返回下一个空闲的。容量是 `len(endpoints)`；
 超出后 `Acquire` 返回 `no capacity`。网关记下这个错误并关闭连接，客户端看到的就是一次失败的
 session 打开（[并发](concurrency.md#symptoms)）。
+
+日志与 `/metrics` 里的实例名就是端点自己的 `host:port`；只有 `claims` 与 `workloads` 会给出
+自己形状的名字（`byre-…`）。一路上不做任何改名。
 
 **没有 pool。** driver 未实现 `Create`，所以 `pool_size` 无效，
 `byre_pool_warm{backend="lab"}` 一直是 0。
