@@ -9,6 +9,51 @@ date. See [docs-internal/release.md](docs-internal/release.md) for the rule and 
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-30
+
+Gateway host keys can rotate without touching clients through an optional OpenSSH host certificate.
+The release pipeline builds byte-identically, and the README and docs site now lead with a one-line
+prompt that hands installation to a coding agent.
+
+### Added
+
+- **Host certificate support for zero-touch host-key rotation (`host_key_cert`).** When set, the
+  gateway presents an OpenSSH host certificate for `host_key`. Clients pin the signing CA once in
+  `known_hosts` (`@cert-authority [<host>]:<port> ssh-ed25519 AAAA…`); later key rotations are
+  re-signing a new host key with the same CA, with no client change. The rollout keeps a dual-trust
+  window: add the `@cert-authority` line while the gateway still presents the plain key, then enable
+  `host_key_cert`. Config validation rejects plain keys, user certificates and certificates that do
+  not certify `host_key`; startup logs the CA fingerprint. See the operations handbook's rotation
+  section and ADR-0019.
+- **Agent onboarding surface.** The hosted docs site publishes `/agent-install.md` as a minimal
+  self-contained install-and-try guide plus `llms.txt` / `llms-full.txt` as a machine-readable index.
+  The homepage and README lead with a one-line prompt that points an agent at it, the homepage
+  "See it in action" section replays a recorded blind onboarding session in the page language, and
+  `skills/byre` ships the onboarding skill in the repository.
+
+### Changed
+
+- **README and docs site slimmed down.** README went from ~600 to ~350 lines, with detail moved into
+  the handbook; the separate `/for-agents/` page was retired (the hosted site 301-redirects its old
+  URLs to the homepage prompt anchor), and the hero and replay follow the page language with one
+  language switch.
+- **Management API docs state the exact idempotency-key behaviour.** A failed write (including
+  `409 lease_changed`) releases its `Idempotency-Key`, so it can be reused with an updated
+  `expected_revision` from `details.current_revision`; only successful responses are cached, per
+  process (256 entries, 1-hour TTL), cleared on restart or leader failover — `expected_revision` is
+  the cross-replica guard. `drain_epoch` is recorded under deliberately not planned in the roadmap.
+
+### Fixed
+
+- **Release builds are reproducible.** The release workflow now calls `make dist` instead of an
+  inline build loop with a wall-clock `BuildDate`: the stamp is the commit time, both binaries of
+  both architectures share one input set, `build-info.txt` records the ldflags, Go toolchain and
+  per-asset GOOS/GOARCH with a copy-paste reproduce line, and `SHA256SUMS` covers it. Two builds of
+  one commit produce byte-identical assets. Rebuilds must run from a regular git clone, not a
+  worktree (Go omits VCS stamping in a worktree).
+- **Every release workflow step opens with the forge gate.** The check now runs before any step
+  touches the workspace, so the non-build forge no longer fails on an empty checkout.
+
 ## [1.4.1] - 2026-12-28
 
 A patch release: the console stops rendering the warm pool as `0 / 0`, and a gateway that does not pin

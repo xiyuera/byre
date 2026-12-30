@@ -120,10 +120,10 @@ and management API examples.
 
 ## Status
 
-Latest release: **v1.4.1**, a patch on top of **v1.4.0** — the version that added the bilingual React
-web console and Bearer-protected management API on top of leader election, multi-replica forwarding and
-voluntary drain for hot rolling upgrades. 1.4.1 aligns the default idle reclaim window with the Helm
-chart's 10 minutes and fixes the console's warm-pool count.
+Latest release: **v1.5.0** adds host-certificate support for the gateway host key (`host_key_cert`,
+zero-touch rotation) and the agent onboarding surface (`/agent-install.md`, `llms.txt`). It sits on
+**v1.4.0** — which added the bilingual React web console and Bearer-protected management API — and on
+leader election, multi-replica forwarding and voluntary drain for hot rolling upgrades.
 Identity, lease, warm pool and adoption across restarts have been
 verified on a real cluster, and an automated end-to-end gate runs in CI on changes that touch code (it
 skips on runners without a container runtime). Multi-replica deployment is supported, while an open SSH

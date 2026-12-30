@@ -25,8 +25,9 @@ An agent that syncs a working tree, builds, copies the artefact back and keeps a
 task spread over four SSH connections. byre gives all four the same machine, without the client holding a
 control master open or remembering an identifier: the key it already authenticates with is the address.
 
-> Status: latest release **v1.4.1**, with a bilingual React web console and token-protected management
-> API, leader election (`ha.enabled: true`) for multi-replica deployments and voluntary drain for hot
+> Status: latest release **v1.5.0**, with host-certificate gateway host-key rotation (`host_key_cert`),
+> a bilingual React web console and token-protected management API, leader election (`ha.enabled: true`)
+> for multi-replica deployments and voluntary drain for hot
 > rolling upgrades. All four provisioning shapes (`endpoints`, `workloads`, `claims`, `command`) and a
 > CRD-backed lease store are in the tree, and an automated end-to-end gate runs in CI (`e2e` in
 > `.github/workflows/ci.yml`, which skips on runners without a container runtime). Open SSH sessions stay
