@@ -98,7 +98,11 @@ STATUS=$(curl -sS --cacert "${GITEA_CA:-/opt/data/home/.config/certs/git-xiyuera
 import json,sys
 try: d=json.load(sys.stdin)
 except Exception: print('parse_error'); raise SystemExit
-st=[x['status'] for x in (d.get('statuses') or []) if '(pull_request)' not in x['context']]
+# docs.yml is GitHub-only (both jobs guard on github.server_url == github.com). Gitea marks the
+# whole run skipped yet leaves the deploy job's context 'pending' forever, so every commit that
+# touched docs/ looked unfinished here even though the CI contexts were green. Drop the docs
+# workflow's contexts: they never gate a release on this forge.
+st=[x['status'] for x in (d.get('statuses') or []) if '(pull_request)' not in x['context'] and not x['context'].startswith('docs / ')]
 # A skipped check is a pass, not a failure: dco is skipped on push because it needs a merge base
 # that a push does not have. Counting it as failure made this check reject a green commit the first
 # time it ran for real. Pending is its own answer -- it means not finished, not broken.
