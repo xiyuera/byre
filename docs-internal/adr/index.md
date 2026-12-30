@@ -24,3 +24,4 @@ are changing that piece.
 | [0016-leader-election-and-follower-forwarding.md](0016-leader-election-and-follower-forwarding.md) | ADR-0016 — A Lease elects one writer; followers forward the connection |
 | [0017-the-idle-clock-is-durable.md](0017-the-idle-clock-is-durable.md) | ADR-0017 — The idle clock is durable, because a restart is not a use |
 | [0018-an-identity-label-on-the-pod-must-be-namespaced.md](0018-an-identity-label-on-the-pod-must-be-namespaced.md) | ADR-0018 — An identity label on a sandbox pod has to be namespaced |
+| [0019-host-key-certificate.md](0019-host-key-certificate.md) | ADR-0019 — Host certificates make rotation a re-sign, not a client cutover |

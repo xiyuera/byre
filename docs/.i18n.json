@@ -19,7 +19,7 @@
   "./docs/handbook/architecture.zh.md": {"source": "./docs/handbook/architecture.md", "digest": "85a788a1b875ea91bbdb96990c3e0246e698246c699bf5fff7ca9df176370a94"},
   "./docs/handbook/backends.zh.md": {"source": "./docs/handbook/backends.md", "digest": "2956b67808dab1e3c67951a20546e193432fe9afd79702925908d61211a68a08"},
   "./docs/handbook/concurrency.zh.md": {"source": "./docs/handbook/concurrency.md", "digest": "65ed67ca685c33e16cbdb7e686016f8aba66b7a0f6a778405c75ce7dc7721c35"},
-  "./docs/handbook/operations.zh.md": {"source": "./docs/handbook/operations.md", "digest": "6e616d41413cc267f2687114ac0fda204088e68e76b849b408c38afd9a4de1e4"},
+  "./docs/handbook/operations.zh.md": {"source": "./docs/handbook/operations.md", "digest": "c1ef193ee856384ed47c9b5d31f5d82b3bd505fff8ced247da3d969a17a99a8c"},
   "./docs/handbook/troubleshooting.zh.md": {"source": "./docs/handbook/troubleshooting.md", "digest": "cf84fa28a9fbef41ae71720f8e4b66364e1fb1e04f50eb640e165d2c17a1cc28"},
   "./docs/identity-on-the-pod.zh.md": {"source": "./docs/identity-on-the-pod.md", "digest": "3ce63f2ca87cce8a081448fea69d92a494259642afa1805667d0cf4177958435"},
   "./docs/index.zh.md": {"source": "./docs/index.md", "digest": "e8ca3f5e6e52da3edad85ad792323a1ed7b9c6db8d2ab6570e93706f8a52ad27"},

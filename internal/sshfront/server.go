@@ -6,6 +6,7 @@
 package sshfront
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -26,6 +27,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/xiyuera/byre/internal/backend"
+	"github.com/xiyuera/byre/internal/config"
 	"github.com/xiyuera/byre/internal/lease"
 )
 
@@ -47,10 +49,14 @@ type Identity struct {
 type Config struct {
 	Listen      string
 	HostKeyPath string // empty = ephemeral key generated at startup
-	Identities  map[string]Identity
-	Leases      *lease.Manager
-	Logger      *slog.Logger
-	DialTarget  DialFunc
+	// HostKeyCertPath, when set, is an OpenSSH host certificate for the key at HostKeyPath. The
+	// certificate becomes the offered host identity (the plain key is not also offered); clients
+	// trust the signing CA, so a later key rotation is a re-sign, not a client cutover (ADR-0019).
+	HostKeyCertPath string
+	Identities      map[string]Identity
+	Leases          *lease.Manager
+	Logger          *slog.Logger
+	DialTarget      DialFunc
 
 	// Route, when set, is consulted before the SSH handshake. It is how a replica that does not hold the
 	// lease stays out of the allocation path entirely: it forwards the raw stream instead of terminating
@@ -153,6 +159,18 @@ func New(cfg Config) (*Server, error) {
 	signer, err := loadOrCreateHostKey(cfg.HostKeyPath)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.HostKeyCertPath != "" {
+		certSigner, cert, cerr := hostCertSigner(cfg.HostKeyCertPath, signer)
+		if cerr != nil {
+			return nil, cerr
+		}
+		log.Info("host certificate loaded",
+			"path", cfg.HostKeyCertPath,
+			"ca", ssh.FingerprintSHA256(cert.SignatureKey),
+			"host_key", ssh.FingerprintSHA256(signer.PublicKey()),
+		)
+		signer = certSigner
 	}
 	return &Server{cfg: cfg, hostKey: signer, log: log, dial: dial}, nil
 }
@@ -312,6 +330,12 @@ func (s *Server) serverConfig() *ssh.ServerConfig {
 			}}, nil
 		},
 	}
+	// One host identity is offered. When host_key_cert is configured, s.hostKey is the certificate
+	// signer and the plain key is deliberately not registered beside it: OpenSSH clients propose
+	// certificate host-key algorithms before plain ones, so a client holding only the old plain
+	// known_hosts entry would still negotiate the certificate and refuse it. Offering both keys
+	// creates no dual-trust window; that window is client-side — the @cert-authority line is added
+	// while the server still presents the plain key (ADR-0019, operations handbook).
 	cfg.AddHostKey(s.hostKey)
 	return cfg
 }
@@ -653,4 +677,24 @@ func loadOrCreateHostKey(path string) (ssh.Signer, error) {
 		"path", path, "fingerprint", ssh.FingerprintSHA256(signer.PublicKey()),
 		"note", "clients that pinned a previous key must be updated")
 	return signer, nil
+}
+
+// hostCertSigner wraps the host signer in its certificate. The certificate must certify exactly the
+// key the gateway holds: a certificate for some other key would present an identity the gateway
+// cannot prove, and clients would see a handshake that fails for a reason nothing in the config
+// names. The mismatch is therefore a startup error, not a warning.
+func hostCertSigner(certPath string, hostKey ssh.Signer) (ssh.Signer, *ssh.Certificate, error) {
+	cert, err := config.LoadHostKeyCert(certPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !bytes.Equal(cert.Key.Marshal(), hostKey.PublicKey().Marshal()) {
+		return nil, nil, fmt.Errorf("host certificate %s certifies %s but the host key is %s: sign the gateway's own host key (ssh-keygen -s <ca> -I byre-gateway -h -n <hostname> id_ed25519.pub)",
+			certPath, ssh.FingerprintSHA256(cert.Key), ssh.FingerprintSHA256(hostKey.PublicKey()))
+	}
+	signer, err := ssh.NewCertSigner(cert, hostKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("build certificate signer from %s: %w", certPath, err)
+	}
+	return signer, cert, nil
 }

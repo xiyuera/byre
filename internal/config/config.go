@@ -10,6 +10,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 )
 
@@ -122,11 +124,17 @@ type Config struct {
 	// HostKey is the SSH host key clients pin. Without it a restart silently changes the fingerprint and
 	// every client with strict checking fails; generating one on the fly is fine only for tests, which
 	// is why Validate rejects an empty value unless AllowEphemeralHostKey was set on the command line.
-	HostKey    string     `yaml:"host_key"`
-	Lease      Lease      `yaml:"lease"`
-	HA         HA         `yaml:"ha"`
-	Backends   []Backend  `yaml:"backends"`
-	Identities []Identity `yaml:"identities"`
+	HostKey string `yaml:"host_key"`
+	// HostKeyCert is an optional OpenSSH host certificate for the key at HostKey. When set, the
+	// gateway presents the certificate instead of the plain key, and clients pin the signing CA
+	// rather than the key itself: rotating the host key later is re-signing it with the same CA,
+	// with no client-side known_hosts change (ADR-0019). Requires HostKey; the certificate must
+	// certify exactly that key.
+	HostKeyCert string     `yaml:"host_key_cert"`
+	Lease       Lease      `yaml:"lease"`
+	HA          HA         `yaml:"ha"`
+	Backends    []Backend  `yaml:"backends"`
+	Identities  []Identity `yaml:"identities"`
 
 	// AllowEphemeralHostKey is set by the binary from -allow-ephemeral-hostkey, never from YAML: a
 	// deployment must not be able to opt out of a stable fingerprint by editing its own config.
@@ -582,6 +590,13 @@ func (c *Config) Validate() error {
 			fail("host_key: %v", err)
 		}
 	}
+	if p := strings.TrimSpace(c.HostKeyCert); p != "" {
+		if strings.TrimSpace(c.HostKey) == "" {
+			fail("host_key_cert requires host_key: the certificate must certify the gateway's host key")
+		} else if err := checkHostKeyCert(c.HostKey, p); err != nil {
+			fail("host_key_cert: %v", err)
+		}
+	}
 
 	names := map[string]bool{}
 	backendByName := map[string]Backend{}
@@ -781,6 +796,55 @@ func checkHostKeyPath(path string) error {
 		}
 		dir = parent
 	}
+}
+
+// LoadHostKeyCert reads certPath and returns the OpenSSH host certificate it holds. The file must
+// exist and parse as an authorized_keys line, and the certificate must be a host certificate: a user
+// certificate presented as a host identity is a misconfiguration, not a key to trust. Whether the
+// certified key is the gateway's own host key is the caller's question (Validate and sshfront.New
+// both ask it against the key they actually use).
+func LoadHostKeyCert(certPath string) (*ssh.Certificate, error) {
+	b, err := os.ReadFile(certPath)
+	if err != nil {
+		return nil, fmt.Errorf("read certificate %s: %w", certPath, err)
+	}
+	pub, _, _, _, err := ssh.ParseAuthorizedKey(b)
+	if err != nil {
+		return nil, fmt.Errorf("parse certificate %s: %w (want an OpenSSH certificate file, e.g. id_ed25519-cert.pub)", certPath, err)
+	}
+	cert, ok := pub.(*ssh.Certificate)
+	if !ok {
+		return nil, fmt.Errorf("%s is a plain public key, not a certificate (sign the host key: ssh-keygen -s <ca> -I byre-gateway -h -n <hostname> id_ed25519.pub)", certPath)
+	}
+	if cert.CertType != ssh.HostCert {
+		return nil, fmt.Errorf("%s is a user certificate, not a host certificate (ssh-keygen -s needs -h)", certPath)
+	}
+	return cert, nil
+}
+
+// checkHostKeyCert answers one question: does certPath certify exactly the key at hostKeyPath?
+//
+// The host key must already exist. A certificate certifies a specific public key, and a key that has
+// not been generated yet cannot be the one it certifies: the gateway would create a fresh key on
+// first start and refuse the mismatch anyway, so -check-config says it before the rollout instead.
+func checkHostKeyCert(hostKeyPath, certPath string) error {
+	cert, err := LoadHostKeyCert(certPath)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(hostKeyPath)
+	if err != nil {
+		return fmt.Errorf("host_key %s cannot be read: %w (start the gateway once to generate the key, then sign its public key)", hostKeyPath, err)
+	}
+	signer, err := ssh.ParsePrivateKey(b)
+	if err != nil {
+		return fmt.Errorf("parse host_key %s: %w", hostKeyPath, err)
+	}
+	if !bytes.Equal(cert.Key.Marshal(), signer.PublicKey().Marshal()) {
+		return fmt.Errorf("certificate certifies %s but host_key is %s: sign the gateway's own host key public half",
+			ssh.FingerprintSHA256(cert.Key), ssh.FingerprintSHA256(signer.PublicKey()))
+	}
+	return nil
 }
 
 // checkClaimLabel validates an identity name used inside a claim name. It is stricter than "any

@@ -211,6 +211,35 @@ kubectl -n byre-system logs deploy/byre | grep fingerprint                      
 ssh-keygen -R '[<gateway-host>]:<port>'
 ```
 
+#### Rotation without client cutover (host certificate)
+
+A host certificate moves what clients pin from the key to a CA: the gateway presents a certificate
+signed by that CA, and any key the CA signs is accepted. Rotation then needs no client-side change
+(ADR-0019).
+
+```sh
+# once, on a trusted machine; keep host_ca private — it is the trust anchor from now on
+ssh-keygen -t ed25519 -f host_ca -N '' -C byre-host-ca
+# sign the gateway's host key public half (id_ed25519.pub beside host_key)
+ssh-keygen -s host_ca -I byre-gateway -h -n <gateway-host> -V +52w id_ed25519.pub
+# writes id_ed25519-cert.pub; mount it beside the key and point host_key_cert at it
+```
+
+The order is the dual-trust window, and it is not optional:
+
+1. While the gateway still presents the plain key, every client adds one line to known_hosts:
+   `@cert-authority [<gateway-host>]:<port> ssh-ed25519 AAAA...` — the contents of `host_ca.pub`.
+   The existing plain entry keeps working; the CA line does nothing until a certificate is presented.
+2. Set `host_key_cert: /var/lib/byre/hostkey/id_ed25519-cert.pub` and restart the gateway. It now
+   presents only the certificate. A plain known_hosts entry does not accept a presented certificate,
+   so a client that skipped step 1 must add the CA line before it can connect again.
+3. Later rotation: generate a new host key, sign it with the same CA, replace the key and certificate
+   files, restart. No client changes.
+
+`host_key_cert` requires `host_key`, and the certificate must certify exactly that key; a mismatch
+fails `-check-config` and startup. The certificate's validity (`-V`) is yours to renew: re-sign with
+the same CA before it expires — the same zero-touch step as a rotation.
+
 If the build host cannot reach a base-image registry, build the binary first and use the prebuilt
 variant, which pulls nothing (`FROM scratch`):
 

@@ -205,6 +205,34 @@ kubectl -n byre-system logs deploy/byre | grep fingerprint                      
 ssh-keygen -R '[<gateway-host>]:<port>'
 ```
 
+#### 无需客户端切换的轮换（主机证书） {#rotation-host-cert}
+
+主机证书把客户端固定的对象从密钥换成 CA：gateway 出示由该 CA 签发的证书，
+凡该 CA 签过的密钥都被接受。此后再轮换，客户端不需要任何改动（ADR-0019）。
+
+```sh
+# 一次性，在可信机器上执行；host_ca 私钥从此是信任锚，务必保管好
+ssh-keygen -t ed25519 -f host_ca -N '' -C byre-host-ca
+# 用 CA 签 gateway 主机密钥的公钥部分（host_key 旁的 id_ed25519.pub）
+ssh-keygen -s host_ca -I byre-gateway -h -n <gateway-host> -V +52w id_ed25519.pub
+# 生成 id_ed25519-cert.pub；挂到密钥旁边，并把 host_key_cert 指向它
+```
+
+顺序就是双信任窗口，不能颠倒：
+
+1. gateway 仍出示普通密钥时，每台客户端先在 known_hosts 里加一行：
+   `@cert-authority [<gateway-host>]:<port> ssh-ed25519 AAAA...`，内容取自 `host_ca.pub`。
+   原有的普通条目继续可用；CA 行在证书出现之前不起作用。
+2. 设置 `host_key_cert: /var/lib/byre/hostkey/id_ed25519-cert.pub` 并重启 gateway。
+   此后它只出示证书。普通 known_hosts 条目不会接受出示的证书，
+   跳过第 1 步的客户端必须补上 CA 行才能再连接。
+3. 以后轮换：生成新主机密钥，用同一个 CA 签发，替换密钥与证书文件，重启。
+   客户端无需改动。
+
+`host_key_cert` 要求设置 `host_key`，且证书必须恰好认证那把密钥；
+不一致时 `-check-config` 与启动都会拒绝。证书有效期（`-V`）需要自行续期：
+到期前用同一个 CA 重签，这和轮换一样是零接触步骤。
+
 如果构建主机无法访问基础镜像 registry，先构建二进制并使用预构建
 变体，它不拉取任何东西（`FROM scratch`）：
 
