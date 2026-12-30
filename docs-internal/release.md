@@ -99,8 +99,10 @@ cd dist && sha256sum -c SHA256SUMS
 ```
 
 Two builds of one commit produce identical bytes, which is why the build date is the commit date rather
-than the clock on the builder. Anything that changes the bytes must change a field `build-info.txt`
-records: the source, the flags, or the compiler.
+than the clock on the builder, and why the workflow calls `make dist` instead of carrying its own build
+loop. Anything that changes the bytes must change a field `build-info.txt` records: the source, the
+flags, or the compiler. Rebuild from a regular `git clone` checkout, not from a git worktree: Go omits
+the VCS stamping block in a worktree and the binary bytes differ with no error.
 
 `SHA256SUMS` covers every other asset but not itself — a checksum file cannot contain its own digest.
 

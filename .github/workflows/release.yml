@@ -82,45 +82,32 @@ jobs:
           test -s cmd/byre/web/dist/index.html
           tag="${GITHUB_REF_NAME}"
           commit=$(git rev-parse --short HEAD)
-          build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          # The stamp lives in internal/version, not in main: `-X main.version` compiles fine and
-          # does nothing, which is how v0.4.0 shipped a binary and an image that both reported
-          # "dev (none, unknown)". Keep these three paths in step with Makefile's LDFLAGS.
-          ldflags="-s -w \
-            -X github.com/xiyuera/byre/internal/version.Version=${tag} \
-            -X github.com/xiyuera/byre/internal/version.Commit=${commit} \
-            -X github.com/xiyuera/byre/internal/version.BuildDate=${build_date}"
-          mkdir -p dist
+          # One build path for the pipeline and for a person reproducing a release. `make dist` stamps
+          # BuildDate from the commit time (not the wall clock), builds both binaries for both
+          # architectures from one set of inputs, and writes build-info.txt with the BuildDate, the
+          # ldflags, the Go toolchain, GOOS/GOARCH per asset and a copy-paste reproduce line — so two
+          # builds of one commit produce identical bytes. The old inline loop here read the wall clock
+          # per architecture (issue #2): same commit, different bytes, and no inputs recorded.
+          make dist VERSION="${tag}" COMMIT="${commit}"
           native=$(go env GOARCH)
-          for arch in amd64 arm64; do
-            out="dist/byre-${tag}-linux-${arch}"
-            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 \
-              go build -trimpath -ldflags "$ldflags" -o "$out" ./cmd/byre
-            # byre-cli gets no -X flags: it has no version variable, and -X on a symbol that does not
-            # exist fails the link. Its identity is the tag it ships under, next to the gateway binary.
-            cli="dist/byre-cli-${tag}-linux-${arch}"
-            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 \
-              go build -trimpath -o "$cli" ./cmd/byre-cli
-            # Only smoke-run what this host can execute. The runner is arm64; the amd64
-            # artifact dies with "Exec format error" (exit 126) and takes the job with it.
-            if [ "$arch" = "$native" ]; then
-              got=$(./"$out" --version)
-              echo "  $(basename "$out"): $got"
-              # Assert rather than print: a silent -X on a variable that does not exist is exactly
-              # the failure this step is here to catch.
-              case "$got" in
-                "${tag} (${commit},"*) ;;
-                *) echo "  FAIL: version stamp is '$got', want '${tag} (${commit}, ...)'"; exit 1 ;;
-              esac
-              # The client's help is its interface. "not a job queue" is the sentence that keeps
-              # people from expecting one, so a release that lost it fails here rather than shipping.
-              ./"$cli" --help | grep -q "not a job queue" \
-                || { echo "  FAIL: $(basename "$cli") --help no longer says it is not a job queue"; exit 1; }
-              echo "  $(basename "$cli"): help carries the boundary sentence"
-            else
-              echo "  $(basename "$out") and $(basename "$cli"): cross-built for ${arch}, not executed here (native=${native})"
-            fi
-          done
+          # Only smoke-run what this host can execute. The runner is arm64; the amd64
+          # artifact dies with "Exec format error" (exit 126) and takes the job with it.
+          out="dist/byre-${tag}-linux-${native}"
+          got=$(./"$out" --version)
+          echo "  $(basename "$out"): $got"
+          # Assert rather than print: a silent -X on a variable that does not exist is exactly
+          # the failure this step is here to catch.
+          case "$got" in
+            "${tag} (${commit},"*) ;;
+            *) echo "  FAIL: version stamp is '$got', want '${tag} (${commit}, ...)'"; exit 1 ;;
+          esac
+          # The client's help is its interface. "not a job queue" is the sentence that keeps
+          # people from expecting one, so a release that lost it fails here rather than shipping.
+          cli="dist/byre-cli-${tag}-linux-${native}"
+          ./"$cli" --help | grep -q "not a job queue" \
+            || { echo "  FAIL: $(basename "$cli") --help no longer says it is not a job queue"; exit 1; }
+          echo "  $(basename "$cli"): help carries the boundary sentence"
+          cat dist/build-info.txt
 
       - name: package helm chart
         run: |
@@ -230,7 +217,7 @@ jobs:
           forge=github
           [ "${GITHUB_SERVER_URL}" = "https://github.com" ] || forge=gitea
           [ "$forge" = "${BUILD_FORGE}" ] || exit 0
-          cd dist && sha256sum byre-* > SHA256SUMS && cat SHA256SUMS
+          cd dist && sha256sum byre-* build-info.txt > SHA256SUMS && cat SHA256SUMS
 
       - name: build and push image
         run: |
